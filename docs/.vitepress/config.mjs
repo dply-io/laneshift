@@ -71,7 +71,8 @@ export default defineConfig({
     sidebar: [
       { text: 'Start', collapsed: false, items: [
         page('Introduction', '/'), page('Quick start', '/quick-start'), page('Concepts', '/concepts'), page('Playground', '/playground'),
-        page('Rails', '/frameworks/rails'), page('AdonisJS', '/frameworks/adonis'),
+        page('Laravel', '/frameworks/laravel'), page('Rails', '/frameworks/rails'), page('AdonisJS', '/frameworks/adonis'),
+        page('Send work', '/send-work'),
       ]},
       job('route-map', 'Move a route', [
         page('Migration guide', '/migration'), feat('make-lane'), feat('scaffolding'), feat('route-map'), page('Dev server', '/features/dev'), feat('proxy'),

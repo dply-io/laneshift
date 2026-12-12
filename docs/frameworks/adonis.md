@@ -6,6 +6,19 @@ signed-in user and CSRF secret, and can share the cache. AdonisJS stays in charg
 Needs AdonisJS 7 with the `aes256gcm` encryption driver, Node 24+, Go (to build the proxy) and the toolchain of each lane
 you run. Nothing is published to npm, crates.io or a Go module proxy yet, so you install from a checkout.
 
+## Run everything
+
+Five steps, from an empty folder to everything running. After that: [send work between them](/send-work#adonisjs-app).
+
+## 0. New app
+
+Skip this if you have an app.
+
+```bash
+npm init adonisjs@latest shop -- -K github:adonisjs/starter-kits/hypermedia --pkg=npm
+cd shop
+```
+
 ## 1. Install
 
 From your AdonisJS app:
@@ -126,7 +139,11 @@ Start AdonisJS first.
 npm run dev    # APP_URL must point at it
 ```
 
-Then the lane, in another terminal with `APP_KEY` set to the app's key:
+Then the lane, in another terminal with `APP_KEY` set to the app's key. From the app's folder:
+
+```bash
+export APP_KEY=$(sed -n 's/^APP_KEY=//p' .env)
+```
 
 ::: code-group
 
@@ -164,7 +181,7 @@ And the proxy:
 vendor/laneshift/proxy/laneshift-proxy --config tmp/laneshift/config.json    # listens on 127.0.0.1:8080
 ```
 
-Open `http://127.0.0.1:8080`, sign in, then visit `/api/whoami`. `X-Laneshift-Lane: node` means AdonisJS answered.
+Open `http://127.0.0.1:8080/signup`, make an account, then visit `/api/whoami`. `X-Laneshift-Lane: node` means AdonisJS answered.
 
 ## Limits
 

@@ -6,6 +6,29 @@ check Rails' own CSRF tokens and share `Rails.cache`. Rails stays in charge of l
 Needs Rails 8.1, Ruby 3.2+, Go (to build the proxy) and the toolchain of each lane you run. Nothing is published to
 RubyGems, crates.io, Packagist or npm yet, so you install from a checkout.
 
+## Run everything
+
+Five steps, from an empty folder to everything running. After that: [send work between them](/send-work#rails-app).
+
+## 0. New app
+
+Skip this if you have an app.
+
+```bash
+gem install rails -v '~> 8.1'
+rails new blog
+cd blog
+bin/rails generate authentication
+bin/rails db:migrate
+bin/rails runner 'User.create!(email_address: "you@example.com", password: "password")'
+```
+
+Sign-in sends you to `/`, so give the new app a root page. In `config/routes.rb`:
+
+```ruby
+root "rails/health#show"
+```
+
 ## 1. Install
 
 From your Rails app:
@@ -199,7 +222,7 @@ node server.js
 vendor/laneshift/proxy/laneshift-proxy --config storage/laneshift/config.json    # listens on 127.0.0.1:8080
 ```
 
-Open `http://127.0.0.1:8080`, sign in, then visit `/api/whoami`. The `X-Laneshift-Lane` response header says who answered.
+Open `http://127.0.0.1:8080/session/new`, sign in, then visit `/api/whoami`. The `X-Laneshift-Lane` response header says who answered.
 Only the proxy should be able to reach Rails and the lanes.
 
 ## Limits
