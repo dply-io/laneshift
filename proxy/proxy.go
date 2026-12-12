@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -70,9 +71,10 @@ func newRequestID() string {
 
 // limiter returns the shared Redis limiter, or nil when no Redis is configured.
 func (p *Proxy) limiter(cfg *Config) *Limiter {
-	url := p.RedisURL
+	// REDIS_URL names the server, so the exported cache database applies to it; rate_limit.redis is used as written.
+	url, db := p.RedisURL, cfg.CacheDB
 	if url == "" {
-		url = cfg.RateLimitRedis
+		url, db = cfg.RateLimitRedis, nil
 	}
 	if url == "" {
 		return nil
@@ -85,6 +87,9 @@ func (p *Proxy) limiter(cfg *Config) *Limiter {
 		prefix = *cfg.RateLimitPrefix
 	}
 	key := url + "\x00" + prefix
+	if db != nil {
+		key += "\x00" + strconv.Itoa(*db)
+	}
 	p.lmu.Lock()
 	defer p.lmu.Unlock()
 	if p.limKey == key {
@@ -95,6 +100,9 @@ func (p *Proxy) limiter(cfg *Config) *Limiter {
 	if err != nil {
 		p.logf("rate limit disabled: %v", err)
 		return nil
+	}
+	if db != nil {
+		rdb.db = *db
 	}
 	p.lim = NewLimiter(rdb, prefix)
 	return p.lim
