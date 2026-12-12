@@ -30,9 +30,13 @@ function tagTabs() {
     })
   })
 }
+// syncing changes block heights: keep `el` (the clicked tab, the linked heading) where it was on screen
+function syncHolding(el: Element | null) {
+  const top = el?.getBoundingClientRect().top ?? 0
+  if (syncGroups() && el) window.scrollBy({ top: el.getBoundingClientRect().top - top, behavior: 'instant' })
+}
 function applyPick() {
-  // blocks change height: put a linked heading back under the reader
-  if (syncGroups() && location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView()
+  syncHolding(location.hash ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null)
   tagTabs()
 }
 // a tab the reader clicks is their language from now on, in every group
@@ -42,15 +46,14 @@ function onTabClick(e: MouseEvent) {
   const label = input.nextElementSibling as HTMLElement
   const lane = laneOf(label.textContent)
   if (!lane || /\b(side|model)$/.test(label.textContent!)) return // "PHP side", "PHP model": the Laravel half, not a lane
-  const top = label.getBoundingClientRect().top
   savePick('lane', lane)
-  syncGroups()
-  window.scrollBy({ top: label.getBoundingClientRect().top - top, behavior: 'instant' }) // keep the clicked tab still
+  syncHolding(label)
 }
 onMounted(() => {
   loadPick()
   addEventListener('click', onTabClick)
-  nextTick(() => { applyPick(); document.documentElement.classList.add('ls-ready') })
+  // after VitePress's own jump to a #heading (it measures first, scrolls a frame later)
+  nextTick(() => setTimeout(() => { applyPick(); document.documentElement.classList.add('ls-ready') }, 50))
 })
 watch(() => route.path, () => nextTick(() => setTimeout(applyPick, 50)))
 </script>
