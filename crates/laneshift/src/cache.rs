@@ -100,8 +100,8 @@ impl Lock {
     pub async fn acquire(cache: &Cache, name: &str, ttl: Duration) -> Result<Option<Guard>> {
         let owner: String = rand::thread_rng().sample_iter(Alphanumeric).take(16).map(char::from).collect();
         let key = cache.key(name);
-        // Laravel's `lock_connection` is the default connection, not the cache's
-        let mut conn = cache.ls.redis()?;
+        // Laravel's `lock_connection`, which a stock app sets to `default` rather than the cache's
+        let mut conn = cache.ls.lock_redis()?;
         let ok: Option<String> = redis::cmd("SET")
             .arg(&key)
             .arg(&owner)

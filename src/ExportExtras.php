@@ -82,6 +82,8 @@ class ExportExtras
             'default_db' => $db('default'),
             'session_db' => config('session.driver') === 'redis' ? $db(config('session.connection') ?: 'default') : null,
             'cache_db' => ($store['driver'] ?? null) === 'redis' ? $db($store['connection'] ?? 'default') : null,
+            // as CacheManager picks it
+            'lock_db' => ($store['driver'] ?? null) === 'redis' ? $db($store['lock_connection'] ?? $store['connection'] ?? 'default') : null,
         ], fn ($v) => $v !== null);
     }
 

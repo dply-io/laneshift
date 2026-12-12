@@ -13,14 +13,14 @@ import (
 func TestExportedDatabasesSplitSessionsCacheAndLocks(t *testing.T) {
 	flush(t)
 	ctx := context.Background()
-	cfg, err := ParseConfig([]byte(`{"redis":{"default_db":1,"session_db":2,"cache_db":3},` +
+	cfg, err := ParseConfig([]byte(`{"redis":{"default_db":1,"session_db":2,"cache_db":3,"lock_db":4},` +
 		`"session":{"driver":"redis","cookie":"` + testCookie + `"},"cache":{"prefix":"laneshift-cache-"},"app":{"key":"` + testAppKey + `"}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	on := func(db string) string { return strings.TrimSuffix(testRedisURL, "/0") + "/" + db }
 	t.Cleanup(func() {
-		for _, db := range []int{1, 2, 3} {
+		for _, db := range []int{1, 2, 3, 4} {
 			c := *testRDB.Options()
 			c.DB = db
 			redis.NewClient(&c).FlushDB(ctx)
@@ -43,12 +43,12 @@ func TestExportedDatabasesSplitSessionsCacheAndLocks(t *testing.T) {
 		t.Fatalf("cache on database 3: %v %v", v, err)
 	}
 
-	// Laravel keeps cache locks on the default connection, not the cache's
+	// locks have their own connection (lock_connection), not necessarily the cache's
 	lock := cache.Lock("job", time.Minute)
 	if ok, err := lock.Acquire(ctx); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	if php(t, map[string]any{"op": "lock_try", "redis_url": on("1"), "cache_prefix": "laneshift-cache-", "name": "job"})["acquired"] != false {
+	if php(t, map[string]any{"op": "lock_try", "redis_url": on("4"), "cache_prefix": "laneshift-cache-", "name": "job"})["acquired"] != false {
 		t.Fatal("PHP took a lock Go holds")
 	}
 

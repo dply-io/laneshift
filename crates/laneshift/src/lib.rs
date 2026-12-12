@@ -52,6 +52,7 @@ struct Inner {
     redis: Option<redis::aio::ConnectionManager>,
     session_redis: Option<redis::aio::ConnectionManager>,
     cache_redis: Option<redis::aio::ConnectionManager>,
+    lock_redis: Option<redis::aio::ConnectionManager>,
     db: Option<AnyPool>,
     postgres: bool,
 }
@@ -66,8 +67,8 @@ impl Laneshift {
         sqlx::any::install_default_drivers();
         let cipher = if config.cipher.eq_ignore_ascii_case("AES-256-GCM") { crypt::Cipher::Gcm } else { crypt::Cipher::Cbc };
         let enc = crypt::Encrypter::new(&config.app_key, &config.previous_keys, cipher)?;
-        let (redis, session_redis, cache_redis) = match config.redis.url.as_str() {
-            "" => (None, None, None),
+        let (redis, session_redis, cache_redis, lock_redis) = match config.redis.url.as_str() {
+            "" => (None, None, None, None),
             url => {
                 let r = &config.redis;
                 let default = redis_on(url, r.default_db).await?;
@@ -81,7 +82,8 @@ impl Laneshift {
                     }
                 };
                 let (session, cache) = (on(r.session_db).await?, on(r.cache_db).await?);
-                (Some(default), Some(session), Some(cache))
+                let lock = on(r.lock_db).await?;
+                (Some(default), Some(session), Some(cache), Some(lock))
             }
         };
         let db = match config.database.url.as_str() {
@@ -89,7 +91,7 @@ impl Laneshift {
             url => Some(AnyPool::connect(url).await?),
         };
         let postgres = config.database.url.starts_with("postgres");
-        Ok(Self(Arc::new(Inner { config, enc, redis, session_redis, cache_redis, db, postgres })))
+        Ok(Self(Arc::new(Inner { config, enc, redis, session_redis, cache_redis, lock_redis, db, postgres })))
     }
 
     pub fn config(&self) -> &Config {
@@ -109,12 +111,15 @@ impl Laneshift {
     pub fn db(&self) -> Option<&AnyPool> {
         self.0.db.as_ref()
     }
-    /// Laravel's default connection: queues and cache locks.
+    /// Laravel's default connection: queues.
     pub(crate) fn redis(&self) -> Result<redis::aio::ConnectionManager> {
         connected(&self.0.redis)
     }
     pub(crate) fn session_redis(&self) -> Result<redis::aio::ConnectionManager> {
         connected(&self.0.session_redis)
+    }
+    pub(crate) fn lock_redis(&self) -> Result<redis::aio::ConnectionManager> {
+        connected(&self.0.lock_redis)
     }
     pub(crate) fn cache_redis(&self) -> Result<redis::aio::ConnectionManager> {
         connected(&self.0.cache_redis)

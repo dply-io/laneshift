@@ -23,7 +23,7 @@ return [
 ## 3. Shared sessions, auth, CSRF
 - Cookie: Laravel encrypted cookie (AES-256-CBC/GCM per `APP_KEY`, `base64:` prefix handled, `APP_PREVIOUS_KEYS` tried), payload is `session_id` (HMAC cookie-value-prefix handling as in Laravel 11/12 `EncryptCookies`).
 - Stores: `redis` and `database` (`sessions` table). The payload is PHP `serialize` or JSON (Laravel 13 default); lanes must decode both (`login_web_<hash>` key = user id; `_token` = CSRF token).
-- `export-config` writes `session: {driver, cookie, table, lifetime, serialization}` and `redis: {default_db, session_db?, cache_db?}`. The database numbers replace the one in the lane's Redis URL: locks and queues use `default_db`, sessions `session_db`, cache, flags, canary, fallback switch and response cache `cache_db`. No server address or password is written. `rate_limit.redis`, when the proxy uses it, is taken as written.
+- `export-config` writes `session: {driver, cookie, table, lifetime, serialization}` and `redis: {default_db, session_db?, cache_db?, lock_db?}`. The database numbers replace the one in the lane's Redis URL: queues use `default_db`, sessions `session_db`, cache locks `lock_db` (`lock_connection ?? connection`), cache, flags, canary, fallback switch and response cache `cache_db`. No server address or password is written. `rate_limit.redis`, when the proxy uses it, is taken as written.
 - CSRF: `X-CSRF-TOKEN` / `X-XSRF-TOKEN` header or `_token` field checked against the session `_token`.
 - Public API in both libs: `Session::load(request) -> Session{id, user_id: Option, csrf_token, get(key)}`, `verify_csrf(request, session) -> bool`.
 

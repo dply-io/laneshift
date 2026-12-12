@@ -119,7 +119,7 @@ async fn json_serialized_sessions() {
 #[tokio::test]
 async fn exported_databases_split_sessions_cache_and_locks() {
     let db = |n: u8| format!("{}/{n}", redis_url().rsplit_once('/').unwrap().0);
-    let l = ls(json!({"redis": {"url": db(15), "default_db": 13, "session_db": 12, "cache_db": 14}, "session": {"driver": "redis"}})).await;
+    let l = ls(json!({"redis": {"url": db(15), "default_db": 13, "session_db": 12, "cache_db": 14, "lock_db": 11}, "session": {"driver": "redis"}})).await;
     let prefix = l.config().cache.prefix.clone();
     let id = "splitsplit9876543210splitsplit9876543210";
     let cookie = php("session_redis", json!({"redis": db(12), "key": KEY, "cache_prefix": prefix, "id": id, "csrf": "t", "user": 3}));
@@ -130,8 +130,8 @@ async fn exported_databases_split_sessions_cache_and_locks() {
     let c = l.cache().unwrap();
     assert_eq!(c.get("from-php").await.unwrap().and_then(|v| v.as_str().map(String::from)), Some("hi".into()));
 
-    // Laravel keeps cache locks on the default connection, not the cache's
-    assert!(php("lock_acquire", json!({"redis": db(13), "cache_prefix": prefix, "name": "job"})).is_string());
+    // locks have their own connection (`lock_connection`), not necessarily the cache's
+    assert!(php("lock_acquire", json!({"redis": db(11), "cache_prefix": prefix, "name": "job"})).is_string());
     assert!(Lock::acquire(&c, "job", Duration::from_secs(5)).await.unwrap().is_none(), "PHP holds it");
 }
 

@@ -17,7 +17,7 @@ import (
 // numbers stored unserialized.
 type Cache struct {
 	rdb    redis.Cmdable
-	locks  redis.Cmdable // Laravel's lock_connection: the default connection, not the cache's
+	locks  redis.Cmdable // Laravel's lock_connection, not necessarily the cache's
 	Prefix string
 }
 
@@ -26,10 +26,14 @@ func NewCache(rdb redis.Cmdable, prefix string) *Cache {
 	return &Cache{rdb: rdb, locks: rdb, Prefix: prefix}
 }
 
-// NewCacheFromConfig uses cfg.Cache.Prefix and the exported cache database (locks stay on the default one).
+// NewCacheFromConfig uses cfg.Cache.Prefix and the exported cache and lock databases.
 func NewCacheFromConfig(rdb redis.Cmdable, cfg *Config) *Cache {
 	c := NewCache(redisFor(rdb, cfg.Redis.CacheDB), cfg.Cache.Prefix)
-	c.locks = redisFor(rdb, cfg.Redis.DefaultDB)
+	lockDB := cfg.Redis.LockDB
+	if lockDB == nil {
+		lockDB = cfg.Redis.DefaultDB
+	}
+	c.locks = redisFor(rdb, lockDB)
 	return c
 }
 

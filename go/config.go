@@ -76,10 +76,12 @@ type RedisConfig struct {
 	// prepended to queue keys. Cache and session keys use cache.prefix instead.
 	Prefix string `json:"prefix"`
 	// Written by export-config: Laravel's database numbers for the default connection (locks, queues),
-	// sessions and the cache. Each replaces the client's database; nil leaves it alone.
+	// sessions, the cache and its locks (nil LockDB = the default's). Each replaces the client's database;
+	// nil leaves it alone.
 	DefaultDB *int `json:"default_db"`
 	SessionDB *int `json:"session_db"`
 	CacheDB   *int `json:"cache_db"`
+	LockDB    *int `json:"lock_db"`
 }
 
 // SessionConfig describes the Laravel session store.
