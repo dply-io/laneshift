@@ -13,6 +13,12 @@ class Lane
         return preg_match('#^/lane/(php|rust|go)(/.*)$#', $p, $m) ? [$m[1], $m[2]] : ['php', $p];
     }
 
+    /** Every lane this stack runs, PHP first (config/laneshift.php). */
+    public static function all(): array
+    {
+        return ['php', ...array_keys(config('laneshift.lanes'))];
+    }
+
     public static function current(): string
     {
         return self::split()[0];

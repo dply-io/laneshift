@@ -177,3 +177,18 @@ Served by Rust and Go when the visitor's `laneshift_lane` cookie picks them; `te
 | `/demo/contracts` | exported shell; `GET /demo/contracts/data?op=` (the JSON PHP produced at `demo:export-pages` time) | `POST /matrix` and `/break`: `laneshift:contracts:test` / `diff` are PHP tools |
 | `/demo/inertia` | `GET /demo/inertia` (lane's own Inertia handler), `POST /lane/<lane>/inertia/items`, `/build/*` | `/demo/inertia/start`: creates the Laravel session |
 | `/demo/livewire` | exported shell; search and CSRF calls go to the lane that built the page | `GET /demo/livewire/counter` + `/livewire/*`: PHP renders the component and signs its state for the request's origin |
+
+## AdonisJS lane (`demo/lanes/node`)
+
+An AdonisJS 7 app on the Laravel state, read with `adapters/adonis/package/laravel.js`. The lane key is `node`
+(`X-Laneshift-Lane: node`); the header switch calls it AdonisJS. `demo/run.sh` starts it only with Node 24+ and npm,
+and only then is it in the lane list.
+
+| page | answered by node | still answered by PHP |
+|---|---|---|
+| exported demo pages, static files, docs, site | yes | pinned routes, as for every lane |
+| `/shop`, `/shop/{slug}`, `/cart`, `/checkout`, `/order/{id}` | rendered natively, same bytes as Blade; `node` queue worker | unknown slug (node answers 503, PHP's 404 is served) |
+| session | `/lane/node/session`, `POST /lane/node/csrf` | |
+| models, console, routes | `/lane/node/products`, `/info`, `/ping` | |
+| `/demo/inertia` | | the whole page (503, then failover) |
+| every other `/lane/node/*` | | 307 to `/lane/php/*`; the badge says php |

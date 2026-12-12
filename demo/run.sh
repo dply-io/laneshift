@@ -16,6 +16,13 @@ need redis-server "brew install redis"
 need cargo "https://rustup.rs"
 php -r 'exit(extension_loaded("redis") ? 0 : 1);' || { echo "missing the PHP redis extension (pecl install redis)"; exit 1; }
 
+# The AdonisJS lane is optional: without Node 24+ (or its packages) the demo runs without it.
+NODE_PORT=${NODE_PORT:-7003}; unset LANE_NODE_URL
+if command -v node >/dev/null && command -v npm >/dev/null && node -e 'process.exit(+process.versions.node.split(".")[0] >= 24 ? 0 : 1)' \
+  && (cd lanes/node && { [ -d node_modules ] || npm ci --silent; }) >"$RUN/node-install.log" 2>&1; then
+  export LANE_NODE_URL="http://127.0.0.1:$NODE_PORT"
+else echo "  skipping the AdonisJS lane (needs Node 24+ and npm, see demo/.run/node-install.log)"; fi
+
 PIDS=()
 # Each service is its own process group (set -m in start), so stopping it also takes its children (php -S workers).
 cleanup() {
@@ -116,6 +123,7 @@ start queue php artisan queue:work redis --queue=default --sleep=1 --tries=3
 start reaper bash -c 'while sleep 5; do [ -n "$(find storage/framework/down -mmin +1 2>/dev/null)" ] && rm -f storage/framework/down; done'
 start rust env PORT="$RUST_PORT" lanes/rust/target/release/laneshift-demo-rust
 start go env PORT="$GO_PORT" lanes/go/bin/lane-go
+[ -z "${LANE_NODE_URL:-}" ] || start node env PORT="$NODE_PORT" HOST=127.0.0.1 node lanes/node/bin/server.js
 mkdir -p storage/laneshift; : > storage/laneshift/access.jsonl
 start proxy lanes/bin-laneshift-proxy --listen "127.0.0.1:$PORT" --config "$LANESHIFT_CONFIG" --php "http://127.0.0.1:$PHP_PORT" --access-log "$DEMO/storage/laneshift/access.jsonl"
 

@@ -6,6 +6,8 @@
   // a lane sent us through /lane/boot to get a session: drop the loop guard from the address bar
   if (/[?&]booted=1(&|$)/.test(location.search)) history.replaceState(history.state, '', location.pathname + location.search.replace(/([?&])booted=1&?/, '$1').replace(/[?&]$/, '') + location.hash)
 
+  const LABELS = { node: 'AdonisJS' } // lane name -> the runtime people know it by
+  const label = (lane) => LABELS[lane] || lane
   const NAMES = { livewire: 'Livewire components are PHP objects; no lane can run them' }
   let state = null, answered = null, href = location.pathname + location.search
 
@@ -51,9 +53,9 @@
     badge.hidden = !answered && !phone.matches
     if (!answered) return
     badge.style.setProperty('--c', `var(--lane-${answered.lane},var(--${answered.lane},#888))`) // a lane with no colour is grey
-    el.querySelector('b').textContent = answered.lane
+    el.querySelector('b').textContent = label(answered.lane)
     el.querySelector('summary span').textContent = answered.pin ? 'pinned' : answered.failover ? 'failover' : 'answered'
-    el.querySelector('p').textContent = `The ${answered.lane} lane answered this page. ${why(answered)}`
+    el.querySelector('p').textContent = `The ${label(answered.lane)} lane answered this page. ${why(answered)}`
     el.querySelector('summary').title = why(answered)
   }
   function mount() {
@@ -84,8 +86,9 @@
   // no proxy (a static host): there are no lanes to switch, so show nothing
   fetch('/__laneshift/fallback', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : Promise.reject())).then(async (s) => {
     state = s
-    select.append(...[s.origin, ...s.lanes.filter((l) => l !== s.origin)].map((l) => new Option(l))) // the proxy says which lanes exist
+    select.append(...[s.origin, ...s.lanes.filter((l) => l !== s.origin)].map((l) => new Option(label(l), l))) // the proxy says which lanes exist
     window.laneshiftFallback = s.lane
+    window.laneshiftLanes = [...select.options].map((o) => o.value) // the demo menu's pills
     window.laneshiftChoose = choose
     answered = fromNavigation() || await fromHeaders().catch(() => null)
     mount(); paint()

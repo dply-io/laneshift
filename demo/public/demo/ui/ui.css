@@ -133,3 +133,4 @@ del.d{background:color-mix(in srgb,var(--bad) 20%,transparent);color:var(--bad)}
 .panel-b,.what{overflow-wrap:anywhere}
 .ui-page{overflow-x:clip}
 @media(max-width:560px){.ui-page h2{font-size:21px;margin-top:var(--s5)}.ph-promise{font-size:17px}.what,.ui-page .card{padding:var(--s2)}}
+.panel[data-lane=node]{border-left-color:var(--lane-node)}.panel[data-lane=node],.card[data-lane=node]{--c:var(--lane-node)}

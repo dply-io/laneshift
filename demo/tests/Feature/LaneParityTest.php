@@ -28,16 +28,22 @@ class LaneParityTest extends TestCase
         return Http::withOptions(['cookies' => $jar])->get($this->base.$url);
     }
 
+    /** php plus every other lane the running proxy knows. */
+    private function lanes(): array
+    {
+        return array_values(array_unique(['php', ...Http::get($this->base.'/__laneshift/fallback')->json('lanes')]));
+    }
+
     public static function normalize(string $html): string
     {
         $html = preg_replace(['#\s+#', '#> <#', '# >#', '# />#'], [' ', '><', '>', '>'], $html);
         $html = preg_replace('#(name="csrf-token" content=|name="_token" value=)"[^"]*"#', '$1"X"', $html);
-        $html = preg_replace('#/lane/(php|rust|go)/#', '/lane/L/', $html);
-        $html = preg_replace('#class="(badge|pill) (php|rust|go)"#', 'class="$1 L"', $html);
+        $html = preg_replace('#/lane/(php|rust|go|node)/#', '/lane/L/', $html);
+        $html = preg_replace('#class="(badge|pill) (php|rust|go|node)"#', 'class="$1 L"', $html);
         $html = preg_replace('#(<a class="pill L" data-lane="[a-z]+" href="[^"]*") aria-current="true"#', '$1', $html);
-        $html = preg_replace('#<span class="badge L" id="sb-lane">(php|rust|go)</span>#', '<span class="badge L" id="sb-lane">L</span>', $html);
-        $html = preg_replace('#class="badge L">(php|rust|go)</span>#', 'class="badge L">L</span>', $html);
-        $html = preg_replace('#Rendered by (Laravel|Rust|Go)#', 'Rendered by L', $html);
+        $html = preg_replace('#<span class="badge L" id="sb-lane">(php|rust|go|node)</span>#', '<span class="badge L" id="sb-lane">L</span>', $html);
+        $html = preg_replace('#class="badge L">(php|rust|go|node)</span>#', 'class="badge L">L</span>', $html);
+        $html = preg_replace('#Rendered by (Laravel|Rust|Go|AdonisJS)#', 'Rendered by L', $html);
         $html = preg_replace('#data-lane="[a-z]+" href="/lane/L/#', 'href="/lane/L/', $html);
         $html = str_replace(['&#39;', '&#x27;'], '&#039;', $html);
 
@@ -53,9 +59,10 @@ class LaneParityTest extends TestCase
         preg_match('#href="/shop\?tag=([^"]+)"#', $shop, $tag);
         $pages = ['/shop', '/shop?page=2', '/shop?q=lamp', '/shop?tag='.($tag[1] ?? 'x'), '/shop?tag='.($tag[1] ?? 'x').'&q=o', '/shop/'.$slug[1], '/cart', '/checkout', '/order/1'];
 
-        $check = function (string $page) use ($jar) {
+        $lanes = $this->lanes();
+        $check = function (string $page) use ($jar, $lanes) {
             $out = [];
-            foreach (['php', 'rust', 'go'] as $l) {
+            foreach ($lanes as $l) {
                 $r = $this->fetch($jar, "/lane/$l$page");
                 $this->assertSame(200, $r->status(), "$l $page");
                 $this->assertSame($l, $r->header('X-Served-By'), "$l $page served by");
@@ -63,8 +70,9 @@ class LaneParityTest extends TestCase
                 $this->assertStringContainsString('no-store', $r->header('Cache-Control'), "$l $page cache");
                 $out[$l] = self::normalize($r->body());
             }
-            $this->assertSame($out['php'], $out['rust'], "rust differs from php on $page");
-            $this->assertSame($out['php'], $out['go'], "go differs from php on $page");
+            foreach ($lanes as $l) {
+                $this->assertSame($out['php'], $out[$l], "$l differs from php on $page");
+            }
         };
         foreach ($pages as $p) {
             $check($p);
