@@ -74,7 +74,7 @@ func NewSessionManager(cfg *Config, rdb redis.Cmdable, db *sql.DB) (*SessionMana
 	if err != nil {
 		return nil, err
 	}
-	return &SessionManager{Enc: enc, Cfg: cfg.Session, Redis: rdb, DB: db, Prefix: cfg.Cache.Prefix}, nil
+	return &SessionManager{Enc: enc, Cfg: cfg.Session, Redis: redisFor(rdb, cfg.Redis.SessionDB), DB: db, Prefix: cfg.Cache.Prefix}, nil
 }
 
 // SessionID extracts the decrypted session id from the request cookie.

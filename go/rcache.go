@@ -47,7 +47,7 @@ func NewResponseCache(rdb redis.Cmdable, prefix string) *ResponseCache {
 
 // NewResponseCacheFromConfig uses cfg.Cache.Prefix.
 func NewResponseCacheFromConfig(rdb redis.Cmdable, cfg *Config) *ResponseCache {
-	return NewResponseCache(rdb, cfg.Cache.Prefix)
+	return NewResponseCache(redisFor(rdb, cfg.Redis.CacheDB), cfg.Cache.Prefix)
 }
 
 // TagKey is the Redis key of a tag's index set.

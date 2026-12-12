@@ -17,15 +17,20 @@ import (
 // numbers stored unserialized.
 type Cache struct {
 	rdb    redis.Cmdable
+	locks  redis.Cmdable // Laravel's lock_connection: the default connection, not the cache's
 	Prefix string
 }
 
 // NewCache returns a cache using the given prefix (CACHE_PREFIX, e.g. "laravel-cache-").
-func NewCache(rdb redis.Cmdable, prefix string) *Cache { return &Cache{rdb: rdb, Prefix: prefix} }
+func NewCache(rdb redis.Cmdable, prefix string) *Cache {
+	return &Cache{rdb: rdb, locks: rdb, Prefix: prefix}
+}
 
-// NewCacheFromConfig uses cfg.Cache.Prefix.
+// NewCacheFromConfig uses cfg.Cache.Prefix and the exported cache database (locks stay on the default one).
 func NewCacheFromConfig(rdb redis.Cmdable, cfg *Config) *Cache {
-	return NewCache(rdb, cfg.Cache.Prefix)
+	c := NewCache(redisFor(rdb, cfg.Redis.CacheDB), cfg.Cache.Prefix)
+	c.locks = redisFor(rdb, cfg.Redis.DefaultDB)
+	return c
 }
 
 func isNumeric(s string) bool {
@@ -170,7 +175,7 @@ func (c *Cache) Lock(name string, ttl time.Duration, owner ...string) *Lock {
 	if o == "" {
 		o = randomString(16)
 	}
-	return &Lock{rdb: c.rdb, name: c.Prefix + name, ttl: ttl, owner: o}
+	return &Lock{rdb: c.locks, name: c.Prefix + name, ttl: ttl, owner: o}
 }
 
 // Owner returns the owner token stored in Redis.

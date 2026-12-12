@@ -44,7 +44,7 @@ type Queue struct {
 
 // NewQueue builds a lane queue from config.
 func NewQueue(cfg *Config, rdb redis.Cmdable, db *sql.DB, lane string) *Queue {
-	return &Queue{rdb: rdb, Prefix: cfg.Redis.Prefix, Lane: lane, DB: db,
+	return &Queue{rdb: redisFor(rdb, cfg.Redis.DefaultDB), Prefix: cfg.Redis.Prefix, Lane: lane, DB: db,
 		Connection: cfg.Queue.Connection, FailedTable: cfg.Queue.FailedTable}
 }
 
