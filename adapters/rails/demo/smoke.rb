@@ -78,31 +78,31 @@ LANES.each do |lane|
   check "#{lane}: reads the hash Rails cached", body.dig("greeting", "to") == "ada@example.com" && body["runtime"], body
 end
 
+others = LANES - [ ORIGIN ]
 before = json(browser.get("/rails/whoami"))["visits"].to_i
-rust_token = form_token(home.body, "/rust/visit")
-go_token = form_token(home.body, "/go/visit")
+tokens = others.to_h { |lane| [ lane, form_token(home.body, "/#{lane}/visit") ] }
 
-res = browser.post("/rust/visit", form: { authenticity_token: rust_token })
-check "rust: accepts form_with's per-form token", res.code == "303", "#{res.code} #{res.body[0, 200]}"
-check "rails: reads the hash rust cached", json(browser.get("/rails/whoami")).dig("last_write", "lane") == "rust"
-res = browser.post("/go/visit", form: { authenticity_token: go_token })
-check "go: accepts form_with's per-form token", res.code == "303", "#{res.code} #{res.body[0, 200]}"
-check "rails: reads the hash go cached", json(browser.get("/rails/whoami")).dig("last_write", "lane") == "go"
+others.each do |lane|
+  res = browser.post("/#{lane}/visit", form: { authenticity_token: tokens[lane] })
+  check "#{lane}: accepts form_with's per-form token", res.code == "303" && res["x-laneshift-lane"] == lane, "#{res.code} #{res.body[0, 200]}"
+  check "rails: reads the hash #{lane} cached", json(browser.get("/rails/whoami")).dig("last_write", "lane") == lane
+end
 
 res = browser.post("/rails/visit", form: { authenticity_token: form_token(home.body, "/rails/visit") })
 check "rails: its own form writes too", res.code == "303", res.code
 
-%w[rust go].each do |lane|
+others.each_with_index do |lane, i|
   res = browser.post("/#{lane}/visit", headers: { "x-csrf-token" => meta, "origin" => BASE.to_s })
   check "#{lane}: accepts the meta tag token in X-CSRF-Token", res.code == "303", res.code
-  other = lane == "rust" ? go_token : rust_token
+  other = tokens[others[(i + 1) % others.size]]
   check "#{lane}: rejects another form's token", browser.post("/#{lane}/visit", form: { authenticity_token: other }).code == "422"
   check "#{lane}: rejects a missing token", browser.post("/#{lane}/visit").code == "422"
   res = browser.post("/#{lane}/visit", headers: { "x-csrf-token" => meta, "origin" => "http://evil.example" })
   check "#{lane}: rejects a foreign Origin", res.code == "422", res.code
 end
 visits = json(browser.get("/rails/whoami"))["visits"].to_i
-check "shared counter: 5 accepted posts, 5 visits", visits - before == 5, "#{before} -> #{visits}"
+accepted = 2 * others.size + 1
+check "shared counter: #{accepted} accepted posts, #{accepted} visits", visits - before == accepted, "#{before} -> #{visits}"
 
 # Move /api/* onto every runtime and back, the way a re-export does it: rewrite the file, no restart.
 original = File.read(CONFIG)

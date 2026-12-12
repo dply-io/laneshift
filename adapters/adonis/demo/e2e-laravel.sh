@@ -6,7 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 . ./stack.sh
 export SESSION_ORIGIN=laravel LARAVEL_APP_KEY=base64:$(printf 'laneshift-demo-laravel-key-00000' | base64)
-ORIGIN=http://127.0.0.1:18624
+ORIGIN_PORT=$((PORT_BASE + 4))
+ORIGIN=http://127.0.0.1:$ORIGIN_PORT
 fails=0
 
 check() { # name, expected, actual
@@ -34,7 +35,7 @@ remap() { # lane that has /whoami and /cache/*
 
 for tool in node npm php composer go curl; do command -v "$tool" >/dev/null || die "$tool is not installed"; done
 listening "$REDIS_HOST" "$REDIS_PORT" || die "no redis on $REDIS_HOST:$REDIS_PORT; start one first"
-for port in 18620 18621 18624; do ! listening 127.0.0.1 $port || die "port $port is in use"; done
+for port in $PROXY_PORT $PORT $ORIGIN_PORT; do ! listening 127.0.0.1 $port || die "port $port is in use"; done
 (cd ../laravel-origin && composer install --no-interaction --no-progress --quiet)
 rm -rf node_modules/laneshift-adonis
 npm install --no-audit --no-fund --loglevel=error >/dev/null
@@ -45,22 +46,22 @@ for driver in redis database; do
   rm -f "$WORK/jar"
   if [ $driver = database ]; then export ORIGIN_DATABASE="$WORK/laravel.sqlite"; else unset ORIGIN_DATABASE; fi
 
-  (cd ../laravel-origin && APP_KEY=$LARAVEL_APP_KEY SESSION_DRIVER=$driver exec php -S 127.0.0.1:18624 origin.php) >"$WORK/php.log" 2>&1 &
+  (cd ../laravel-origin && APP_KEY=$LARAVEL_APP_KEY SESSION_DRIVER=$driver exec php -S 127.0.0.1:$ORIGIN_PORT origin.php) >"$WORK/php.log" 2>&1 &
   PIDS+=($!)
-  healthy 18624 php
+  healthy $ORIGIN_PORT php
   LANESHIFT_LANE=node node --import=@poppinss/ts-exec bin/server.ts >"$WORK/node.log" 2>&1 &
   PIDS+=($!)
-  healthy 18621 node
+  healthy $PORT node
   cat >"$WORK/config.json" <<JSON
 { "origin": "php", "fallback_lane": "php", "routes": [],
-  "lanes": { "php": { "url": "$ORIGIN" }, "node": { "url": "http://127.0.0.1:18621" } },
+  "lanes": { "php": { "url": "$ORIGIN" }, "node": { "url": "http://127.0.0.1:$PORT" } },
   "pins": [{ "path": "/login", "reason": "session-write" }, { "path": "/logout", "reason": "session-write" }] }
 JSON
-  "$WORK/proxy" --listen 127.0.0.1:18620 --config "$WORK/config.json" --access-log off >"$WORK/proxy.log" 2>&1 &
+  "$WORK/proxy" --listen 127.0.0.1:$PROXY_PORT --config "$WORK/config.json" --access-log off >"$WORK/proxy.log" 2>&1 &
   PIDS+=($!)
-  healthy 18620 proxy
+  healthy $PROXY_PORT proxy
 
-  check "guest is rejected by adonis" '[401]' "$(curl -sS -m 5 -w ' [%{http_code}]' http://127.0.0.1:18621/whoami)"
+  check "guest is rejected by adonis" '[401]' "$(curl -sS -m 5 -w ' [%{http_code}]' http://127.0.0.1:$PORT/whoami)"
   check "log in on laravel" '"userId":"42"' "$(req -X POST $PROXY/login)"
   token=$(req $PROXY/whoami | sed -n 's/.*"csrfToken":"\([^"]*\)".*/\1/p')
   xsrf=$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$WORK/jar")

@@ -1,7 +1,7 @@
 /* The laneshift demo's console look, on top of tokens.css. */
-:root{--lane-rails:#ff5c7a}
-:root[data-theme='light']{--lane-rails:#c8102e}
-@media (prefers-color-scheme:light){:root:not([data-theme='dark']){--lane-rails:#c8102e}}
+:root{--lane-rails:#ff5c7a;--lane-adonis:#6b8cff}
+:root[data-theme='light']{--lane-rails:#c8102e;--lane-adonis:#3346b8}
+@media (prefers-color-scheme:light){:root:not([data-theme='dark']){--lane-rails:#c8102e;--lane-adonis:#3346b8}}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;min-height:100vh;background:var(--background);color:var(--foreground);font:14px/1.6 var(--font-sans);isolation:isolate;padding-bottom:64px}
@@ -29,13 +29,13 @@ code,pre,kbd{font-family:var(--font-mono)}
 code{font-size:.88em;color:var(--signal-ink);background:color-mix(in srgb,var(--signal) 7%,transparent);padding:1px 5px;border:1px solid color-mix(in srgb,var(--signal) 14%,transparent);border-radius:2px;overflow-wrap:anywhere}
 kbd{display:inline-grid;place-items:center;min-width:20px;height:20px;font-size:11px;border:1px solid var(--edge);border-bottom-width:2px;border-radius:3px;background:var(--secondary)}
 
-.switch{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:24px 0}
+.switch{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:24px 0}
 .switch a{--c:var(--edge);display:flex;flex-direction:column;padding:14px 16px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);transition:border-color .15s,background .15s}
 .switch b{font:700 22px var(--font-sans);letter-spacing:-.03em}
 .switch span{font:12px var(--font-mono);color:var(--muted-foreground)}
 .switch a:hover{border-color:var(--c)}
 .switch a[aria-current]{border-color:var(--c);background:color-mix(in srgb,var(--c) 10%,var(--card));box-shadow:inset 0 -3px 0 var(--c),0 0 18px color-mix(in srgb,var(--c) 22%,transparent)}
-.rails{--c:var(--lane-rails)!important}.rust{--c:var(--lane-rust)!important}.go{--c:var(--lane-go)!important}
+.rails{--c:var(--lane-rails)!important}.rust{--c:var(--lane-rust)!important}.go{--c:var(--lane-go)!important}.laravel{--c:var(--lane-php)!important}.adonis{--c:var(--lane-adonis)!important}
 
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:12px;margin-bottom:12px}
 .card{position:relative;min-width:0;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px}

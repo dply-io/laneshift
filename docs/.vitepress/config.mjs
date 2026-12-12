@@ -61,6 +61,8 @@ export default defineConfig({
         { text: 'Quick start', link: '/quick-start' },
         { text: 'Concepts', link: '/concepts' },
         { text: 'Playground', link: '/playground' },
+        { text: 'Rails', link: '/frameworks/rails' },
+        { text: 'AdonisJS', link: '/frameworks/adonis' },
       ]},
       { text: 'Features', collapsed: false, items: features.groups.map((g) => (
         { text: group(g.icon, g.label), collapsed: true, items: g.features.map((f) => ({ text: f.title, link: `/features/${f.slug}` })) }

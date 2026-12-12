@@ -5,3 +5,7 @@
 /storage/
 /go/go-lane
 /rust/target/
+/laravel/vendor/
+/laravel/bootstrap/
+/laravel/storage/
+/adonis/node_modules/

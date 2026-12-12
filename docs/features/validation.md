@@ -1,18 +1,8 @@
 # Validation
 
-A lane can validate JSON input with Laravel's own rule strings and answer with Laravel's English messages and its 422 body. You write `required|email|unique:users,email` once and get the same errors, in the same order, that `$request->validate()` would give. The rules are checked against real `Illuminate\Validation\Validator` in the tests.
+Check input in a Rust or Go lane with the same rules you write in Laravel, and get the same error messages back. Use it when a route that accepts input moves to a lane.
 
-## Try it
-
-<ValidationPlayground/>
-
-Type some input and rules and see the messages and the 422 body.
-
-## Use it
-
-### Validate a request
-
-Give `Validator` the input and a `field => "rule|rule:arg"` list. On success you get only the keys that have rules; on failure you get the 422 body.
+## Do this
 
 ::: code-group
 ```php [PHP]
@@ -49,6 +39,24 @@ if errs != nil {
 ```
 :::
 
+## Check it works
+
+Send a request with a bad email to the lane route. You get status `422` with `message` and `errors`, as Laravel would send.
+
+## Try it
+
+<ValidationPlayground/>
+
+Type some input and rules and see the messages and the 422 body.
+
+:::: details How it matches Laravel
+
+A lane can validate JSON input with Laravel's own rule strings and answer with Laravel's English messages and its 422 body. You write `required|email|unique:users,email` once and get the same errors, in the same order, that `$request->validate()` would give. The rules are checked against real `Illuminate\Validation\Validator` in the tests.
+
+### Validate a request
+
+Give `Validator` the input and a `field => "rule|rule:arg"` list. On success you get only the keys that have rules; on failure you get the 422 body.
+
 ### Validate an HTTP request in one step (Go)
 
 `ValidateRequest` decodes a JSON or form body, validates it and writes the 422 for you.
@@ -83,7 +91,7 @@ Go only: `present`, `filled`, `declined`, `digits_between`. The Rust lane does n
 
 `exists:table,column` and `unique:table,column[,ignore_id[,id_column]]` run through the lane's own database connection. The table and column come from the rule string you wrote, never from request input, and values are bound as parameters.
 
-## Config
+### Config
 
 | Option | Where | Default | Meaning |
 |---|---|---|---|
@@ -93,7 +101,7 @@ Go only: `present`, `filled`, `declined`, `digits_between`. The Rust lane does n
 | `Messages` | Go `Validator` field | Laravel English | Overrides texts: `"rule"` or `"field.rule"` to a message with `:attribute`. |
 | `Attributes` | Go `Validator` field | field name, `_` as space | Display names for fields. |
 
-## Gotchas
+### Gotchas
 
 - Messages use `:attribute` = the field name with `_` turned into a space (camelCase is snake-cased first), and the size rules pick the numeric, string or array wording from the other rules on the field.
 - Empty strings are not `null` here. Laravel's `ConvertEmptyStringsToNull` and `TrimStrings` middleware do that to a request before validation; if your lane should match, normalise the JSON the same way (the demo does).
@@ -104,8 +112,10 @@ Go only: `present`, `filled`, `declined`, `digits_between`. The Rust lane does n
 - Rust `exists` counts distinct matching values, slightly stricter than Laravel when a column has duplicates. The default column is the rule's own key (last non-`*` segment), never a request-supplied key.
 - No helpers wrapper exists yet for validation: use `Validator` directly in both lanes.
 
-## Go deeper
+### Go deeper
 
 - Contract §26 in [ARCHITECTURE.md](https://github.com/dply-io/laneshift/blob/main/ARCHITECTURE.md).
 - Demo: <a href="/demo/validation" target="_self">/demo/validation</a> sends the same data to PHP, Rust and Go and compares.
 - [Rust API](/reference/rust) and [Go API](/reference/go).
+
+::::

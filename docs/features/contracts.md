@@ -1,10 +1,57 @@
 # Contracts and lane attributes
 
+Describe once, in PHP, what an endpoint takes and returns. laneshift writes the matching Rust and Go code and checks that all three answer the same. Use it when the same endpoint exists in more than one lane.
+
+## Do this
+
+Write the description (see [the contract](#the-contract) for a full one), run `php artisan laneshift:contracts:generate`, then fill in the handler:
+
+::: code-group
+```php [PHP]
+#[Contract('billing.invoice.find', method: 'GET', path: '/api/billing/invoices/{id}', response: FindResponse::class, name: 'FindInvoice', lane: 'rust')]
+final class FindRequest
+{
+    public int $id;
+}
+// plus a FindResponse class with the fields you return
+```
+```rust [Rust]
+impl FindInvoice for Handler {
+    async fn handle(&self, req: FindInvoiceRequest) -> Result<FindInvoiceResponse, FindInvoiceError> {
+        // look up req.id and build the response
+    }
+}
+let router = register_find_invoice(router, Arc::new(handler));
+```
+```go [Go]
+func (h Handler) Handle(ctx context.Context, req contracts.FindInvoiceRequest) (contracts.FindInvoiceResponse, error) {
+	// look up req.ID and build the response
+}
+
+contracts.RegisterFindInvoice(mux, Handler{})
+```
+:::
+
+## Check it works
+
+```bash
+php artisan laneshift:contracts:generate --check   # generated files are up to date
+php artisan laneshift:contracts:test               # every lane, through the proxy
+```
+
+The second command prints one row per case. A `✘` shows the lane that answers differently.
+
+## Try it
+
+<ContractGenerator/>
+
+:::: details How it matches Laravel
+
 Write down what one HTTP operation accepts and returns **once**, in PHP. laneshift generates the Rust and Go types, the validation, the error answers and the handler hooks from it, and checks that PHP, Rust and Go really answer the same way.
 
 There are two parts. **Lane attributes** (`#[Lane('rust')]` on a controller) say *where* a route runs. **Contracts** say *what* the route accepts and returns.
 
-## Why one contract beats three hand-kept copies
+### Why one contract beats three hand-kept copies
 
 Move a route to a lane and you now have two or three implementations of it. They drift in small, boring ways:
 
@@ -15,7 +62,7 @@ Move a route to a lane and you now have two or three implementations of it. They
 
 A contract is the single place those answers live. Everything else is generated from it, and `--check` fails CI when a generated file is stale.
 
-## The contract
+### The contract
 
 A contract is plain PHP: a request class, a response class, and attributes. This is the real one from `demo/app/Contracts/Billing/FindInvoice.php`:
 
@@ -49,13 +96,11 @@ final class FindResponse
 - **Per-operation routing.** `lane:`, `shadow:`, `canary:`, `cache:` and `rateLimit:` on `#[Contract]` become route-map entries exactly like config or `#[Lane]` (shadow is refused unless the contract is `shadowSafe`, not `writes`, and a GET).
 - **PHP serves it too.** A class with `#[Handles('billing.invoice.find')]` and `__invoke(FindRequest): FindResponse` is registered as a route by Laravel itself (`laneshift.contracts.serve = true`), with the same validation and error shapes. PHP stays a lane.
 
-### Try it
+### The browser generator
 
-Edit the contract on the left. The JSON Schema, Rust and Go on the right are produced by the same rules the PHP generator uses, and the last tab is `laneshift:contracts:diff` against the committed version. Remove a field and watch it turn red.
+The widget under Try it: edit the contract on the left. The JSON Schema, Rust and Go on the right are produced by the same rules the PHP generator uses, and the last tab is `laneshift:contracts:diff` against the committed version. Remove a field and watch it turn red.
 
-<ContractGenerator/>
-
-## What gets generated
+### What gets generated
 
 `php artisan laneshift:contracts:generate` writes four things from the classes above.
 
@@ -100,7 +145,7 @@ type FindInvoice interface {
 
 All four are deterministic. Commit them.
 
-## Lane attributes (part A)
+### Lane attributes (part A)
 
 When the route already exists as an ordinary controller, say where it runs on the controller:
 
@@ -140,7 +185,7 @@ php artisan laneshift:suggest --attributes   # prints #[Lane('rust')] lines (wit
 
 `laneshift:doctor` **warns** (it does not fail) about conflicting attributes: two `#[Lane]` on one target, `#[Lane]` together with `#[PinnedToPhp]`, an unconfigured lane, a canary lane equal to the route's lane, `shadow` on a non-GET. It also warns about a controller moved to a lane that uses what a lane cannot serve: `view()`/Blade, Livewire, session writes, `->with()` flashes, `Auth::login`. That scan is a text match on the method body, a hint and not a proof.
 
-## Commands
+### Commands
 
 ```bash
 php artisan laneshift:contracts:generate            # write contracts/openapi.json, the Rust, Go and PHP files
@@ -177,7 +222,7 @@ Fixtures live in `contracts/fixtures/<operation>.json` (`{"cases":[{"name","requ
 - run: ./run.sh & ...; php artisan laneshift:contracts:test --base=http://127.0.0.1:8080
 ```
 
-## Compared with RPC tools
+### Compared with RPC tools
 
 RPC-style tools give every operation a protobuf message and a generated client. laneshift's contracts are narrower on purpose, because laneshift is HTTP at the edge:
 
@@ -186,7 +231,7 @@ RPC-style tools give every operation a protobuf message and a generated client. 
 - **No client generation.** You get server-side types and an OpenAPI file; feed that to whatever client generator you like.
 - **One request class per operation.** Auth and middleware stay on the lane (the handler checks the user), they are not declared in the contract.
 
-## Honest limits
+### Honest limits
 
 - Path and query fields are scalars or enums. Lists and nested objects can only travel in the JSON body.
 - A nullable or optional **nested** object softens its children's `required` to `sometimes`: Laravel would otherwise fail `customer.name` when `customer` is null. A half-filled nested object therefore passes.
@@ -196,3 +241,5 @@ RPC-style tools give every operation a protobuf message and a generated client. 
 - Rust and Go compare numbers canonically (`1.0 == 1`) in tests, but write floats on the wire in their own style.
 - The browser generator above is a port of the PHP rules, checked by `node scripts/contracts-golden.mjs` against the committed demo output. It omits the runtime prelude of the Rust and Go files.
 - The reflection that reads your contracts runs at boot when `serve` is on. Cache the model if it shows up in a profile.
+
+::::

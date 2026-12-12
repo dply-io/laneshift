@@ -2,11 +2,11 @@
 
 Try it: `adapters/rails/demo/run.sh`, then open <http://127.0.0.1:3920>.
 
-Keep Rails; move single routes to Rust or Go behind `laneshift-proxy`. Lanes see the same signed-in user,
+Keep Rails; move single routes to Rust, Go, Laravel or AdonisJS behind `laneshift-proxy`. Lanes see the same signed-in user,
 check Rails' own CSRF tokens and share `Rails.cache`. Formats and limits: [DESIGN.md](DESIGN.md).
 
-Tested with Rails 8.1.4.1, Devise 5.0.4, Ruby 4.0.5, Go 1.26, Rust 1.96, Redis 7.0. Not published to
-RubyGems or crates.io.
+Tested with Rails 8.1.4.1, Devise 5.0.4, Ruby 4.0.5, Go 1.26, Rust 1.96, PHP 8.5 with Laravel 12, Node 26 with
+AdonisJS 7, Redis 7.0. Not published to RubyGems, crates.io, Packagist or npm.
 
 ## Install
 
@@ -58,6 +58,37 @@ let user = rails.devise_user(&session, "user", |id| async move { /* salt */ }).a
 rails.cache_read(key).await?; rails.cache_write(key, &value, ttl).await?;
 ```
 
+## Laravel (PHP)
+
+```php
+// composer: a "path" repository on adapters/rails/php, then require dply-io/laneshift-rails
+$rails = Laneshift\Rails\Rails::open('storage/laneshift/config.json'); // needs ext-redis
+
+$cookies = (string) $request->headers->get('cookie');   // routes outside the "web" middleware group
+$session = $rails->session($cookies);                    // null for guests
+$ok = $rails->verifyCsrf($request->method(), $request->getPathInfo(), $request->headers->all(),
+    $request->input('authenticity_token'), $session);
+$user = $rails->railsUserId($cookies, fn ($sessionId) => /* SELECT user_id */);
+$user = $rails->deviseUserId($session, 'user', fn ($id) => /* salt */);
+$rails->cacheRead($key); $rails->cacheWrite($key, $value, $ttl); $rails->cacheIncrement($key, 1, $ttl);
+```
+
+## AdonisJS (Node)
+
+```js
+// npm install path/to/adapters/rails/node
+import { open } from 'laneshift-rails-node'
+const rails = open('storage/laneshift/config.json', { redis: redis.connection().ioConnection }) // no keyPrefix
+
+const cookies = request.header('cookie')                 // not request.cookie(); no session or Shield here
+const session = await rails.session(cookies)             // null for guests
+const ok = rails.verifyCsrf({ method: request.method(), path: request.url(), headers: request.headers(),
+  token: request.input('authenticity_token') }, session)
+const user = await rails.railsUserId(cookies, (sessionId) => /* SELECT user_id */)
+const same = await rails.deviseUserId(session, 'user', (id) => /* salt */)
+await rails.cacheRead(key); await rails.cacheWrite(key, value, ttl); await rails.cacheIncrement(key, 1, ttl)
+```
+
 ## Demo
 
 One command, from the repository root ([what it shows](demo/README.md)):
@@ -75,7 +106,9 @@ ruby test/laravel_test.rb # Rails as a lane: what real Laravel produced (offline
 REDIS_URL=redis://127.0.0.1:6379/0 ruby test/laravel/vectors.rb   # regenerate laravel.json
 (cd go && go test ./...)
 (cd rust && cargo test)
-ruby test/writes.rb       # Rails' cache coder reads what the Go and Rust lanes write
+(cd php && php test.php)
+(cd node && npm test)
+ruby test/writes.rb       # Rails' cache coder reads what the Go, Rust, PHP and Node lanes write
 REDIS_URL=redis://127.0.0.1:6379/0 ruby test/vectors.rb   # regenerate vectors.json from your Rails
 ```
 
