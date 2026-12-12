@@ -233,7 +233,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/cache/{key}", get(cache_get).post(cache_put))
         .layer(middleware::from_fn(trace))
         .with_state(app);
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:18622").await?;
+    let port = env::var("RUST_PORT").unwrap_or_else(|_| "18622".into());
+    let listener = tokio::net::TcpListener::bind(format!("127.0.0.1:{port}")).await?;
     axum::serve(listener, router).await?;
     Ok(())
 }

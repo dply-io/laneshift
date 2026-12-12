@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The whole demo with one command: AdonisJS, the Rust lane, the Go lane and laneshift-proxy.
-# Ctrl-C stops all four. SESSION_DRIVER=redis (default) | cookie | database.
+# The whole demo with one command: AdonisJS, the Rust, Go, Laravel and Rails lanes and
+# laneshift-proxy. Ctrl-C stops them all. SESSION_DRIVER=redis (default) | cookie | database.
 set -euo pipefail
 cd "$(dirname "$0")"
 . ./stack.sh

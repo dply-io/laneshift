@@ -157,7 +157,7 @@ func main() {
 		}
 		reply(w, 200, map[string]any{"lane": lane, "ok": true})
 	}))
-	log.Fatal(http.ListenAndServe("127.0.0.1:18623", adonis.Request(mux)))
+	log.Fatal(http.ListenAndServe("127.0.0.1:"+cmp.Or(os.Getenv("GO_PORT"), "18623"), adonis.Request(mux)))
 }
 
 var escape = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&#34;", "'", "&#39;", "{", "&#123;").Replace
