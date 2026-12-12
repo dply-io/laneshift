@@ -50,7 +50,7 @@ func update(sessions *laneshift.SessionManager) http.HandlerFunc {
 ```
 :::
 
-Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel. Nothing exports them for you. Sessions must be in `redis` or the `database`.
+Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel. Nothing exports them for you. Sessions must be in `redis` or the `database` (the latter also needs `DATABASE_URL`).
 
 ## Check it works
 
@@ -80,7 +80,7 @@ Lanes need the same `APP_KEY` (and `APP_PREVIOUS_KEYS`) and the same session con
 
 In PHP there is nothing to do: it is the reference implementation (`$request->session()->get('_token')`).
 
-Cookie name: Go reads `SESSION_COOKIE`, else builds it from `APP_NAME`. The Rust helper `boot()` reads `SESSION_COOKIE` and `SESSION_DRIVER`; with `Config::load` they default to `laravel_session` and come from `config.json`.
+Cookie name: Go reads `SESSION_COOKIE`, else builds it from `APP_NAME`. The Rust helper `boot()` reads `SESSION_COOKIE` and `SESSION_DRIVER`. With `Config::load` they default to `laravel_session` and `redis`, and `export-config` writes neither: set `cfg.session.cookie` and `cfg.session.driver` in code.
 
 See [Compatibility](/compatibility) for formats that are not supported.
 

@@ -8,7 +8,7 @@ Hand slow work to a background worker written in Rust or Go, through your Redis 
 ```php [PHP]
 // copy demo/app/Bridge/RunLaneJob.php to app/Bridge/ (see below), then send a job to a lane
 dispatch(new \Laneshift\Bridge\RunLaneJob(lane: 'rust', handler: 'resize_image', payload: ['id' => 7]))
-    ->onQueue('lanes');
+    ->onQueue('lanes');   // lane: 'go' for a Go worker
 ```
 ```rust [Rust]
 use laneshift::Laneshift;
