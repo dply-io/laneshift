@@ -7,6 +7,7 @@ Route-map reverse proxy with shadow requests (see ARCHITECTURE.md §1, §9).
 - Reads `storage/laneshift/config.json`; hot-reloads on content change (poll, `--reload-interval`) or `SIGHUP`. Invalid configs are rejected and the previous one kept.
 - `lanes.php.url` in the config overrides `--php`. Unmatched routes fall back to PHP.
 - `GET /__laneshift/health` aggregates every lane's health (503 if any is down).
+- The query string reaches every lane (and PHP) byte for byte as the client sent it, so signed URLs verify. Only the response cache key reorders it (by parameter name).
 - Shadow: routes with `shadow: true`, GET/HEAD, sampled by `shadow.sample` (default 0.1); the request is replayed to PHP and a JSON line (status, key-sorted body match, latency) is appended to `shadow.report`.
 
 ## Fallback lane (feature 29)
