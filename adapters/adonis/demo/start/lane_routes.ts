@@ -20,6 +20,7 @@ const laravel = createLaravel({
   readRow: process.env.ORIGIN_DATABASE ? readRow : undefined,
   redis: redis.connection().ioConnection, // adds the same key prefix as the origin's
   prefix: 'laravel_cache:',
+  authenticateSession: false, // the demo origin does not use it
 })
 
 /** The logged-in user, with CSRF checked on unsafe methods. */

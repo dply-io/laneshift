@@ -50,7 +50,9 @@ func update(sessions *laneshift.SessionManager) http.HandlerFunc {
 ```
 :::
 
-Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel, and Laravel's key prefixes (`REDIS_PREFIX`, `CACHE_PREFIX`; Go takes the two joined, in `CACHE_PREFIX`). Then run `php artisan laneshift:export-config`: it writes the cookie name and the Redis databases. Sessions must be in `redis` or the `database` (the latter also needs `DATABASE_URL`).
+Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel, then run `php artisan laneshift:export-config`: it writes the cookie name, the Redis databases and Laravel's two key prefixes (`redis.prefix`, `cache.prefix`). Sessions must be in `redis` or the `database` (the latter also needs `DATABASE_URL`).
+
+If the app uses `AuthenticateSession` (the `auth.session` middleware), the export says so and lanes check `password_hash_web` against the user's password, so "log out other devices" works on them too. That is one query per logged-in request and needs `DATABASE_URL`; a mismatch, a missing user or a custom user provider reads as a guest. Lanes never end the session or log anyone in or out.
 
 ## Check it works
 

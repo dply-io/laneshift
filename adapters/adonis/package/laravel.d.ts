@@ -7,17 +7,30 @@ export interface LaravelSession {
   userId: string | null
   csrfToken: string
 }
+export interface RedisLike {
+  getBuffer(key: string): Promise<Buffer | null>
+  set(...args: any[]): Promise<unknown>
+  del(key: string): Promise<unknown>
+}
 export interface LaravelOptions {
   appKey: string
   previousKeys?: string[]
   cookie?: string
   guard?: string
-  /** An ioredis-like client, for redis sessions and the cache */
-  redis?: {
-    getBuffer(key: string): Promise<Buffer | null>
-    set(...args: any[]): Promise<unknown>
-    del(key: string): Promise<unknown>
-  }
+  /** An ioredis-like client for redis sessions (and the cache, unless cacheRedis is given) */
+  redis?: RedisLike
+  /** The client for the cache, on Laravel's cache database. Default: redis */
+  cacheRedis?: RedisLike
+  /** config.json `session.authenticate_session`; the password_hash check is on unless false */
+  authenticateSession?: boolean
+  /** The user's row, for that check; required unless authenticateSession is false */
+  readPassword?: (
+    userId: string
+  ) =>
+    | Promise<{ password: string | null } | undefined | null>
+    | { password: string | null }
+    | undefined
+    | null
   /** The database driver: one row of the sessions table */
   readRow?: (id: string) => Promise<{ payload: string; last_activity: number } | undefined | null>
   /** config('cache.prefix'); required with redis (plus the redis prefix, if the client does not add it) */

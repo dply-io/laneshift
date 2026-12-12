@@ -13,7 +13,10 @@ export class UndecodableSession extends Error {
 /** sha1('Illuminate\\Auth\\SessionGuard') */
 const GUARD_HASH = '59ba36addc2b2f9401580f014c7f58ea4e30989d'
 
-const equal = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
+const equal = (a, b) => {
+  const [x, y] = [Buffer.from(a), Buffer.from(b)]
+  return x.length === y.length && timingSafeEqual(x, y)
+}
 
 export function parseKey(key) {
   const bytes = key.startsWith('base64:') ? Buffer.from(key.slice(7), 'base64') : Buffer.from(key)
@@ -139,11 +142,18 @@ export function serialize(value) {
 }
 
 /**
- * @param redis   an ioredis-like client (getBuffer/set/del): redis sessions and the cache. Its
- *                keyPrefix must equal Laravel's database.redis.options.prefix
+ * @param redis   an ioredis-like client (getBuffer/set/del): redis sessions. Its keyPrefix must
+ *                equal Laravel's database.redis.options.prefix
+ * @param cacheRedis the client for the cache, on Laravel's cache database (same keyPrefix); Laravel
+ *                keeps sessions and the cache in different databases by default. Default `redis`
  * @param prefix  Laravel's cache prefix, config('cache.prefix'); required with redis
  * @param readRow `(id) => ({ payload, last_activity })` from the sessions table, for the
  *                database driver
+ * @param authenticateSession `session.authenticate_session` of export-config: whether the app uses
+ *                AuthenticateSession. On unless false: a logged-in session then counts only while its
+ *                password_hash_<guard> matches the user's password ("log out other devices")
+ * @param readPassword `(userId) => ({ password }) | undefined` from the users table; required for
+ *                that check
  */
 export function createLaravel({
   appKey,
@@ -151,15 +161,39 @@ export function createLaravel({
   cookie = 'laravel_session',
   guard = 'web',
   redis,
+  cacheRedis = redis,
   readRow,
+  readPassword,
+  authenticateSession = true,
   prefix,
   lifetime = 120,
 }) {
   // A wrong prefix reads nothing, so every user would look like a guest: never default it.
-  if (redis && typeof prefix !== 'string') {
+  if ((redis || cacheRedis) && typeof prefix !== 'string') {
     throw new Error("createLaravel: pass Laravel's cache prefix (config('cache.prefix')) as prefix")
   }
+  // Fail closed: a check nobody can make must not turn into "everyone passes".
+  if (authenticateSession !== false && !readPassword) {
+    throw new Error(
+      'createLaravel: pass readPassword, or authenticateSession: false if the app does not use AuthenticateSession (config.json: session.authenticate_session)'
+    )
+  }
   const keys = [appKey, ...previousKeys].map(parseKey)
+
+  /** AuthenticateSession::validatePasswordHash against the stored password, read-only. */
+  async function passwordCurrent(userId, hash) {
+    const row = await readPassword(userId)
+    if (!row) return false
+    const password = row.password ?? ''
+    // no password: Laravel skips the check, and login() stored no hash
+    if (password === '') return hash === undefined
+    if (typeof hash !== 'string') return false
+    // the HMAC keyed with app.key as written, or, from older Laravel, the hash itself
+    return (
+      equal(hash, createHmac('sha256', appKey).update(password).digest('hex')) ||
+      equal(hash, password)
+    )
+  }
 
   /** EncryptCookies: the value is prefixed with an HMAC of the cookie name. */
   function decryptCookie(name, raw) {
@@ -215,10 +249,15 @@ export function createLaravel({
       throw new UndecodableSession('session payload is not an array')
     }
     const user = data[`login_${guard}_${GUARD_HASH}`]
+    let userId = user === undefined || user === null ? null : String(user)
+    if (userId !== null && authenticateSession !== false) {
+      // a guest here; the session itself is the origin's to end
+      if (!(await passwordCurrent(userId, data[`password_hash_${guard}`]))) userId = null
+    }
     return {
       id,
       data,
-      userId: user === undefined || user === null ? null : String(user),
+      userId,
       csrfToken: typeof data._token === 'string' ? data._token : '',
     }
   }
@@ -241,17 +280,17 @@ export function createLaravel({
   /** Laravel's redis cache store (numbers are stored raw, everything else serialized). */
   const cache = {
     async get(key) {
-      const value = await redis.getBuffer(prefix + key)
+      const value = await cacheRedis.getBuffer(prefix + key)
       if (value === null) return null
       const text = value.toString()
       return text.trim() !== '' && Number.isFinite(Number(text)) ? Number(text) : unserialize(value)
     },
     async put(key, value, seconds) {
       const raw = Number.isFinite(value) ? String(value) : serialize(value)
-      await redis.set(prefix + key, raw, 'EX', Math.max(1, Math.ceil(seconds)))
+      await cacheRedis.set(prefix + key, raw, 'EX', Math.max(1, Math.ceil(seconds)))
     },
     async forget(key) {
-      await redis.del(prefix + key)
+      await cacheRedis.del(prefix + key)
     },
   }
 

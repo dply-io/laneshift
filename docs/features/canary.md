@@ -27,7 +27,7 @@ side := r.Header.Get("X-Laneshift-Canary")
 ```
 :::
 
-The live percentage is kept in Redis, so start the proxy with the same `REDIS_URL` as Laravel (it uses the cache database that `export-config` wrote) and the whole key prefix in `CACHE_PREFIX` (or set `rate_limit.redis` and `rate_limit.prefix` in the route map).
+The live percentage is kept in Redis, so start the proxy with the same `REDIS_URL` as Laravel (it uses the cache database and key prefixes that `export-config` wrote).
 
 ## Check it works
 

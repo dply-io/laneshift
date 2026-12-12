@@ -118,7 +118,7 @@ it('scaffolded lane honors artisan down and shared flags', function (string $kin
     // a default app keeps the cache on its own database: the lane learns which from the export
     ExportConfigCommand::write(app(RouteMap::class), $config = $this->tmp.'/lane-config.json');
     $proc = proc_open([$bin], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, $dir, [
-        'PORT' => (string) $port, 'REDIS_URL' => "redis://$addr[0]:$addr[1]/5", 'REDIS_PREFIX' => 'lstest_', 'CACHE_PREFIX' => 'lscache-',
+        'PORT' => (string) $port, 'REDIS_URL' => "redis://$addr[0]:$addr[1]/5", // the prefixes come from the export
         'LANESHIFT_DOWN_FILE' => Maintenance::file(), 'APP_MAINTENANCE_DRIVER' => 'cache', 'LANESHIFT_CONFIG' => $config,
     ]);
     try {

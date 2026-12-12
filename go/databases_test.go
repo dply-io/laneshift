@@ -13,7 +13,7 @@ import (
 func TestExportedDatabasesSplitSessionsCacheAndLocks(t *testing.T) {
 	flush(t)
 	ctx := context.Background()
-	cfg, err := ParseConfig([]byte(`{"redis":{"default_db":1,"session_db":2,"cache_db":3,"lock_db":4},` +
+	cfg, err := ParseConfig([]byte(`{"redis":{"prefix":"","default_db":1,"session_db":2,"cache_db":3,"lock_db":4},` +
 		`"session":{"driver":"redis","cookie":"` + testCookie + `"},"cache":{"prefix":"laneshift-cache-"},"app":{"key":"` + testAppKey + `"}}`))
 	if err != nil {
 		t.Fatal(err)

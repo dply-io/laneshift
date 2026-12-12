@@ -145,6 +145,9 @@ func New(cfg *laneshift.Config, rdb *redis.Client, db *sql.DB, opts ...Option) (
 	if r.Sessions, err = laneshift.NewSessionManager(cfg, rdb, db); err != nil {
 		return nil, err
 	}
+	if db != nil && postgres(db) {
+		r.Sessions.Placeholder = laneshift.PgPlaceholder
+	}
 	r.Queue = laneshift.NewQueue(cfg, rdb, db, a.lane)
 	if db != nil {
 		r.Sanctum = laneshift.NewSanctum(db)
@@ -239,6 +242,12 @@ func openDB() (*sql.DB, error) {
 		return nil, fmt.Errorf("laneshift: DB_URL uses %q but no %q sql driver is linked in; import one with a blank import or pass WithDB", u.Scheme, driver)
 	}
 	return sql.Open(driver, dsn)
+}
+
+// pgx and lib/pq take $1, not ?.
+func postgres(db *sql.DB) bool {
+	t := fmt.Sprintf("%T", db.Driver())
+	return t == "*stdlib.Driver" || t == "*pq.Driver"
 }
 
 func hasDriver(name string) bool {

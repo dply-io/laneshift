@@ -77,6 +77,7 @@ func boot(t testing.TB, db *sql.DB, opts ...helpers.Option) *helpers.App {
 	t.Setenv("APP_KEY", appKey)
 	t.Setenv("REDIS_URL", redisURL)
 	t.Setenv("CACHE_PREFIX", prefix)
+	t.Setenv("REDIS_PREFIX", "") // the fixture writes without one
 	t.Setenv("SESSION_DRIVER", "redis")
 	t.Setenv("SESSION_COOKIE", cookie)
 	t.Setenv("DB_URL", "")

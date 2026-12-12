@@ -305,23 +305,25 @@ func inertiaTruthy(v any) bool {
 	return false
 }
 
+// parseErrors reads a ViewErrorBag object, or `{bag: {format, messages}}` from a JSON session.
 func parseErrors(v any) ErrorBags {
-	o, ok := v.(*Object)
-	if !ok {
-		return nil
+	if o, ok := v.(*Object); ok {
+		v, _ = o.Props.Get("bags")
 	}
-	bags, _ := o.Props.Get("bags")
-	ba, _ := bags.(*Array)
+	ba, _ := v.(*Array)
 	if ba == nil {
 		return nil
 	}
 	out := ErrorBags{}
 	for i, k := range ba.Keys {
-		bag, ok := ba.Values[i].(*Object)
+		bag, ok := ba.Values[i].(*Array)
+		if o, isObject := ba.Values[i].(*Object); isObject {
+			bag, ok = o.Props, true
+		}
 		if !ok {
 			continue
 		}
-		msgs, _ := bag.Props.Get("messages")
+		msgs, _ := bag.Get("messages")
 		ma, _ := msgs.(*Array)
 		fields := map[string][]string{}
 		if ma != nil {
@@ -521,10 +523,15 @@ func viewErrorBag(b ErrorBags) *Object {
 func applyFlash(a *Array, in SessionFlash, isJSON bool) error {
 	var keys []string
 	if len(in.Errors) > 0 {
-		if isJSON {
-			return errors.New("laneshift: json-serialized sessions cannot hold a ViewErrorBag")
+		if isJSON { // Store::prepareErrorBagForSerialization
+			bags := map[string]any{}
+			for name, fields := range in.Errors {
+				bags[name] = map[string]any{"format": ":message", "messages": fields}
+			}
+			a.Set("errors", mapToArray(bags))
+		} else {
+			a.Set("errors", viewErrorBag(in.Errors))
 		}
-		a.Set("errors", viewErrorBag(in.Errors))
 		keys = append(keys, "errors")
 	}
 	if in.Old != nil {

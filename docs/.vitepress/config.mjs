@@ -4,7 +4,7 @@ import path from 'node:path'
 import assert from 'node:assert'
 
 // internal notes: kept in the repo, never published (neither as pages nor as markdown)
-const internal = ['ANY-TO-ANY.md', 'ROADMAP-IDEAS.md', 'VERIFICATION.md']
+const internal = ['ANY-TO-ANY.md', 'ROADMAP-IDEAS.md', 'VERIFICATION.md', 'plans/login-writes.md']
 
 // AI-readable docs: every page's markdown source is published next to its HTML (/docs/features/cache.md), plus /docs/llms.txt (an index)
 // and /docs/llms-full.txt (every page in one file), the llms.txt convention.
@@ -71,7 +71,8 @@ export default defineConfig({
     sidebar: [
       { text: 'Start', collapsed: false, items: [
         page('Introduction', '/'), page('Quick start', '/quick-start'), page('Concepts', '/concepts'), page('Playground', '/playground'),
-        page('Rails', '/frameworks/rails'), page('AdonisJS', '/frameworks/adonis'),
+        page('Laravel', '/frameworks/laravel'), page('Rails', '/frameworks/rails'), page('AdonisJS', '/frameworks/adonis'),
+        page('Send work', '/send-work'),
       ]},
       job('route-map', 'Move a route', [
         page('Migration guide', '/migration'), feat('make-lane'), feat('scaffolding'), feat('route-map'), page('Dev server', '/features/dev'), feat('proxy'),
