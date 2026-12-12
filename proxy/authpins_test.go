@@ -136,7 +136,8 @@ func TestExportedAuthPins(t *testing.T) {
 	up, rust := countedLane(t, "php", 200), countedLane(t, "rust", 200)
 	srv, _ := newProxyServer(t, `{"path":"/*","lane":"rust"}`, map[string]string{"php": up.URL, "rust": rust.URL},
 		`,"allow_force_lane":true,"pins":[{"path":"/Konto/anmelden","reason":"auth"}]`, nil)
-	for _, path := range []string{"/Konto/anmelden", "/konto/anmelden/", "//Konto//anmelden"} {
+	// Rails serves `.format`, PHP front controllers serve `/index.php/...`
+	for _, path := range []string{"/Konto/anmelden", "/konto/anmelden/", "//Konto//anmelden", "/konto/anmelden.json", "/index.php/konto/anmelden"} {
 		authReq(t, "POST", srv.URL+path)
 		authReq(t, "POST", srv.URL+path, forceLaneHeader, "rust")
 		if rust.hits.Load() != 0 {

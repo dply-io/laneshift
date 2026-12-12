@@ -46,11 +46,14 @@ export CACHE_STORE=redis CACHE_PREFIX=ls-e2e-auth_ QUEUE_CONNECTION=sync LOG_CHA
 export SESSION_COOKIE=laneshift_demo_session
 export LANE_RUST_URL=http://127.0.0.1:$RUST_PORT LANE_GO_URL=http://127.0.0.1:$GO_PORT
 export LANE_RAILS_URL=http://127.0.0.1:$RAILS_PORT LANE_NODE_URL=http://127.0.0.1:$NODE_PORT LANESHIFT_PHP_URL=http://127.0.0.1:$PHP_PORT
-export LANESHIFT_CONFIG="$DEMO/storage/laneshift/config.json" LANESHIFT_PAGES="$DEMO/storage/laneshift/pages"
+# Laravel writes storage and the config cache under $WORK too: a demo running from this checkout hot-reloads its own config.
+export LARAVEL_STORAGE_PATH="$WORK/storage" APP_CONFIG_CACHE="$WORK/config.php" DB_URL=
+export LANESHIFT_CONFIG="$WORK/storage/laneshift/config.json" LANESHIFT_PAGES="$WORK/storage/laneshift/pages"
+mkdir -p "$WORK"/storage/{app,logs,laneshift,framework/{cache/data,sessions,views}}
 
 echo "installing and building (the first run takes a few minutes)"
 composer install --no-interaction --quiet
-(cd lanes/node && npm ci --silent)
+(cd lanes/node && { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --silent; })
 "${RB[@]}" bundle install --quiet
 (cd lanes/rust && cargo build --release --quiet)
 (cd lanes/go && go build -o "$WORK/go-lane" .)
@@ -67,7 +70,6 @@ up $REDIS_PORT redis
 touch "$WORK/db.sqlite"
 
 start_stack() {
-  php artisan config:clear --quiet
   php artisan migrate --force --quiet
   php artisan db:seed --force --quiet
   php artisan demo:export-config >/dev/null

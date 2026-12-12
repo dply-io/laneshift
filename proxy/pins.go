@@ -25,7 +25,8 @@ type Pin struct {
 // ponytail: conventional names only; an app's own auth path comes from the export's `pins`.
 const authPattern = `(?i)^(?:/index\.php)?(?:/(?:auth|settings|(?:users?|admins?|accounts?)(?:/(?:confirmation|unlock|cancel))?))?` +
 	`/(?:log[-_]?in|log[-_]?out|sign[-_]?(?:in|out|up)|register|registration|session|passwords?|(?:forgot|reset|confirm)-password|` +
-	`confirmed-password-status|two-factor[a-z-]*|verify-email|email/verification-notification)(?:[/.; ].*)?$|` +
+	`confirmed-password-status|two-factor[a-z-]*|other-browser-sessions|verify-email|email/verification-notification)(?:[/.; ].*)?$|` +
+	`^(?:/(?:users?|admins?|accounts?))?/auth/[^/]+/(?:callback|redirect)(?:[/.;].*)?$|` + // social login: these log someone in
 	`^/(?:users?|admins?|accounts?)/(?:confirmation|unlock|cancel)(?:[/.;].*)?$`
 
 // builtinPins are always active, merged with the exported `pins`.
@@ -77,12 +78,18 @@ func parsePins(data []byte) ([]Pin, error) {
 	return pins, nil
 }
 
+var frontController = regexp.MustCompile(`(?i)^/index\.php(/|$)`)
+
 // MatchPinned returns an origin route for a pinned request, else the normal route match. A pin is tested against the
-// path as sent and as cleaned (`//login`, `/x/../login`), since the origin's router may resolve either.
+// path as sent, as cleaned (`//login`, `/x/../login`) and without `/index.php` or a `.format`, since the origin's router
+// may resolve any of them.
 func (c *Config) MatchPinned(method, urlPath string) (Route, bool) {
 	clean := path.Clean("/" + urlPath)
+	bare := frontController.ReplaceAllString(clean, "/")
+	bare = path.Clean(strings.TrimSuffix(bare, path.Ext(bare)))
 	for _, p := range c.Pins {
-		if (len(p.Methods) == 0 || p.Methods[strings.ToUpper(method)]) && (p.re.MatchString(urlPath) || p.re.MatchString(clean)) {
+		if (len(p.Methods) == 0 || p.Methods[strings.ToUpper(method)]) &&
+			(p.re.MatchString(urlPath) || p.re.MatchString(clean) || p.re.MatchString(bare)) {
 			pinned := Route{Pattern: p.Pattern, Lane: c.Origin, Pinned: p.Reason, Guarded: true}
 			if rt, ok := c.Match(method, urlPath); ok { // the hidden rule's rate limit still applies (§30)
 				pinned.Limit = rt.Limit

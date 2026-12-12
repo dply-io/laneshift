@@ -50,6 +50,13 @@ it('matches the same paths as the proxy', function () {
     }
 });
 
+it('rejects a config pin the proxy would refuse to start with', function () {
+    foreach (['dashboard', ['path' => 'dashboard'], ['reason' => 'auth']] as $bad) {
+        expect((new RouteMap(['pins' => [$bad]]))->validate())->not->toBeEmpty();
+    }
+    expect((new RouteMap(['pins' => ['/dashboard', ['path' => '/x', 'methods' => ['GET']]]]))->validate())->toBe([]);
+});
+
 it('keeps auth paths on PHP in the static proxy snippets too', function () {
     config(['laneshift.routes' => [['path' => '/*', 'lane' => 'rust']]]);
     $map = RouteMap::fromConfig(config('laneshift'));

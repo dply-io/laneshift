@@ -15,10 +15,11 @@ class AuthPins
     /** Conventional paths of Laravel, Rails/Devise and AdonisJS; use case-insensitively, anchored. Keep in step with pins.go. */
     public const PATTERN = '(?:/index\.php)?(?:/(?:auth|settings|(?:users?|admins?|accounts?)(?:/(?:confirmation|unlock|cancel))?))?'
         .'/(?:log[-_]?in|log[-_]?out|sign[-_]?(?:in|out|up)|register|registration|session|passwords?|(?:forgot|reset|confirm)-password|'
-        .'confirmed-password-status|two-factor[a-z-]*|verify-email|email/verification-notification)(?:[/.; ].*)?|'
+        .'confirmed-password-status|two-factor[a-z-]*|other-browser-sessions|verify-email|email/verification-notification)(?:[/.; ].*)?|'
+        .'(?:/(?:users?|admins?|accounts?))?/auth/[^/]+/(?:callback|redirect)(?:[/.;].*)?|'
         .'/(?:users?|admins?|accounts?)/(?:confirmation|unlock|cancel)(?:[/.;].*)?';
 
-    private const NAMES = '/(^|\.)(login|logout|register|password|user-password|verification|two-factor|passkey)(\.|$)/';
+    private const NAMES = '/(^|\.)(login|logout|register|password|user-password|verification|two-factor|passkey|other-browser-sessions)(\.|$)/';
 
     private const ACTIONS = '/(AuthenticatedSession|RegisteredUser|NewPassword|PasswordResetLink|ConfirmablePassword|Password|Login|Register|ForgotPassword|ResetPassword|ConfirmPassword|Verification|VerifyEmail)Controller(@|$)|@(login|logout|register)$/';
 
