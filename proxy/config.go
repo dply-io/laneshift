@@ -88,11 +88,11 @@ type Config struct {
 	CacheDB *int
 	// Laravel's Redis and cache key prefixes (export-config): every key the proxy shares starts with both.
 	RedisPrefix, CachePrefix string
-	RateLimitPrefix  *string
-	RateLimitDefault *RateLimit
-	AllowForceLane   bool   // §31: honour X-Laneshift-Force-Lane from loopback peers (dev/test only)
-	ConsoleToken     string // §23: when set, the console needs `Authorization: Bearer <token>`
-	hash             [32]byte
+	RateLimitPrefix          *string
+	RateLimitDefault         *RateLimit
+	AllowForceLane           bool   // §31: honour X-Laneshift-Force-Lane from loopback peers (dev/test only)
+	ConsoleToken             string // §23: when set, the console needs `Authorization: Bearer <token>`
+	hash                     [32]byte
 }
 
 const defaultShadowSample = 0.1
