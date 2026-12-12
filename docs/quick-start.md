@@ -1,13 +1,17 @@
 # Quick start
 
-Requirements: PHP 8.2+, Laravel 11, 12 or 13 (for lanes that read sessions on 13, see [compatibility](compatibility.md#sessions-on-a-new-laravel-13-app)), Redis or the database session driver, and Rust and/or Go toolchains
-for the lanes you use.
+Requirements: PHP 8.2+, Laravel 11, 12 or 13 (for lanes that read sessions on 13, see [compatibility](compatibility.md#sessions-on-a-new-laravel-13-app)), Redis or the database session driver, Go (to build the proxy)
+and a Rust toolchain if you use a Rust lane.
 
 ## 1. Install
 
+The package is not on Packagist yet, so point Composer at the repository:
+
 ```bash
-composer require dply-io/laneshift
+composer config repositories.laneshift vcs https://github.com/dply-io/laneshift
+composer require dply-io/laneshift:dev-main
 php artisan laneshift:install
+(cd vendor/dply-io/laneshift/proxy && go build -o ~/.local/bin/laneshift-proxy .)   # any directory on your PATH
 ```
 
 `laneshift:install` writes `config/laneshift.php` and scaffolds `lanes/rust` and `lanes/go`. Export the route
@@ -15,14 +19,18 @@ map once you have declared a route (step 2): `php artisan laneshift:export-confi
 See [Lane scaffolding](/features/scaffolding), or start a lane with health, maintenance mode and flags already wired
 using [`laneshift:make:lane`](/features/make-lane).
 
-## 2. Declare a route
+## 2. Declare routes
 
 ```php
 // config/laneshift.php
 'routes' => [
-    ['path' => '/search*', 'lane' => 'rust'],
+    ['path' => '/search*',  'lane' => 'rust'],
+    ['path' => '/export/*', 'lane' => 'go'],
 ],
 ```
+
+Add a rule for each lane: `doctor` and the health check expect every configured lane to be running, and
+`laneshift:dev` only starts lanes that a route uses.
 
 ## 3. Run it
 
@@ -41,9 +49,7 @@ php artisan serve                      # PHP on 127.0.0.1:8000
 laneshift-proxy --listen 127.0.0.1:8080 --config storage/laneshift/config.json --php http://127.0.0.1:8000
 ```
 
-Open `http://127.0.0.1:8080`. `/search` is answered by Rust; everything else by Laravel.
-
-Build the proxy once with `cd proxy && go build -o laneshift-proxy .`.
+Open `http://127.0.0.1:8080`. `/search` is answered by Rust, `/export/...` by Go, everything else by Laravel.
 
 ## 4. Check
 
