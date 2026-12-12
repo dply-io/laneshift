@@ -10,7 +10,7 @@ running on `127.0.0.1:6379`.
 ```bash
 composer create-project laravel/laravel shop
 cd shop
-composer config repositories.laneshift vcs https://github.com/dply-io/laneshift
+composer config repositories.laneshift git https://github.com/dply-io/laneshift
 composer require dply-io/laneshift:dev-main
 php artisan laneshift:install
 (cd vendor/dply-io/laneshift/proxy && go build -o ../../../../bin/laneshift-proxy .)

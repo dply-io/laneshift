@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { useRoute, useRouter, withBase } from 'vitepress'
+import { useRouter, withBase } from 'vitepress'
 import { pick, savePick } from './pick'
 
 const emit = defineEmits<{ lane: [] }>()
 const ready = ref(false) // the server does not know the reader's choice
 onMounted(() => (ready.value = true))
-const route = useRoute(), router = useRouter()
+const router = useRouter()
 const FRAMEWORK_PAGES: Record<string, [string, string]> = {
+  laravel: ['/frameworks/laravel', 'Get started with Laravel'],
   rails: ['/frameworks/rails', 'Get started with Rails'],
   adonis: ['/frameworks/adonis', 'Get started with AdonisJS'],
 }
@@ -15,8 +16,7 @@ function setLane(v: string) { savePick('lane', v); emit('lane') }
 // picking a framework opens its pages
 function setFramework(v: string) {
   savePick('framework', v)
-  if (FRAMEWORK_PAGES[v]) router.go(withBase(FRAMEWORK_PAGES[v][0]))
-  else if (route.path.includes('/frameworks/')) router.go(withBase('/quick-start'))
+  router.go(withBase(FRAMEWORK_PAGES[v][0]))
 }
 </script>
 
@@ -38,8 +38,7 @@ function setFramework(v: string) {
       </select>
     </label>
     <p>
-      <a v-if="FRAMEWORK_PAGES[pick.framework]" :href="withBase(FRAMEWORK_PAGES[pick.framework][0])">{{ FRAMEWORK_PAGES[pick.framework][1] }} →</a>
-      <a :href="withBase('/send-work')">Send work between languages →</a>
+      <a :href="withBase(FRAMEWORK_PAGES[pick.framework][0])">{{ FRAMEWORK_PAGES[pick.framework][1] }} →</a>
     </p>
   </div>
 </template>
@@ -51,6 +50,8 @@ function setFramework(v: string) {
 .ls-pick p { grid-column: 1 / -1; line-height: 1.5; }
 .ls-pick a { display: block; color: var(--vp-c-brand-1); font-weight: 500; }
 /* each framework's page shows only to its readers (and while you are on it) */
+html:is([data-framework='rails'], [data-framework='adonis']) .VPSidebarItem:not(.is-active):has(> .item > a[href='/docs/frameworks/laravel']),
+html:is([data-framework='rails'], [data-framework='adonis']) .VPDocFooter a[href='/docs/frameworks/laravel'],
 html:not([data-framework='rails']) .VPSidebarItem:not(.is-active):has(> .item > a[href='/docs/frameworks/rails']),
 html:not([data-framework='adonis']) .VPSidebarItem:not(.is-active):has(> .item > a[href='/docs/frameworks/adonis']),
 html:not([data-framework='rails']) .VPDocFooter a[href='/docs/frameworks/rails'],

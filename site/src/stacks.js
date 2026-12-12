@@ -7,7 +7,7 @@ const REPO = 'https://github.com/dply-io/laneshift'
 const PORT = { rust: 7001, go: 7002, php: 7003 }
 const START = { rust: '(cd lanes/rust && cargo run)', go: '(cd lanes/go && go run .)', php: 'php -S 127.0.0.1:7003 lanes/php/index.php' }
 
-export const DOCS = { laravel: '../docs/quick-start', rails: '../docs/frameworks/rails', adonis: '../docs/frameworks/adonis' }
+export const DOCS = { laravel: '../docs/frameworks/laravel', rails: '../docs/frameworks/rails', adonis: '../docs/frameworks/adonis' }
 
 export const INSTALL = {
   laravel: `composer config repositories.laneshift git ${REPO}
