@@ -72,6 +72,9 @@ One contract per **origin**, implemented by every lane that sits next to it. The
 | `maintenance`, `flags`, `ratelimit` | ARCHITECTURE §12, §18 |
 | `database` | the app's database; schema owned by the origin's migrations |
 
+Laravel's key prefixes and whether it uses `AuthenticateSession` are exported (ARCHITECTURE §3); `session-read`
+includes that password check.
+
 A lane never guesses: a value it cannot decode is an error, not an empty session.
 Laravel formats are ARCHITECTURE §3-§13. Rails and AdonisJS formats are in `adapters/*/DESIGN.md`.
 

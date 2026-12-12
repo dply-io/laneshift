@@ -44,6 +44,8 @@ func env(name, def string) string {
 // loadConfig reads the file written by `php artisan laneshift:export-config`.
 func loadConfig() config {
 	var c config
+	// Laravel's default when unset: slug(APP_NAME)-cache-. Set first: an exported "" overwrites it.
+	c.Cache.Prefix = strings.Trim(regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(strings.ToLower(env("APP_NAME", "Laravel")), "-"), "-") + "-cache-"
 	if raw, err := os.ReadFile(env("LANESHIFT_CONFIG", "storage/laneshift/config.json")); err == nil {
 		json.Unmarshal(raw, &c)
 	}
@@ -54,9 +56,7 @@ func loadConfig() config {
 		c.Redis.URL = u.String()
 	}
 	c.Redis.Prefix = env("REDIS_PREFIX", c.Redis.Prefix)
-	if c.Cache.Prefix = env("CACHE_PREFIX", c.Cache.Prefix); c.Cache.Prefix == "" { // Laravel default: slug(APP_NAME)-cache-
-		c.Cache.Prefix = strings.Trim(regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(strings.ToLower(env("APP_NAME", "Laravel")), "-"), "-") + "-cache-"
-	}
+	c.Cache.Prefix = env("CACHE_PREFIX", c.Cache.Prefix)
 	return c
 }
 

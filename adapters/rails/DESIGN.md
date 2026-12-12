@@ -215,11 +215,16 @@ Redis sessions live on `SESSION_CONNECTION`, by default the `default` connection
 cache database. `export-config` writes both database numbers and they replace the one in `REDIS_URL`:
 `laravel.redis` is the session connection, `laravel.cache_redis` the cache's.
 
+When the export says the app uses `AuthenticateSession`, a login counts only while `password_hash_web` matches the
+user's password ("log out other devices"); otherwise `user_id` is nil. The row is read through ActiveRecord, or
+through your own `user: ->(id) { [password_hash] }`.
+
 - Cookie: base64 JSON `{iv, value, mac, tag}`; AES-256-CBC with HMAC-SHA256 over the base64 `iv + value`, or
   AES-256-GCM (16-byte tag required). Plaintext is `HMAC-SHA1(key, "<cookie name>v2")|<session id>`.
 - Redis: key `<redis prefix><cache prefix><id>`, a PHP-serialized string holding the session, which is PHP or
   JSON (`SESSION_SERIALIZATION`). Database: base64 of the same, expired by `last_activity`.
-- User id: the `login_web_*` value. CSRF: `_token`, checked against the `_token` field, `X-CSRF-TOKEN`, or the
+- User id: the `login_web_*` value, checked against `password_hash_web` when the export says the app uses
+  `AuthenticateSession` (ARCHITECTURE §3). CSRF: `_token`, checked against the `_token` field, `X-CSRF-TOKEN`, or the
   encrypted `X-XSRF-TOKEN` (not percent-decoded, like Laravel).
 - A bad, tampered or unknown cookie is a guest. A stored session that cannot be decoded (`SESSION_ENCRYPT=true`,
   unknown PHP type, corrupt bytes) raises.

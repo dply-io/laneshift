@@ -74,7 +74,7 @@ The lane URLs inside the stack are `http://rust:<port>` and `http://go:<port>`, 
 
 ::: warning Gotchas
 - It is a **dev stack**, not a production image: the PHP container serves with `artisan serve` and the app is bind-mounted.
-- `REDIS_URL` names the server. The database comes from `config.json`, so `/0` is right even though Laravel's cache is on database 1. Canary, the fallback switch and the response cache also need your key prefix: add `CACHE_PREFIX` to the proxy, or set `rate_limit.prefix`.
+- `REDIS_URL` names the server. The database and key prefixes come from `config.json`, so `/0` is right even though Laravel's cache is on database 1.
 - The proxy restarts until the `php` service has written `config.json` on first boot (`restart: on-failure`).
 - Lanes only get the variables listed above. Anything else a lane reads from the environment (`APP_KEY`, `CACHE_PREFIX`, `SESSION_DRIVER`, `DATABASE_URL`) has to be added to the service's `environment:` by hand, and the cache prefix must be the same in every lane.
 - Existing files are never overwritten without `--force`, so hand edits survive a re-run.

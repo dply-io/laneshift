@@ -2,9 +2,11 @@
 
 namespace Laneshift;
 
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Contracts\Session\Middleware\AuthenticatesSessions;
 use Illuminate\Support\ConfigurationUrlParser;
 
-/** Config sections the lanes read besides the route map: disks, broadcast, console, session, redis (ARCHITECTURE §3, §23, §28). */
+/** Config sections the lanes read besides the route map: disks, broadcast, console, session, redis, cache (ARCHITECTURE §3, §23, §28). */
 class ExportExtras
 {
     private const DISK_KEYS = ['driver', 'root', 'url', 'visibility', 'bucket', 'region', 'key', 'secret', 'endpoint', 'use_path_style_endpoint'];
@@ -61,12 +63,71 @@ class ExportExtras
             'table' => (string) config('session.table', 'sessions'),
             'lifetime' => (int) config('session.lifetime', 120),
             'serialization' => (string) config('session.serialization', 'php'),
-        ];
+        ] + self::passwordCheck();
     }
 
     /**
-     * Which Redis database holds what: a default app keeps the cache on 1 and everything else on 0,
-     * while a lane has one REDIS_URL. Only numbers, the server address stays the lane's own.
+     * Whether lanes must compare `password_hash_web` with the user's password, as AuthenticateSession does (that
+     * is how "log out other devices" works), and where that password is. No `users` = lanes cannot check: guest.
+     */
+    private static function passwordCheck(): array
+    {
+        if (! self::authenticatesSessions()) {
+            return ['authenticate_session' => false];
+        }
+        $users = null;
+        $provider = config('auth.providers.'.config('auth.guards.web.provider'), []);
+        if (($provider['driver'] ?? null) === 'database') {
+            $users = ['table' => (string) $provider['table'], 'id' => 'id', 'password' => 'password'];
+        } elseif (($provider['driver'] ?? null) === 'eloquent' && class_exists($provider['model'] ?? '')) {
+            $m = new $provider['model'];
+            $users = ['table' => $m->getConnection()->getTablePrefix().$m->getTable(), 'id' => $m->getAuthIdentifierName(), 'password' => $m->getAuthPasswordName()];
+        }
+
+        return ['authenticate_session' => true] + ($users ? ['users' => $users] : []);
+    }
+
+    private static function authenticatesSessions(): bool
+    {
+        try {
+            // Groups and aliases (`web`, `auth.session`) reach the router only once the HTTP kernel is built, which
+            // artisan does not do by itself. Building it replaces the groups, so read what providers added first.
+            $router = app('router');
+            $added = array_merge([], ...array_values($router->getMiddlewareGroups()));
+            app(HttpKernel::class);
+            $used = $router->resolveMiddleware([...array_keys($router->getMiddlewareGroups()), ...$added]);
+            foreach ($router->getRoutes() as $route) {
+                array_push($used, ...array_values($router->gatherRouteMiddleware($route)));
+            }
+        } catch (\Throwable) {
+            return true; // cannot tell, so check
+        }
+        foreach (array_unique(array_filter($used, 'is_string')) as $middleware) {
+            $class = explode(':', $middleware)[0];
+            if (is_a($class, AuthenticatesSessions::class, true)
+                // Sanctum runs its own inside this one, out of the router's sight
+                || (str_ends_with($class, '\\EnsureFrontendRequestsAreStateful') && config('sanctum.middleware.authenticate_session'))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** The cache prefix Laravel puts in front of session and cache keys (a store may name its own). */
+    public static function cache(): array
+    {
+        $store = config('cache.stores.'.(config('laneshift.flags.store') ?: config('cache.default')), []);
+        if (($store['driver'] ?? null) !== 'redis') {
+            $store = config('cache.stores.'.(config('session.store') ?: 'redis'), []);
+        }
+
+        return ['prefix' => (string) ($store['prefix'] ?? config('cache.prefix'))];
+    }
+
+    /**
+     * The client's key prefix and which Redis database holds what: a default app keeps the cache on 1 and
+     * everything else on 0, while a lane has one REDIS_URL. The server address stays the lane's own.
      */
     public static function redis(): array
     {
@@ -79,6 +140,8 @@ class ExportExtras
         $store = config('cache.stores.'.(config('laneshift.flags.store') ?: config('cache.default')), []);
 
         return array_filter([
+            // the client adds this in front of every key: a lane has to add it itself
+            'prefix' => config('database.redis') ? (string) config('database.redis.options.prefix', '') : null,
             'default_db' => $db('default'),
             'session_db' => config('session.driver') === 'redis' ? $db(config('session.connection') ?: 'default') : null,
             'cache_db' => ($store['driver'] ?? null) === 'redis' ? $db($store['connection'] ?? 'default') : null,
@@ -96,6 +159,6 @@ class ExportExtras
     public static function all(): array
     {
         return array_filter(['disks' => self::disks() ?: null, 'broadcast' => self::broadcast(), 'console' => self::console(), 'pins' => Livewire::pins() ?: null,
-            'session' => self::session(), 'redis' => self::redis() ?: null]);
+            'session' => self::session(), 'redis' => self::redis() ?: null, 'cache' => self::cache()]);
     }
 }

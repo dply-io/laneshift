@@ -158,7 +158,7 @@ AdonisJS next to Laravel:
   session is an error, even if only an unrelated key holds one.
 - `SESSION_ENCRYPT=true` (it errors), and the cookie, file and memcached session drivers.
 - Laravel's cache tags and locks; non-redis cache stores.
-- `AuthenticateSession`'s password-hash check, and Laravel 13's origin-based CSRF pass
+- Laravel 13's origin-based CSRF pass
   (the lane always wants a token).
 - A token in the query string.
 

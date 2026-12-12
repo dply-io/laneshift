@@ -1,7 +1,9 @@
 //! Laravel session sharing: encrypted cookie -> session id -> Redis/database payload -> user + CSRF token.
 use crate::{php, Error, Laneshift, Result, Value};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use hmac::{Hmac, Mac};
 use http::HeaderMap;
+use sha2::Sha256;
 use sqlx::Row;
 use subtle::ConstantTimeEq;
 
@@ -40,16 +42,49 @@ impl Session {
             d => return Err(Error::Config(format!("session driver '{d}' not supported (redis, database)"))),
         };
         let Some(data) = payload else { return Ok(Self::guest()) };
-        let user_id = match &data {
+        let mut user_id = match &data {
             Value::Array(kv) => kv
                 .iter()
                 .find(|(k, _)| k.as_str().is_some_and(|k| k.starts_with(LOGIN_PREFIX)))
                 .and_then(|(_, v)| v.as_i64()),
             _ => None,
         };
+        if let Some(id) = user_id {
+            let stored = data.get("password_hash_web").and_then(|v| v.as_str()).unwrap_or("");
+            if cfg.session.authenticate_session && !password_current(ls, id, stored).await? {
+                user_id = None; // a guest here; the session itself is the origin's to end
+            }
+        }
         let csrf_token = data.get("_token").and_then(|v| v.as_str()).map(String::from);
         Ok(Session { id, exists: true, user_id, csrf_token, data })
     }
+}
+
+/// `AuthenticateSession`'s check against the stored password, made read-only.
+async fn password_current(ls: &Laneshift, user_id: i64, stored: &str) -> Result<bool> {
+    let cfg = ls.config();
+    let Some(users) = &cfg.session.users else { return Ok(false) };
+    let pool = ls.db().ok_or_else(|| Error::Config("this app uses AuthenticateSession: checking password_hash_web needs database.url (or DATABASE_URL)".into()))?;
+    if ![&users.table, &users.id, &users.password].iter().all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.')) {
+        return Err(Error::Config("bad users table or column name".into()));
+    }
+    let sql = format!("SELECT {} FROM {} WHERE {} = {}", users.password, users.table, users.id, ls.ph(1));
+    let Some(row) = sqlx::query(&sql).bind(user_id).fetch_optional(pool).await? else { return Ok(false) };
+    let hash = row.try_get::<Option<String>, _>(0)?.unwrap_or_default();
+    Ok(if hash.is_empty() {
+        stored.is_empty() // no password: Laravel skips the check, and login() stored no hash
+    } else {
+        password_matches(&cfg.app_key, &hash, stored)
+    })
+}
+
+/// `AuthenticateSession::validatePasswordHash`: the HMAC of the password hash keyed with `app.key` as written
+/// (`base64:` and all), or, from older Laravel, the hash itself.
+pub fn password_matches(app_key: &str, password_hash: &str, stored: &str) -> bool {
+    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(app_key.as_bytes()).expect("hmac takes any key length");
+    mac.update(password_hash.as_bytes());
+    let expected = hex::encode(mac.finalize().into_bytes());
+    bool::from(expected.as_bytes().ct_eq(stored.as_bytes()) | password_hash.as_bytes().ct_eq(stored.as_bytes()))
 }
 
 /// A session body is PHP `serialize` or, with `'serialization' => 'json'` (a fresh Laravel 13 app), JSON.
