@@ -13,7 +13,7 @@ class Round3Controller extends Controller
     /** The php-stable canary route whose canary lane is `?lane=go|rust` (the page's lane switcher; go by default). */
     private function canaryRoute(Canary $c, Request $request): ?array
     {
-        $want = $request->input('lane') === 'rust' ? 'rust' : 'go';
+        $want = in_array($request->input('lane'), ['rust', 'node'], true) ? $request->input('lane') : 'go';
 
         return collect($c->routes())->first(fn ($r) => str_starts_with($r['path'], '/demo/canary-live/') && ($r['canary']['lane'] ?? null) === $want);
     }

@@ -17,6 +17,7 @@
   <x-panel id="rust" title="GET /search?q=…  (mapped to Rust)" />
   <x-panel id="golane" title="GET /lane/go/search?q=…  (same query, Go)" />
   <x-panel id="php" title="GET /lane/php/search?q=…  (same query, Eloquent)" />
+  @if(config('laneshift.lanes.node'))<x-panel id="nodelane" title="GET /lane/node/search?q=…  (same query, AdonisJS)" />@endif
 </div>
 <p id="cmp-line" class="mut" aria-live="polite"></p>
 
@@ -28,7 +29,7 @@
 @endsection
 @push('scripts')<script>
 async function run(){const q=encodeURIComponent(document.getElementById('q').value);
- const [a,g,b]=await Promise.all([lane('/search?q='+q),lane('/lane/go/search?q='+q),lane('/lane/php/search?q='+q)]); show('#rust',a); show('#golane',g); show('#php',b);
+ const [a,g,b]=await Promise.all([lane('/search?q='+q),lane('/lane/go/search?q='+q),lane('/lane/php/search?q='+q)]); show('#rust',a); show('#golane',g); show('#php',b); if(document.getElementById('nodelane')) show('#nodelane',await lane('/lane/node/search?q='+q));
  document.getElementById('cmp-line').innerHTML=`Rust ${a.ms.toFixed(1)} ms · Go ${g.ms.toFixed(1)} ms · PHP ${b.ms.toFixed(1)} ms (round trip from this browser, one request each, not a benchmark)`;}
 document.getElementById('go').onclick=run; run();
 </script>@endpush

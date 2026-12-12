@@ -184,11 +184,25 @@ An AdonisJS 7 app on the Laravel state, read with `adapters/adonis/package/larav
 (`X-Laneshift-Lane: node`); the header switch calls it AdonisJS. `demo/run.sh` starts it only with Node 24+ and npm,
 and only then is it in the lane list.
 
-| page | answered by node | still answered by PHP |
+| page or endpoint | answered by node | still answered by PHP |
 |---|---|---|
 | exported demo pages, static files, docs, site | yes | pinned routes, as for every lane |
 | `/shop`, `/shop/{slug}`, `/cart`, `/checkout`, `/order/{id}` | rendered natively, same bytes as Blade; `node` queue worker | unknown slug (node answers 503, PHP's 404 is served) |
-| session | `/lane/node/session`, `POST /lane/node/csrf` | |
-| models, console, routes | `/lane/node/products`, `/info`, `/ping` | |
-| `/demo/inertia` | | the whole page (503, then failover) |
-| every other `/lane/node/*` | | 307 to `/lane/php/*`; the badge says php |
+| session, CSRF, cache, lock, queue, rate limit, trace, logs | `/lane/node/{session,csrf,cache,cache/forget,cache/remember,lock,queue,limited,rate-limit,trace,logs}` | |
+| products, search, exports, resources | `/lane/node/{products,products/page,search,api/products,api/v2/products,export/products.{csv,json}}` | |
+| signed URLs, Crypt, cookies, Hash, validation | `/lane/node/{signed/*,crypt/*,hash/*,validate}` | |
+| storage, S3 presign | `/lane/node/{upload,uploads,uploads/delete,signed/{path},s3/presign}` | |
+| flags, maintenance, canary, response cache | `/lane/node/{features,flags,maintenance,canary/*,rcache/*,tagged}`, `/demo/canary-live/hit-node` | maintenance down/up runs `php artisan` from the lane |
+| Sanctum | `/lane/node/{tokens,whoami,protected,me,me/export}` | |
+| SSE, WebSocket echo, broadcasting (sender and Pusher receiver) | `/lane/node/{sse,ws,broadcast,broadcast/*}` | |
+| Inertia | `/demo/inertia`, `/lane/node/inertia`, `POST .../items` | `POST /demo/inertia/items` |
+| info | `/lane/node/{info,ping}` | |
+| any other `/lane/node/*` | | 307 to `/lane/php/*`; the badge says php |
+
+Not offered for node (the pages show PHP, Rust and Go only, or the Go/Rust-named variants redirect):
+`/lane/node/{round3,resources,storage/*,broadcast/event,broadcast/received}`, the contracts and Inertia widgets,
+Livewire, and the header art (diorama) has no node block.
+
+Formats a lane writes (Crypt, cookies, signed URLs, queue payloads, locks, RateLimiter, session flash) are in
+`adapters/adonis/package/laravel_formats.js`; `tests/Feature/NodeLaneParityTest.php` checks them against Laravel.
+Signed URLs are keyed with the `APP_KEY` string as configured (`base64:...`), everything else with its decoded bytes.

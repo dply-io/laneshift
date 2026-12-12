@@ -40,7 +40,15 @@ return [
         // Same for the Rust lane (parity): /lane/rust/tagged is tagged demo-tagged, /lane/rust/rcache/catalog is tagged products.
         ['path' => '/lane/php/tagged', 'lane' => 'php', 'methods' => ['GET'], 'cache' => ['ttl' => 60]],
         ['path' => '/lane/go/*', 'lane' => 'go', 'methods' => ['GET', 'HEAD', 'POST']],
-        ...(env('LANE_NODE_URL') ? [['path' => '/lane/node/*', 'lane' => 'node', 'methods' => ['GET', 'HEAD', 'POST', 'DELETE']]] : []),
+        ...(env('LANE_NODE_URL') ? [
+            ['path' => '/demo/canary-live/hit-node', 'lane' => 'php', 'methods' => ['GET'], 'canary' => [
+                'percent' => 20, 'lane' => 'node', 'sticky' => 'none',
+                'rollback' => ['max_error_rate' => 0.3, 'min_requests' => 10, 'window_seconds' => 60],
+            ]],
+            ['path' => '/lane/node/tagged', 'lane' => 'node', 'methods' => ['GET'], 'cache' => ['ttl' => 60]],
+            ['path' => '/lane/node/rcache/catalog', 'lane' => 'node', 'methods' => ['GET'], 'cache' => ['ttl' => 60, 'tags' => ['products']]],
+            ['path' => '/lane/node/*', 'lane' => 'node', 'methods' => ['GET', 'HEAD', 'POST', 'DELETE']],
+        ] : []),
         // Shadowed: Rust answers, the proxy replays to PHP and diffs.
         ['path' => '/api/v2/*', 'lane' => 'rust', 'shadow' => true],
         // Shadowed: Go answers, the proxy replays to PHP and diffs (the Shadow page's second primary lane).

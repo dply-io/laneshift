@@ -12,7 +12,8 @@ use Tests\TestCase;
  */
 class SecurityLaneParityTest extends TestCase
 {
-    private const LANES = ['php', 'rust', 'go'];
+    /** php, rust, go, plus node when run.sh started the AdonisJS lane. */
+    private array $lanes = ['php', 'rust', 'go'];
 
     private string $base;
 
@@ -26,6 +27,9 @@ class SecurityLaneParityTest extends TestCase
         $this->base = rtrim(getenv('LANESHIFT_URL') ?: 'http://localhost:8080', '/');
         if (! @fopen($this->base.'/__laneshift/health', 'r')) {
             $this->markTestSkipped("no stack at {$this->base} (run ./run.sh)");
+        }
+        if (in_array('node', (array) Http::get($this->base.'/__laneshift/fallback')->json('lanes'), true)) {
+            $this->lanes[] = 'node';
         }
         $this->jar = new CookieJar;
         $form = $this->http()->get($this->base.'/login');
@@ -53,7 +57,7 @@ class SecurityLaneParityTest extends TestCase
     /** The proxy, not the lane's own body, says who answered. */
     private function served(string $path, $r)
     {
-        preg_match('#/lane/(php|rust|go)/#', $path, $m);
+        preg_match('#/lane/(php|rust|go|node)/#', $path, $m);
         $this->assertSame($m[1], $r->header('X-Laneshift-Lane'), "$path served by");
 
         return $r;
@@ -61,10 +65,10 @@ class SecurityLaneParityTest extends TestCase
 
     public function test_signed_urls_verify_in_every_lane(): void
     {
-        foreach (self::LANES as $s) {
+        foreach ($this->lanes as $s) {
             $url = $this->get_("/lane/$s/signed/link?name=report.txt&ttl=60")->json('url');
             $this->assertNotEmpty($url, "$s signs");
-            foreach (self::LANES as $v) {
+            foreach ($this->lanes as $v) {
                 $this->assertTrue($this->post_("/lane/$v/signed/verify", ['url' => $url])->json('valid'), "$s -> $v");
                 $this->assertFalse($this->post_("/lane/$v/signed/verify", ['url' => str_replace('report.txt', 'stolen.txt', $url)])->json('valid'), "$s -> $v tampered");
             }
@@ -73,12 +77,12 @@ class SecurityLaneParityTest extends TestCase
 
     public function test_crypt_cookie_and_hash_cross_lanes(): void
     {
-        foreach (self::LANES as $a) {
+        foreach ($this->lanes as $a) {
             $payload = $this->post_("/lane/$a/crypt/encrypt", ['text' => 'loading dock'])->json('payload');
             $set = $this->post_("/lane/$a/crypt/cookie", ['value' => 'note from '.$a]);
             $this->assertSame(200, $set->status(), "$a sets cookie");
             $hash = $this->post_("/lane/$a/hash/make", ['plain' => 'correct horse'])->json('hash');
-            foreach (self::LANES as $b) {
+            foreach ($this->lanes as $b) {
                 $this->assertSame('loading dock', $this->post_("/lane/$b/crypt/decrypt", ['payload' => $payload])->json('text'), "$a -> $b");
                 $this->assertSame('note from '.$a, $this->get_("/lane/$b/crypt/cookie")->json('value'), "cookie $a -> $b");
                 $this->assertTrue($this->post_("/lane/$b/hash/check", ['plain' => 'correct horse', 'hashed' => $hash])->json('check'), "hash $a -> $b");
@@ -93,18 +97,19 @@ class SecurityLaneParityTest extends TestCase
         $strip = fn (array $j) => array_diff_key($j, ['lane' => 1]);
         $php = $this->post_('/lane/php/validate', $bad);
         $this->assertSame(422, $php->status());
-        foreach (['rust', 'go'] as $l) {
+        foreach (array_slice($this->lanes, 1) as $l) {
             $r = $this->post_("/lane/$l/validate", $bad);
             $this->assertSame(422, $r->status(), $l);
             $this->assertEquals($strip($php->json()), $strip($r->json()), "$l 422 body");
         }
-        $norm = fn (string $b) => json_decode(preg_replace('#\\\\?/lane\\\\?/(php|rust|go)\\\\?/#', '/lane/L/', $b), true);
+        $norm = fn (string $b) => json_decode(preg_replace('#\\\\?/lane\\\\?/(php|rust|go|node)\\\\?/#', '/lane/L/', $b), true);
         foreach (['length', 'simple', 'cursor'] as $kind) {
             $next = "/lane/php/products/page?kind=$kind&per_page=4";
             for ($page = 1; $page <= 2; $page++) {
-                $bodies = array_map(fn ($l) => $norm($this->get_(str_replace('/lane/php/', "/lane/$l/", $next))->body()), array_combine(self::LANES, self::LANES));
-                $this->assertEquals($bodies['php'], $bodies['rust'], "rust $kind page $page");
-                $this->assertEquals($bodies['php'], $bodies['go'], "go $kind page $page");
+                $bodies = array_map(fn ($l) => $norm($this->get_(str_replace('/lane/php/', "/lane/$l/", $next))->body()), array_combine($this->lanes, $this->lanes));
+                foreach (array_slice($this->lanes, 1) as $l) {
+                    $this->assertEquals($bodies['php'], $bodies[$l], "$l $kind page $page");
+                }
                 $link = $this->get_($next)->json('links.next');
                 $next = parse_url($link, PHP_URL_PATH).'?'.parse_url($link, PHP_URL_QUERY);
             }
@@ -115,11 +120,11 @@ class SecurityLaneParityTest extends TestCase
     {
         $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpu3wAAAABJRU5ErkJggg==');
         $rel = fn (string $u) => parse_url($u, PHP_URL_PATH).'?'.parse_url($u, PHP_URL_QUERY);
-        foreach (self::LANES as $up) {
+        foreach ($this->lanes as $up) {
             $r = $this->served("/lane/$up/upload", $this->http()->acceptJson()->withHeaders(['X-CSRF-TOKEN' => $this->token])->attach('file', $png, 'a.png')->post($this->base."/lane/$up/upload"));
             $this->assertSame(200, $r->status(), "$up upload: ".$r->body());
             $path = $r->json('stored_as');
-            foreach (self::LANES as $l) {
+            foreach ($this->lanes as $l) {
                 $f = collect($this->get_("/lane/$l/uploads?ttl=60")->json('files'))->firstWhere('path', $path);
                 $this->assertNotNull($f, "$l lists what $up stored");
                 $url = $rel($f['signed_url']);
@@ -136,9 +141,9 @@ class SecurityLaneParityTest extends TestCase
 
     public function test_broadcast_from_every_lane_is_verified_by_the_receiver(): void
     {
-        foreach (self::LANES as $from) {
-            foreach ($from === 'php' ? ['rust', 'go'] : [$from] as $to) {
-                $send = $from === 'php' ? '/lane/php/broadcast/signed' : "/lane/$from/broadcast"; // php signs to a rust/go receiver
+        foreach ($this->lanes as $from) {
+            foreach ($from === 'php' ? array_slice($this->lanes, 1) : [$from] as $to) {
+                $send = $from === 'php' ? '/lane/php/broadcast/signed' : "/lane/$from/broadcast"; // php signs to a lane's receiver
                 $r = $this->post_($send, ['receiver' => $to, 'channel' => 'demo.public', 'event' => 'OrderShipped', 'message' => 'hi', 'socket_id' => null]);
                 $this->assertSame(200, $r->status(), "$from -> $to: ".$r->body());
                 $this->assertTrue($r->json('delivery.signature_ok'), "$from -> $to signature");

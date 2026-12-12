@@ -1,6 +1,9 @@
 // /lane/node/*: the lane API the demo pages call, same shapes as App\Http\Controllers\LaneController.
 import { LANE } from './env.js'
-import { sessionOf, csrfOk } from './laravel.js'
+import { readFileSync } from 'node:fs'
+import { CONFIG } from './env.js'
+import { sessionOf, csrfOk, redis } from './laravel.js'
+import { db } from './db.js'
 import { products, toApi } from './db.js'
 import { downData } from './maintenance.js'
 
@@ -24,13 +27,36 @@ export async function csrf({ request, response }) {
     : reply(response, { csrf: 'invalid', message: 'CSRF token mismatch.' }, 419)
 }
 
-export function info({ request, response }) {
+const passes = async (check) => {
+  try {
+    await check()
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Which lane the exported route map gives `method path` to (RouteMap::laneFor). */
+function routeFor(method, path) {
+  const config = JSON.parse(readFileSync(CONFIG, 'utf8'))
+  const match = Object.values(config.routes ?? {}).find(
+    (r) =>
+      (!r.methods?.length || r.methods.includes(method)) &&
+      new RegExp(`^${r.path.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`).test(path)
+  )
+  return { method, path, lane: match?.lane ?? config.fallback_lane ?? 'php' }
+}
+
+export async function info({ request, response }) {
+  const path = `/${String(request.input('path', '/search')).replace(/^\/+/, '')}`
   return reply(response, {
     runtime: `Node.js ${process.versions.node} · AdonisJS`,
     pid: process.pid,
     time: new Date().toISOString(),
     uptime_seconds: Math.floor((Date.now() - started) / 1000),
     health: 'ok',
+    checks: { redis: await passes(() => redis.ping()), database: await passes(() => db.prepare('select 1').get()) },
+    route_for: routeFor(String(request.input('method', 'GET')).toUpperCase(), path),
     maintenance: { down: downData() !== null },
     request_id: request.header('x-laneshift-request-id'),
   })
