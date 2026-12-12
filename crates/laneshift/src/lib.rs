@@ -50,6 +50,8 @@ struct Inner {
     config: Config,
     enc: crypt::Encrypter,
     redis: Option<redis::aio::ConnectionManager>,
+    session_redis: Option<redis::aio::ConnectionManager>,
+    cache_redis: Option<redis::aio::ConnectionManager>,
     db: Option<AnyPool>,
     postgres: bool,
 }
@@ -64,16 +66,30 @@ impl Laneshift {
         sqlx::any::install_default_drivers();
         let cipher = if config.cipher.eq_ignore_ascii_case("AES-256-GCM") { crypt::Cipher::Gcm } else { crypt::Cipher::Cbc };
         let enc = crypt::Encrypter::new(&config.app_key, &config.previous_keys, cipher)?;
-        let redis = match config.redis.url.as_str() {
-            "" => None,
-            url => Some(redis::aio::ConnectionManager::new(redis::Client::open(url)?).await?),
+        let (redis, session_redis, cache_redis) = match config.redis.url.as_str() {
+            "" => (None, None, None),
+            url => {
+                let r = &config.redis;
+                let default = redis_on(url, r.default_db).await?;
+                let on = |db: Option<i64>| {
+                    let default = default.clone();
+                    async move {
+                        match db {
+                            Some(_) if db != r.default_db => redis_on(url, db).await,
+                            _ => Ok(default),
+                        }
+                    }
+                };
+                let (session, cache) = (on(r.session_db).await?, on(r.cache_db).await?);
+                (Some(default), Some(session), Some(cache))
+            }
         };
         let db = match config.database.url.as_str() {
             "" => None,
             url => Some(AnyPool::connect(url).await?),
         };
         let postgres = config.database.url.starts_with("postgres");
-        Ok(Self(Arc::new(Inner { config, enc, redis, db, postgres })))
+        Ok(Self(Arc::new(Inner { config, enc, redis, session_redis, cache_redis, db, postgres })))
     }
 
     pub fn config(&self) -> &Config {
@@ -93,8 +109,15 @@ impl Laneshift {
     pub fn db(&self) -> Option<&AnyPool> {
         self.0.db.as_ref()
     }
+    /// Laravel's default connection: queues and cache locks.
     pub(crate) fn redis(&self) -> Result<redis::aio::ConnectionManager> {
-        self.0.redis.clone().ok_or_else(|| Error::Config("redis.url (or REDIS_URL) not set".into()))
+        connected(&self.0.redis)
+    }
+    pub(crate) fn session_redis(&self) -> Result<redis::aio::ConnectionManager> {
+        connected(&self.0.session_redis)
+    }
+    pub(crate) fn cache_redis(&self) -> Result<redis::aio::ConnectionManager> {
+        connected(&self.0.cache_redis)
     }
     /// SQL placeholder for the nth bind parameter (1-based).
     pub(crate) fn is_postgres(&self) -> bool {
@@ -129,6 +152,18 @@ impl Laneshift {
     pub fn queue(&self) -> Result<Queue> {
         Queue::new(self, LANE)
     }
+}
+
+fn connected(c: &Option<redis::aio::ConnectionManager>) -> Result<redis::aio::ConnectionManager> {
+    c.clone().ok_or_else(|| Error::Config("redis.url (or REDIS_URL) not set".into()))
+}
+
+async fn redis_on(url: &str, db: Option<i64>) -> Result<redis::aio::ConnectionManager> {
+    let mut info = redis::IntoConnectionInfo::into_connection_info(url)?;
+    if let Some(db) = db {
+        info.redis.db = db;
+    }
+    Ok(redis::aio::ConnectionManager::new(redis::Client::open(info)?).await?)
 }
 
 /// Body for `GET /__laneshift/health`.

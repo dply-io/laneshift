@@ -248,7 +248,7 @@ async fn update(ls: &Laneshift, id: &str, f: impl FnOnce(&mut Arr) -> bool) -> R
     if !matches!(cfg.session.driver.as_str(), "redis" | "cache") {
         return Err(Error::Config(format!("inertia session writes need the redis session driver, not '{}'", cfg.session.driver)));
     }
-    let mut c = ls.redis()?;
+    let mut c = ls.session_redis()?;
     let key = cfg.cache_key(id);
     let raw: Option<Vec<u8>> = redis::cmd("GET").arg(&key).query_async(&mut c).await?;
     let Some(raw) = raw else { return Err(Error::Config("session not found in redis".into())) };

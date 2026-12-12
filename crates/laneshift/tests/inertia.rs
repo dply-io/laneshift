@@ -245,11 +245,11 @@ async fn session_flash_roundtrip_with_php() {
     // real PHP sees what Laravel's own flash would have written
     let key = l.config().cache_key(SID);
     let script = format!(
-        r#"require '{}/demo/vendor/autoload.php'; $r = new Redis; $r->connect('127.0.0.1', 6379); $r->select(15);
+        r#"require '{}/vendor/autoload.php'; $u = parse_url('{}'); $r = new Redis; $r->connect($u['host'], $u['port'] ?? 6379); $r->select((int) ltrim($u['path'], '/'));
         $raw = $r->get('{key}'); $d = unserialize($raw); if (is_string($d)) {{ $d = unserialize($d); }}
         echo json_encode(['errors' => $d['errors']->getBag('default')->messages(), 'old' => $d['_old_input'],
           'flash' => Illuminate\Support\Arr::get($d, 'inertia.flash_data'), '_flash' => $d['_flash']]);"#,
-        env!("CARGO_MANIFEST_DIR").to_string() + "/../..",
+        dir(), redis_url(),
     );
     let out = std::process::Command::new("php").args(["-r", &script]).output().unwrap();
     assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));

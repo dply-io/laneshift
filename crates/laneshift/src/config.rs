@@ -6,7 +6,7 @@
 //! { "lanes": {...}, "routes": [...],
 //!   "app_key": "base64:...", "previous_keys": [], "cipher": "AES-256-CBC",
 //!   "session": {"driver": "redis", "cookie": "laravel_session", "table": "sessions", "lifetime": 120},
-//!   "cache": {"prefix": "laravel-cache-"}, "redis": {"url": "redis://127.0.0.1/0", "prefix": ""},
+//!   "cache": {"prefix": "laravel-cache-"}, "redis": {"url": "redis://127.0.0.1", "prefix": "", "default_db": 0, "session_db": 0, "cache_db": 1},
 //!   "database": {"url": "sqlite://db.sqlite"},
 //!   "queue": {"failed_table": "failed_jobs", "retry_after": 60},
 //!   "sanctum": {"expiration": null, "track_last_used_at": true},
@@ -41,6 +41,11 @@ impl Default for SessionCfg {
 pub struct Url {
     pub url: String,
     pub prefix: String,
+    /// `redis` only, written by `export-config`: Laravel's database numbers for the default connection
+    /// (locks, queues), sessions and the cache. Each replaces the database in `url`.
+    pub default_db: Option<i64>,
+    pub session_db: Option<i64>,
+    pub cache_db: Option<i64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

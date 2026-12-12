@@ -69,7 +69,7 @@ pub(crate) fn decode_payload(raw: &[u8]) -> Result<(Value, bool, bool)> {
 }
 
 async fn redis_payload(ls: &Laneshift, id: &str) -> Result<Option<Value>> {
-    let mut c = ls.redis()?;
+    let mut c = ls.session_redis()?;
     let raw: Option<Vec<u8>> = redis::cmd("GET").arg(ls.config().cache_key(id)).query_async(&mut c).await?;
     raw.map(|r| decode_payload(&r).map(|d| d.0)).transpose()
 }
