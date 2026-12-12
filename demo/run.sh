@@ -63,6 +63,7 @@ say "Laravel app"
 [ -f .env ] || cp .env.example .env
 composer install --no-interaction --quiet
 php artisan package:discover --quiet   # a stale bootstrap/cache/packages.php silently drops new packages (Inertia, Livewire)
+[ -e public/storage ] || php artisan storage:link --quiet   # public upload links are 403 without it
 grep -q '^APP_KEY=.\+' .env || php artisan key:generate --quiet
 touch database/database.sqlite
 php artisan migrate --force --quiet
