@@ -15,6 +15,8 @@ In a **Laravel** app, by lane:
 | [Cache value](#cache-value) | yes | yes |
 | [Logged-in user](#logged-in-user) | yes | yes |
 
+Jobs and cache values go from any side with a "yes" to any other.
+
 In a Rails or AdonisJS app:
 
 | Send | [Rails app](#rails-app) | [AdonisJS app](#adonisjs-app) |
@@ -57,7 +59,6 @@ The snippets below come from these files. Copy a file, then start `php artisan l
 ::: code-group
 
 ```php [PHP]
-<?php
 // routes/web.php (add to the end)
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Cache, Http};
