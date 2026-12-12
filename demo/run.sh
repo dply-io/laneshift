@@ -23,6 +23,8 @@ if command -v node >/dev/null && command -v npm >/dev/null && node -e 'process.e
   export LANE_NODE_URL="http://127.0.0.1:$NODE_PORT"
 else echo "  skipping the AdonisJS lane (needs Node 24+ and npm, see demo/.run/node-install.log)"; fi
 
+# Ruby reads source as US-ASCII without a locale (Paddock starts us with none).
+export LANG=${LANG:-en_US.UTF-8}
 PIDS=()
 # Each service is its own process group (set -m in start), so stopping it also takes its children (php -S workers).
 cleanup() {
