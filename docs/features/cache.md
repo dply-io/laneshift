@@ -60,7 +60,7 @@ Run your lane code, then read the same key from PHP:
 php artisan tinker --execute="dump(Cache::get('report:42'));"
 ```
 
-You see what the lane wrote. `null` usually means the prefixes differ.
+You see what the lane wrote. `null` usually means the prefixes or Redis databases (`REDIS_CACHE_DB`) differ.
 
 ## Try it
 

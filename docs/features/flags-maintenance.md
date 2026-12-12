@@ -26,9 +26,9 @@ on := features.Enabled(r.Context(), "new-checkout", laneshift.Who{UserID: "42"})
 ```
 :::
 
-Flags need a Redis cache store. For Redis key names, Rust reads `REDIS_PREFIX` and `CACHE_PREFIX`. Go's cache takes the whole prefix (connection prefix plus cache prefix) in `CACHE_PREFIX`.
+Flags need a Redis cache store, and `REDIS_URL` on its database (`REDIS_CACHE_DB`). For Redis key names, Rust reads `REDIS_PREFIX` and `CACHE_PREFIX`. Go's cache takes the whole prefix (connection prefix plus cache prefix) in `CACHE_PREFIX`.
 
-In Rust, do not use the `laneshift` crate's `flags()` yet: it does not see flags set from PHP.
+In Rust, do not use the `laneshift` crate's `flags()` yet: it reads a flag set from PHP as on, even when it is off.
 
 ## Check it works
 
