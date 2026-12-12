@@ -21,6 +21,7 @@
   const style = document.createElement('style')
   style.textContent = `.lsw{display:inline-flex;align-items:center;gap:4px;flex:none;font:500 11px/1 var(--font-mono,ui-monospace,monospace)}
 .lsw select:not([data-ls]){-webkit-appearance:auto;appearance:auto;width:auto;height:26px;padding:0 2px;font:inherit;color:inherit;background:var(--card,Canvas);border:1px solid var(--edge,#8886);border-radius:2px}
+.lsw .ls-sel{min-width:84px}
 .lsw details{position:relative;margin:0;padding:0;border:0;background:none}.lsw summary::after{content:none!important}.lsw summary{margin:0;font:inherit;list-style:none;cursor:pointer;display:flex;align-items:center;gap:5px;height:26px;padding:0 7px;border:1px solid var(--c,#888);border-radius:999px;white-space:nowrap}
 .lsw summary::-webkit-details-marker{display:none}.lsw summary::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--c,#888)}
 .lsw details>div{position:absolute;right:0;top:calc(100% + 6px);z-index:70;width:min(290px,80vw);margin:0;padding:10px;line-height:1.5;white-space:normal;text-transform:none;letter-spacing:0;color:var(--foreground,CanvasText);background:var(--card,Canvas);border:1px solid var(--edge,#8886);border-radius:4px;box-shadow:0 8px 30px #0005}
@@ -87,6 +88,8 @@
     select.append(...[s.origin, ...s.lanes.filter((l) => l !== s.origin)].map((l) => new Option(l))) // the proxy says which lanes exist
     window.laneshiftFallback = s.lane
     window.laneshiftChoose = choose
+    // optional lanes (rails needs Ruby): no pill for one this proxy does not have
+    document.querySelectorAll('a.pill[data-lane]').forEach((a) => { a.hidden = a.dataset.lane !== s.origin && !s.lanes.includes(a.dataset.lane) })
     answered = fromNavigation() || await fromHeaders().catch(() => null)
     mount(); paint()
     // VitePress re-renders the header on hydration and swaps pages without a document load

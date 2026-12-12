@@ -106,7 +106,7 @@ fn footer(c: &Ctx) -> Markup {
     if !c.sw.is_empty() {
         o.push_str(r##"
     <span class="pills" role="group" aria-label="Render this page with"><span class="hide-s mut">switch to</span>"##);
-        for l in ["php", "rust", "go"] {
+        for l in ["php", "rust", "go", "rails"] {
             let cur = if l == LANE { " aria-current=\"true\"" } else { "" };
             o.push_str(&format!("<a class=\"pill {l}\" data-lane=\"{l}\" href=\"/lane/{l}{}\"{cur}>{l}</a>", e(&c.sw).0));
         }
@@ -132,7 +132,7 @@ fn footer(c: &Ctx) -> Markup {
   <div class="cmp" id="cmp" hidden data-path=""##);
         o.push_str(&e(&c.sw).0);
         o.push_str(r##"">
-    <div class="cmp-head"><b>Same page, three lanes</b> <span class="mut">fetched 3 warm-up + 20 timed times per lane from this browser; dev machine, includes proxy hop; no caching</span></div>
+    <div class="cmp-head"><b>Same page, every lane</b> <span class="mut">fetched 3 warm-up + 20 timed times per lane from this browser; dev machine, includes proxy hop; no caching</span></div>
     <div class="cmp-body" id="cmp-body"><span class="mut">press Compare</span></div>
   </div>
   "##);

@@ -1,0 +1,11 @@
+# The Rails lane of the demo. demo/run.sh installs these into vendor/bundle; nothing is installed system-wide.
+source "https://rubygems.org"
+
+gem "railties", "~> 8.1.4"
+gem "actionpack", "~> 8.1.4"
+gem "activerecord", "~> 8.1.4"
+gem "puma"
+gem "redis"
+gem "sqlite3"
+gem "bcrypt"
+gem "laneshift-rails", path: "../../../adapters/rails"

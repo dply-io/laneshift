@@ -24,3 +24,4 @@ select:not([data-ls]):not([multiple]):not([size]){-webkit-appearance:none;appear
 @keyframes ls-in{from{opacity:0;transform:translateY(-4px) scaleY(.96)}}
 @keyframes ls-in-up{from{opacity:0;transform:translateY(4px) scaleY(.96)}}
 @media(prefers-reduced-motion:reduce){.ls-pop{animation:none}.ls-btn,.ls-btn::after{transition:none}}
+[data-lane=rails]{--c:var(--lane-rails,#ff6b81)}

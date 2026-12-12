@@ -10,7 +10,7 @@ class Lane
     {
         $p = '/'.ltrim(request()->path(), '/');
 
-        return preg_match('#^/lane/(php|rust|go)(/.*)$#', $p, $m) ? [$m[1], $m[2]] : ['php', $p];
+        return preg_match('#^/lane/(php|rust|go|rails)(/.*)$#', $p, $m) ? [$m[1], $m[2]] : ['php', $p];
     }
 
     public static function current(): string

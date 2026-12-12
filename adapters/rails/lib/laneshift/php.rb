@@ -1,10 +1,30 @@
 require_relative "rails"
 
 module Laneshift
-  # PHP unserialize(), enough for Laravel sessions. Anything it does not understand raises.
+  # PHP unserialize() and serialize(), enough for Laravel sessions, cache and queue. Anything it does not understand raises.
   # Objects become {"__class" => name, prop => value}; arrays become Hashes (sequential int keys: Arrays).
   class PHP
     Reference = Struct.new(:index) # r:/R: point at an earlier value; kept as a marker, never resolved
+    Obj = Struct.new(:class_name, :props) # for serialize: a PHP object with public properties
+
+    def self.serialize(value)
+      case value
+      when nil then "N;"
+      when true, false then "b:#{value ? 1 : 0};"
+      when Integer then "i:#{value};"
+      when Float then "d:#{value.nan? ? 'NAN' : value.infinite? ? (value.positive? ? 'INF' : '-INF') : value};"
+      when String, Symbol then "s:#{value.to_s.bytesize}:\"#{value.to_s.b}\";".b
+      when Array then "a:#{value.size}:{".b + value.each_with_index.map { |v, i| serialize(i).b + serialize(v).b }.join.b + "}"
+      when Hash then "a:#{value.size}:{".b + value.map { |k, v| serialize(array_key(k)).b + serialize(v).b }.join.b + "}"
+      when Obj
+        body = serialize(value.props).b.sub(/\Aa:\d+:/n, "")
+        "O:#{value.class_name.bytesize}:\"#{value.class_name}\":#{value.props.size}:".b + body
+      else raise Error, "PHP serialize: unsupported #{value.class}"
+      end
+    end
+
+    # PHP casts a canonical integer string key to an int.
+    def self.array_key(k) = k.to_s.match?(/\A(0|-?[1-9]\d{0,17})\z/) ? k.to_s.to_i : k.to_s
 
     def self.unserialize(string)
       parser = new(string)

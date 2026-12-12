@@ -71,7 +71,7 @@ if (!location.hash && performance.getEntriesByType('navigation')[0]?.type === 'n
 (function () {
   const hist = document.getElementById('sb-hist'), btn = document.getElementById('cmp-btn'), panel = document.getElementById('cmp');
   if (!hist || !btn || !panel) return;
-  const LANES = ['php', 'rust', 'go'], KEY = 'ls-timings', here = document.getElementById('sb-lane').textContent.trim();
+  const LANES = ['php', 'rust', 'go', 'rails'], KEY = 'ls-timings', here = document.getElementById('sb-lane').textContent.trim();
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; } };
   const renderMs = (h) => { const m = /render;dur=([\d.]+)/.exec(h || ''); return m ? +m[1] : null; };
   const fmt = (v) => v == null ? '–' : v < 10 ? v.toFixed(1) : v.toFixed(0);
@@ -93,10 +93,10 @@ if (!location.hash && performance.getEntriesByType('navigation')[0]?.type === 'n
   btn.onclick = async () => {
     if (!panel.hidden && !btn.disabled && panel.dataset.ran) { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
     panel.hidden = false; btn.setAttribute('aria-expanded', 'true'); btn.disabled = true;
-    const body = document.getElementById('cmp-body'), N = 20, WARM = 3, res = { php: { t: [], r: [], err: 0 }, rust: { t: [], r: [], err: 0 }, go: { t: [], r: [], err: 0 } };
+    const body = document.getElementById('cmp-body'), N = 20, WARM = 3, run = LANES.filter((l) => !document.querySelector(`.pill[data-lane="${l}"]`)?.hidden), res = Object.fromEntries(run.map((l) => [l, { t: [], r: [], err: 0 }]));
     for (let i = 0; i < WARM + N; i++) {
       body.innerHTML = `<span class="mut">${i < WARM ? 'warm-up' : 'measuring'} ${i < WARM ? i + 1 : i - WARM + 1}/${i < WARM ? WARM : N}…</span>`;
-      for (const l of LANES) {
+      for (const l of run) {
         const t0 = performance.now();
         try {
           const r = await fetch(`/lane/${l}${panel.dataset.path}`, { cache: 'no-store', credentials: 'same-origin', headers: { Accept: 'text/html' } });
@@ -106,8 +106,8 @@ if (!location.hash && performance.getEntriesByType('navigation')[0]?.type === 'n
         } catch (_) { if (i >= WARM) res[l].err++; }
       }
     }
-    const max = Math.max(1, ...LANES.map((l) => pct(res[l].t, 95) || 0));
-    body.innerHTML = LANES.map((l) => {
+    const max = Math.max(1, ...run.map((l) => pct(res[l].t, 95) || 0));
+    body.innerHTML = run.map((l) => {
       const p50 = pct(res[l].t, 50), p95 = pct(res[l].t, 95);
       if (p50 == null) return `<div class="cmp-row"><span class="badge ${l}">${l}</span><span class="err">no successful responses</span></div>`;
       return `<div class="cmp-row"><span class="badge ${l}">${l}</span><div class="bars" role="img" aria-label="${l}: ttfb p50 ${fmt(p50)} ms, p95 ${fmt(p95)} ms">

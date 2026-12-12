@@ -1,9 +1,13 @@
 <?php
 
+// Optional lane: demo/run.sh sets this empty on a machine without Ruby, which leaves Rails out of the route map and the header switch.
+$rails = env('LANE_RAILS_URL', 'http://127.0.0.1:7004');
+
 return [
     'lanes' => [
         'rust' => ['url' => env('LANE_RUST_URL', 'http://127.0.0.1:7001')],
         'go' => ['url' => env('LANE_GO_URL', 'http://127.0.0.1:7002')],
+        ...($rails ? ['rails' => ['url' => $rails]] : []),
     ],
 
     // First match wins; PHP is the fallback.
@@ -38,6 +42,7 @@ return [
         // Same for the Rust lane (parity): /lane/rust/tagged is tagged demo-tagged, /lane/rust/rcache/catalog is tagged products.
         ['path' => '/lane/php/tagged', 'lane' => 'php', 'methods' => ['GET'], 'cache' => ['ttl' => 60]],
         ['path' => '/lane/go/*', 'lane' => 'go', 'methods' => ['GET', 'HEAD', 'POST']],
+        ...($rails ? [['path' => '/lane/rails/*', 'lane' => 'rails', 'methods' => ['GET', 'HEAD', 'POST', 'DELETE']]] : []),
         // Shadowed: Rust answers, the proxy replays to PHP and diffs.
         ['path' => '/api/v2/*', 'lane' => 'rust', 'shadow' => true],
         // Shadowed: Go answers, the proxy replays to PHP and diffs (the Shadow page's second primary lane).

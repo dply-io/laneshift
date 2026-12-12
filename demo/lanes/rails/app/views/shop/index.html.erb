@@ -1,0 +1,15 @@
+<h1>Shop <span class="badge rails">rails</span></h1>
+<p class="lead">Rendered by Rails. Add things to the cart, then see the same cart from the Rust and Go lanes on the <a href="/demo/session">session page</a>.</p>
+<% if @tag != "" || @q != "" %><p class="mut">Showing <% if @q != "" %>“<%= @q %>”<% end %> <% if @tag != "" %>tagged <%= @tag %><% end %> · <a href="<%= lane_prefix %>/shop">clear</a></p><% end %>
+<form method="get" action="<%= lane_prefix %>/shop" class="row" role="search"><% if @tag != "" %><input type="hidden" name="tag" value="<%= @tag %>"><% end %><input name="q" value="<%= @q %>" placeholder="Search products" aria-label="Search products"><button class="alt">Search</button></form>
+<div class="grid">
+<% @products.each do |p| %>
+<div class="card"><a href="<%= lane_prefix %>/shop/<%= p.slug %>"><strong><%= p.name %></strong></a><br>
+<span class="mut">$<%= p.price_s %> · <%= p.stock %> in stock</span><br>
+<% p.tags.each do |t| %><a class="badge" href="<%= lane_prefix %>/shop<%= canon(t) %>"><%= t %></a> <% end %>
+<form method="post" action="/cart/add" class="row"><input type="hidden" name="_token" value="<%= @csrf %>" autocomplete="off"><input type="hidden" name="product_id" value="<%= p.id %>"><button>Add to cart</button></form></div>
+<% end %>
+</div>
+<% if @last > 1 %>
+<nav class="pager row" aria-label="Pages"><% if @page > 1 %><a class="btn alt" href="<%= lane_prefix %>/shop<%= canon(@tag, @q, @page - 1) %>">‹ prev</a><% end %><span class="mut">page <%= @page %> of <%= @last %></span><% if @page < @last %><a class="btn alt" href="<%= lane_prefix %>/shop<%= canon(@tag, @q, @page + 1) %>">next ›</a><% end %></nav>
+<% end %>

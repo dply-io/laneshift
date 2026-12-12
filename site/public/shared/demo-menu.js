@@ -32,10 +32,10 @@
   function inner(d, ctx = {}) {
     let i = 0
     const cols = d.groups.map(g => { const ps = d.pages.filter(p => p.group === g.key); return ps.length ? `<section class="dm-group" data-g="${g.key}"><p class="dm-label">${esc(g.label)}</p>${ps.map(p => card(p, ctx.cur, i++)).join('')}</section>` : '' }).join('')
-    const sw = ctx.pills || ['php', 'rust', 'go'].map(l => ({ l, h: `/lane/${l}/shop` }))
+    const sw = ctx.pills || ['php', 'rust', 'go', 'rails'].map(l => ({ l, h: `/lane/${l}/shop` }))
     return `<div class="dm-in"><a class="dm-feat" href="/demo/home"><svg class="iso lh" viewBox="120 30 700 250" role="img" aria-label="Animated diagram: a request enters the proxy and fans out to the Rust, Go and PHP lanes">${SYM.hero || ''}</svg><b>Demo hub</b><small>${d.pages.length} live demos. Every page shows which lane answered it.</small><span class="dm-go">Open the hub <i aria-hidden="true">→</i></span></a><div class="dm-cols">${cols}</div></div>`
       + `<div class="dm-foot"><span class="dm-pills" role="group" aria-label="Render the shop with"><span class="dm-k">render the shop with</span>${sw.map(s => `<a class="pill ${s.l}" href="${s.h}"${s.cur ? ' aria-current="true"' : ''}>${s.l}</a>`).join('')}</span>`
-      + (d.serveAll ? `<span class="dm-sa" role="group" aria-label="Serve everything with"><span class="dm-k">serve everything with</span>${['php', 'rust', 'go'].map(l => `<button type="button" class="pill ${l}" data-sa="${l}">${l}</button>`).join('')}<span class="dm-note" aria-live="polite"></span></span>` : '')
+      + (d.serveAll ? `<span class="dm-sa" role="group" aria-label="Serve everything with"><span class="dm-k">serve everything with</span>${['php', 'rust', 'go', 'rails'].map(l => `<button type="button" class="pill ${l}" data-sa="${l}">${l}</button>`).join('')}<span class="dm-note" aria-live="polite"></span></span>` : '')
       + `<a class="dm-all" href="/demo/home">All demos <i aria-hidden="true">→</i></a></div>`
   }
 
@@ -44,7 +44,7 @@
     const box = root.querySelector('.dm-sa'); if (!box) return
     const pills = [...box.querySelectorAll('[data-sa]')], note = box.querySelector('.dm-note')
     const state = () => fetch('/__laneshift/fallback', { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json() })
-    const paint = s => pills.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sa === s.lane)))
+    const paint = s => pills.forEach(b => { b.hidden = !!s.lanes && b.dataset.sa !== s.origin && !s.lanes.includes(b.dataset.sa); b.setAttribute('aria-pressed', String(b.dataset.sa === s.lane)) })
     state().then(paint).catch(() => { box.hidden = true })
     pills.forEach(b => b.addEventListener('click', async () => {
       pills.forEach(p => (p.disabled = true)); note.textContent = 'switching…'

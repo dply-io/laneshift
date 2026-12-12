@@ -37,6 +37,19 @@ say "Redis (private instance on port $REDIS_PORT, your own Redis on 6379 is not 
 redis-cli -p "$REDIS_PORT" ping >/dev/null 2>&1 || { redis-server --port "$REDIS_PORT" --dir "$RUN" --pidfile "$RUN/redis.pid" --save "" --appendonly no --daemonize yes >/dev/null; sleep 0.5; }
 redis-cli -p "$REDIS_PORT" ping >/dev/null || { echo "could not start redis on $REDIS_PORT"; exit 1; }
 
+# Rails lane: optional. Without Ruby >= 3.2 or its gems it is left out of the route map and the demo starts as before.
+RAILS_PORT=${RAILS_PORT:-7004}
+rails_env() { env -u GEM_HOME -u GEM_PATH -u RUBYOPT -u RUBYLIB PATH="$RUBY_BIN:$PATH" BUNDLE_GEMFILE="$DEMO/lanes/rails/Gemfile" BUNDLE_PATH="$DEMO/lanes/rails/vendor/bundle" "$@"; }
+say "Rails lane (optional)"
+export LANE_RAILS_URL=
+ruby_on_path=$(command -v ruby || true)
+for RUBY_BIN in "${ruby_on_path%/*}" /opt/homebrew/opt/ruby/bin /usr/local/opt/ruby/bin; do
+  [ -x "$RUBY_BIN/ruby" ] && [ -x "$RUBY_BIN/bundle" ] && rails_env "$RUBY_BIN/ruby" -e 'exit(Gem::Version.new(RUBY_VERSION) >= Gem::Version.new("3.2"))' 2>/dev/null || continue
+  if rails_env bundle install --quiet >"$RUN/rails-build.log" 2>&1; then export LANE_RAILS_URL="http://127.0.0.1:$RAILS_PORT"; fi
+  break
+done
+[ -n "$LANE_RAILS_URL" ] && echo "  gems ready" || echo "  skipped: needs Ruby >= 3.2 and its gems (brew install ruby; details in demo/.run/rails-build.log)"
+
 say "Laravel app"
 [ -f .env ] || cp .env.example .env
 composer install --no-interaction --quiet
@@ -116,6 +129,7 @@ start queue php artisan queue:work redis --queue=default --sleep=1 --tries=3
 start reaper bash -c 'while sleep 5; do [ -n "$(find storage/framework/down -mmin +1 2>/dev/null)" ] && rm -f storage/framework/down; done'
 start rust env PORT="$RUST_PORT" lanes/rust/target/release/laneshift-demo-rust
 start go env PORT="$GO_PORT" lanes/go/bin/lane-go
+[ -z "$LANE_RAILS_URL" ] || start rails rails_env bundle exec puma -t 16:16 -b "tcp://127.0.0.1:$RAILS_PORT" lanes/rails/config.ru
 mkdir -p storage/laneshift; : > storage/laneshift/access.jsonl
 start proxy lanes/bin-laneshift-proxy --listen "127.0.0.1:$PORT" --config "$LANESHIFT_CONFIG" --php "http://127.0.0.1:$PHP_PORT" --access-log "$DEMO/storage/laneshift/access.jsonl"
 

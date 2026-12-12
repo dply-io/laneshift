@@ -1,7 +1,7 @@
 /* laneshift select enhancer: upgrades every <select> in place. The real select stays (hidden) as the source of truth:
    change/input events fire on it, forms submit it, sel.value = x (or selectedIndex) updates the button, new selects are picked up. */
 (() => {
-  const LANES = ['php', 'rust', 'go']
+  const LANES = ['php', 'rust', 'go', 'rails']
   const mk = (tag, cls, attrs) => Object.assign(document.createElement(tag), { className: cls }, attrs)
   const vd = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')
   const sd = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex')

@@ -1,3 +1,20 @@
+## Rails lane (ws27-demo-rails-lane)
+
+Code: `demo/lanes/rails` (a small Rails 8.1 app) on the Laravel formats in `adapters/rails/lib/laneshift`. Optional: without Ruby >= 3.2,
+`demo/run.sh` leaves the lane out of the route map and the header switch.
+
+| what | status |
+|---|---|
+| health, `/__laneshift/health` | ok |
+| exported demo pages, `/build`, `/shared`, `/demo/*.css\|js`, site, docs | ok (same bytes as PHP, `ServeAllParityTest`) |
+| `/shop`, `/shop/{slug}`, `/cart`, `/checkout`, `/order/{id}` | rendered by Rails (`LaneParityTest`) |
+| session | Laravel's, read-only: same user and cart |
+| queue `rails` | worker for `record_event` and `fulfil_order` |
+| `/demo/inertia` | not yet: 501, so the proxy retries it on PHP |
+| `/lane/rails/<anything else>` | not yet: 307 to `/lane/php/<anything else>` (PHP answers, and is named as the answering lane) |
+
+Anything Rails does not serve answers 501 (unrouted GETs fail over to PHP); POSTs outside `/lane/*` are pinned to PHP.
+
 ## Go lane (ws15-parity-go)
 
 All through the proxy, `X-Laneshift-Lane: go`. Same shapes as Rust/PHP. Code: `demo/lanes/go/parity.go`.

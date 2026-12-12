@@ -36,14 +36,24 @@ module Laneshift
 
       # A stock app derives both prefixes from APP_NAME. A wrong one would sign everybody out without a
       # word, so they must be given (an empty string is fine).
-      @prefix = [ [ "redis", "REDIS_PREFIX" ], [ "cache", "CACHE_PREFIX" ] ].map do |section, name|
+      @redis_prefix, @cache_prefix = [ [ "redis", "REDIS_PREFIX" ], [ "cache", "CACHE_PREFIX" ] ].map do |section, name|
         prefix = config.dig(section, "prefix") || env[name]
         raise Error, "set #{name} to Laravel's effective value (it may be empty)" if prefix.nil? && @driver == "redis"
-        prefix
-      end.join
+        prefix.to_s
+      end
+      @prefix = @redis_prefix + @cache_prefix
       @redis_url = pick.(config.dig("redis", "url"), "REDIS_URL", "redis://127.0.0.1:6379/0")
       @redis = redis
       @db = db
+    end
+
+    attr_reader :redis_prefix, :cache_prefix
+
+    def redis
+      @redis ||= begin
+        require "redis"
+        Redis.new(url: @redis_url)
+      end
     end
 
     # nil: no session cookie, one that fails to verify, or no live session. A stored payload that
@@ -113,13 +123,6 @@ module Laneshift
         nil
       rescue JSON::ParserError, ArgumentError, EncodingError
         nil
-      end
-
-      def redis
-        @redis ||= begin
-          require "redis"
-          Redis.new(url: @redis_url)
-        end
       end
 
       # The cache store PHP-serializes the already serialized session string.
