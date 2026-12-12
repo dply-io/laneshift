@@ -12,7 +12,7 @@
 
 <h2>Who does each lane think you are?</h2>
 <div class="lanecols">
-@foreach (['php','rust','go'] as $l)
+@foreach (\App\Support\Lane::all() as $l)
 <section class="panel" data-lane="{{ $l }}"><div class="panel-h"><span class="badge {{ $l }}">{{ $l }}</span><span class="t">GET /lane/{{ $l }}/session</span></div>
 <div class="panel-b"><div id="s-{{ $l }}" class="out"><div class="skel"><i></i><i></i><i></i></div></div>
 <h3>Protected write</h3><p class="mut" style="font-size:14px">A POST must carry the session's secret token.</p>
@@ -31,7 +31,7 @@
 </x-demo-page>
 @endsection
 @push('scripts')<script>
-for(const l of ['php','rust','go']) lane(`/lane/${l}/session`).then(r=>show('#s-'+l,r));
+for(const l of @json(\App\Support\Lane::all())) lane(`/lane/${l}/session`).then(r=>show('#s-'+l,r));
 document.querySelectorAll('[data-csrf]').forEach(b=>b.onclick=async()=>{const l=b.dataset.csrf;
  show('#c-'+l,await lane(`/lane/${l}/csrf`,{method:'POST',json:{},csrf:b.dataset.ok==='1'}));});
 </script>@endpush

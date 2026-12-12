@@ -1,7 +1,7 @@
 // Order page (all three lanes): poll the timeline until the worker has finished. Every row is a recorded event; nothing is simulated.
 (function () {
   const root = document.getElementById('order');
-  const prefix = (location.pathname.match(/^\/lane\/(php|rust|go)\//) || [''])[0].replace(/\/$/, '');
+  const prefix = (location.pathname.match(/^\/lane\/(php|rust|go|node)\//) || [''])[0].replace(/\/$/, '');
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const link = (href, text) => { const a = el('a', '', text); a.href = href; return a; };
   const time = (ms) => new Date(ms).toLocaleTimeString([], { hour12: false }) + '.' + String(Math.floor(ms % 1000)).padStart(3, '0');
