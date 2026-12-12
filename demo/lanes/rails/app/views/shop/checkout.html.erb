@@ -1,0 +1,11 @@
+<h1>Checkout <span class="badge rails">rails</span></h1>
+<p class="lead">Rendered by Rails. Check the order, then place it. The next page shows what happened, step by step.</p>
+<% if @lines.any? %>
+<table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Line total</th></tr></thead><tbody>
+<% @lines.each do |p, qty, cents| %>
+<tr><td><%= p.name %></td><td><%= qty %></td><td>$<%= p.price_s %></td><td>$<%= format("%.2f", cents / 100.0) %></td></tr>
+<% end %>
+</tbody><tfoot><tr><th colspan="3">Total</th><th>$<%= format("%.2f", @lines.sum(&:last) / 100.0) %></th></tr></tfoot></table>
+<div class="row"><form method="post" action="/checkout"><input type="hidden" name="_token" value="<%= @csrf %>" autocomplete="off"><button>Place order</button></form> <a href="<%= lane_prefix %>/cart">Back to cart</a></div>
+<% else %> <p class="mut">Empty. <a href="<%= lane_prefix %>/shop">Go shopping.</a></p>
+<% end %>

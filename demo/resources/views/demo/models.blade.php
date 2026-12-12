@@ -12,7 +12,7 @@
 
 <h2>Same query, three lanes</h2>
 <div class="lanecols">
-@foreach (['php'=>'Eloquent (PHP)','rust'=>'Rust, generated sqlx structs','go'=>'Go, generated structs'] as $l=>$t)
+@foreach (['php'=>'Eloquent (PHP)','rust'=>'Rust, generated sqlx structs','go'=>'Go, generated structs', ...(config('laneshift.lanes.rails') ? ['rails'=>'Active Record (Rails)'] : [])] as $l=>$t)
 <x-panel id="p-{{ $l }}" title="{{ $t }}" data-lane="{{ $l }}" hint="loading…" />
 @endforeach
 </div>
@@ -29,4 +29,4 @@
 </x-what>
 </x-demo-page>
 @endsection
-@push('scripts')<script>for(const l of @json(\App\Support\Lane::all())) lane(`/lane/${l}/products?limit=3`).then(r=>show('#p-'+l,r));</script>@endpush
+@push('scripts')<script>for(const l of @json(\App\Support\Lane::all())) if(document.getElementById('p-'+l)) lane(`/lane/${l}/products?limit=3`).then(r=>show('#p-'+l,r));</script>@endpush

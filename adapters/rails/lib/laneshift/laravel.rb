@@ -36,14 +36,24 @@ module Laneshift
 
       # A stock app derives both prefixes from APP_NAME. A wrong one would sign everybody out without a
       # word, so they must be given (an empty string is fine).
-      @prefix = [ [ "redis", "REDIS_PREFIX" ], [ "cache", "CACHE_PREFIX" ] ].map do |section, name|
+      @redis_prefix, @cache_prefix = [ [ "redis", "REDIS_PREFIX" ], [ "cache", "CACHE_PREFIX" ] ].map do |section, name|
         prefix = config.dig(section, "prefix") || env[name]
         raise Error, "set #{name} to Laravel's effective value (it may be empty)" if prefix.nil? && @driver == "redis"
-        prefix
-      end.join
+        prefix.to_s
+      end
+      @prefix = @redis_prefix + @cache_prefix
       @redis_url = pick.(config.dig("redis", "url"), "REDIS_URL", "redis://127.0.0.1:6379/0")
       @redis = redis
       @db = db
+    end
+
+    attr_reader :redis_prefix, :cache_prefix
+
+    def redis
+      @redis ||= begin
+        require "redis"
+        Redis.new(url: @redis_url)
+      end
     end
 
     # nil: no session cookie, one that fails to verify, or no live session. A stored payload that
@@ -56,6 +66,23 @@ module Laneshift
       login = data.find { |key, _| key.to_s.start_with?("login_web_") }
       Session.new(id: id, user_id: login&.last, csrf_token: data["_token"], data: data)
     end
+
+    # Change a live session in place (flash data, errors). The block gets the attributes exactly as stored
+    # (PHP.unserialize exact: true, or parsed JSON). Keeps the TTL; never creates a session. Redis driver only.
+    def update_session(id)
+      raise Error, "writing a session needs the redis session driver" unless @driver == "redis"
+
+      raw = redis.get("#{@prefix}#{id}") or return false
+      body = PHP.unserialize(raw)
+      json = body.start_with?("{")
+      data = json ? JSON.parse(body) : PHP.unserialize(body, exact: true)
+      yield data, json
+      stored = PHP.serialize(json ? JSON.generate(data) : PHP.serialize(data))
+      stored.b == raw.b || !!redis.set("#{@prefix}#{id}", stored, xx: true, keepttl: true) # untouched: no write
+    end
+
+    # A request cookie Laravel encrypted, in plain text. nil if absent or forged.
+    def cookie(request, name) = decrypt_cookie(name, request.cookies[name])
 
     # The same three places Laravel looks, in its order: _token, X-CSRF-TOKEN, X-XSRF-TOKEN.
     def valid_csrf?(request, session = session(request), token: nil)
@@ -113,13 +140,6 @@ module Laneshift
         nil
       rescue JSON::ParserError, ArgumentError, EncodingError
         nil
-      end
-
-      def redis
-        @redis ||= begin
-          require "redis"
-          Redis.new(url: @redis_url)
-        end
       end
 
       # The cache store PHP-serializes the already serialized session string.

@@ -44,7 +44,7 @@
     const box = root.querySelector('.dm-sa'); if (!box) return
     const pills = [...box.querySelectorAll('[data-sa]')], note = box.querySelector('.dm-note')
     const state = () => fetch('/__laneshift/fallback', { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json() })
-    const paint = s => pills.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sa === s.lane)))
+    const paint = s => pills.forEach(b => { b.hidden = !!s.lanes && b.dataset.sa !== s.origin && !s.lanes.includes(b.dataset.sa); b.setAttribute('aria-pressed', String(b.dataset.sa === s.lane)) })
     state().then(paint).catch(() => { box.hidden = true })
     pills.forEach(b => b.addEventListener('click', async () => {
       pills.forEach(p => (p.disabled = true)); note.textContent = 'switching…'

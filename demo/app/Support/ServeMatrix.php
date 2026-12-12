@@ -95,7 +95,7 @@ class ServeMatrix
     }
 
     /** Lanes that implement the exported pages and the native shop. A new runtime joins here once it does. */
-    public const IMPLEMENTS = ['rust', 'go', 'node'];
+    public const IMPLEMENTS = ['rust', 'go', 'node', 'rails'];
 
     public static function markdown(array $laneProbe = []): string
     {

@@ -71,7 +71,7 @@ ${content({ csrf, badge, p: prefix(request) })}
     <span class="hide-s"><kbd>t</kbd> theme</span>
   </div>
   <div class="cmp" id="cmp" hidden data-path="${e(sw)}">
-    <div class="cmp-head"><b>Same page, three lanes</b> <span class="mut">fetched 3 warm-up + 20 timed times per lane from this browser; dev machine, includes proxy hop; no caching</span></div>
+    <div class="cmp-head"><b>Same page, every lane</b> <span class="mut">fetched 3 warm-up + 20 timed times per lane from this browser; dev machine, includes proxy hop; no caching</span></div>
     <div class="cmp-body" id="cmp-body"><span class="mut">press Compare</span></div>
   </div>
   <div class="sb-explain" id="sb-explain" hidden>

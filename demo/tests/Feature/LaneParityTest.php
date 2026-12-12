@@ -38,12 +38,12 @@ class LaneParityTest extends TestCase
     {
         $html = preg_replace(['#\s+#', '#> <#', '# >#', '# />#'], [' ', '><', '>', '>'], $html);
         $html = preg_replace('#(name="csrf-token" content=|name="_token" value=)"[^"]*"#', '$1"X"', $html);
-        $html = preg_replace('#/lane/(php|rust|go|node)/#', '/lane/L/', $html);
-        $html = preg_replace('#class="(badge|pill) (php|rust|go|node)"#', 'class="$1 L"', $html);
+        $html = preg_replace('#/lane/(php|rust|go|node|rails)/#', '/lane/L/', $html);
+        $html = preg_replace('#class="(badge|pill) (php|rust|go|node|rails)"#', 'class="$1 L"', $html);
         $html = preg_replace('#(<a class="pill L" data-lane="[a-z]+" href="[^"]*") aria-current="true"#', '$1', $html);
-        $html = preg_replace('#<span class="badge L" id="sb-lane">(php|rust|go|node)</span>#', '<span class="badge L" id="sb-lane">L</span>', $html);
-        $html = preg_replace('#class="badge L">(php|rust|go|node)</span>#', 'class="badge L">L</span>', $html);
-        $html = preg_replace('#Rendered by (Laravel|Rust|Go|AdonisJS)#', 'Rendered by L', $html);
+        $html = preg_replace('#<span class="badge L" id="sb-lane">(php|rust|go|node|rails)</span>#', '<span class="badge L" id="sb-lane">L</span>', $html);
+        $html = preg_replace('#class="badge L">(php|rust|go|node|rails)</span>#', 'class="badge L">L</span>', $html);
+        $html = preg_replace('#Rendered by (Laravel|Rust|Go|AdonisJS|Rails)#', 'Rendered by L', $html);
         $html = preg_replace('#data-lane="[a-z]+" href="/lane/L/#', 'href="/lane/L/', $html);
         $html = str_replace(['&#39;', '&#x27;'], '&#039;', $html);
 
@@ -70,8 +70,8 @@ class LaneParityTest extends TestCase
                 $this->assertStringContainsString('no-store', $r->header('Cache-Control'), "$l $page cache");
                 $out[$l] = self::normalize($r->body());
             }
-            foreach ($lanes as $l) {
-                $this->assertSame($out['php'], $out[$l], "$l differs from php on $page");
+            foreach ($out as $l => $body) {
+                $this->assertSame($out['php'], $body, "$l differs from php on $page");
             }
         };
         foreach ($pages as $p) {
@@ -90,7 +90,7 @@ class LaneParityTest extends TestCase
     public function test_canary_state_is_the_same_in_every_lane(): void
     {
         $path = '/demo/canary-live/hit';
-        $lanes = ['php', 'rust', 'go'];
+        $lanes = $this->lanes();
         $state = function (string $l) use ($path) {
             $r = Http::get($this->base."/lane/$l/canary/state", ['path' => $path]);
             $this->assertSame(200, $r->status(), "$l state");
@@ -106,9 +106,10 @@ class LaneParityTest extends TestCase
                 $r = $act($writer, $action, $body);
                 $this->assertSame(200, $r->status(), "$writer $action");
                 $this->assertSame($want, $r->json('effective'), "$writer $action");
-                [$php, $rust, $go] = array_map($state, $lanes);
-                $this->assertEquals($php, $rust, "rust differs after $writer $action");
-                $this->assertEquals($php, $go, "go differs after $writer $action");
+                $php = $state('php');
+                foreach ($lanes as $l) {
+                    $this->assertEquals($php, $state($l), "$l differs after $writer $action");
+                }
                 $this->assertSame($action === 'rollback' ? 'manual' : null, $php['live']['reason']);
             }
             $this->assertSame(422, $act($writer, 'set', ['percent' => 101])->status(), "$writer range");
@@ -124,7 +125,7 @@ class LaneParityTest extends TestCase
         $set = fn (bool $on) => Http::withHeaders(['X-Laneshift-Demo' => '1'])->post($this->base.'/lane/php/features', ['name' => 'dark-banner', 'enabled' => $on, 'percentage' => 100])->throw();
         foreach ([false, true] as $on) {
             $set($on);
-            foreach (['php', 'rust', 'go'] as $l) {
+            foreach ($this->lanes() as $l) {
                 $flag = collect(Http::get($this->base."/lane/$l/features")->json('flags'))->firstWhere('name', 'dark-banner');
                 $this->assertSame($on, $flag['enabled'], "$l enabled");
             }

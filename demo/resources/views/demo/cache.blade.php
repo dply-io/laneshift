@@ -18,13 +18,13 @@
 
 <h2>Write in one lane, read in another</h2>
 <p class="sec-sub">Proof the lanes share one store: whatever the writer saves, the reader returns.</p>
-<div class="row"><input id="val" value="hello from the browser" aria-label="Value"> writer: <select id="w" aria-label="Writer lane"><option>php</option><option>rust</option><option>go</option>@if(config('laneshift.lanes.node'))<option>node</option>@endif</select> reader: <select id="r" aria-label="Reader lane"><option>go</option><option>rust</option><option>php</option>@if(config('laneshift.lanes.node'))<option>node</option>@endif</select> <button id="wr">Write then read</button></div>
+<div class="row"><input id="val" value="hello from the browser" aria-label="Value"> writer: <select id="w" aria-label="Writer lane"><option>php</option><option>rust</option><option>go</option>@foreach (array_slice(\App\Support\Lane::all(), 3) as $l)<option>{{ $l }}</option>@endforeach</select> reader: <select id="r" aria-label="Reader lane"><option>go</option><option>rust</option><option>php</option>@foreach (array_slice(\App\Support\Lane::all(), 3) as $l)<option>{{ $l }}</option>@endforeach</select> <button id="wr">Write then read</button></div>
 <div class="lanecols"><x-panel id="wout" title="Write" /><x-panel id="rout" title="Read back" /></div>
 <p id="rdiff" class="mut" aria-live="polite"></p>
 
 <h2>Lock contention</h2>
 <p class="sec-sub">A lock lets one lane work while the others back off. Choose who holds it.</p>
-<div class="row">holder: <select id="holder" aria-label="Lock holder"><option>php</option><option>rust</option><option>go</option>@if(config('laneshift.lanes.node'))<option>node</option>@endif</select> <button id="lk">Hold the lock 3 s and let the others try</button></div>
+<div class="row">holder: <select id="holder" aria-label="Lock holder"><option>php</option><option>rust</option><option>go</option>@foreach (array_slice(\App\Support\Lane::all(), 3) as $l)<option>{{ $l }}</option>@endforeach</select> <button id="lk">Hold the lock 3 s and let the others try</button></div>
 <div class="lanecols"><x-panel id="lk-php" title="php" /><x-panel id="lk-rust" title="rust" /><x-panel id="lk-go" title="go" /></div>
 
 <x-what>
@@ -44,7 +44,7 @@ document.getElementById('wr').onclick=async()=>{const w=wsel('w'),rd=wsel('r'),v
  const got=b.data&&(b.data.value??b.data.v);
  document.getElementById('rdiff').innerHTML=got===undefined?'':(got===v?`<span class="badge ok">match</span> ${esc(rd)} read back exactly what ${esc(w)} wrote`:`<span class="badge bad">differs</span> ${LS.diff(v,String(got))}`);};
 function wsel(id){return document.getElementById(id).value}
-document.getElementById('lk').onclick=async()=>{const h=wsel('holder');const others=['php','rust','go'].filter(x=>x!==h);
+document.getElementById('lk').onclick=async()=>{const h=wsel('holder');const others=@json(\App\Support\Lane::all()).filter(x=>x!==h);
  document.querySelectorAll('[id^=lk-]').forEach(e=>e.innerHTML='<div class="skel"><i></i><i></i></div>');
  const held=lane(`/lane/${h}/lock`,{method:'POST',json:{hold_ms:3000}}).then(r=>show('#lk-'+h,r,'<span class="badge ok">holder</span>'));
  await new Promise(r=>setTimeout(r,500));

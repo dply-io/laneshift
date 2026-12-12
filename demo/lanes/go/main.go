@@ -260,7 +260,7 @@ func (a *app) queuePush(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Target, Note string }
 	json.NewDecoder(r.Body).Decode(&in)
 	switch in.Target {
-	case "php", "rust", "go", "node":
+	case "php", "rust", "go", "node", "rails":
 	default:
 		writeJSON(w, 422, map[string]any{"lane": "go", "error": "unknown lane"})
 		return

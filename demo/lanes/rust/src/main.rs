@@ -336,7 +336,7 @@ struct QueueBody {
 }
 
 async fn queue_push(State(s): State<AppState>, Json(b): Json<QueueBody>) -> Response {
-    if !["php", "rust", "go", "node"].contains(&b.target.as_str()) {
+    if !["php", "rust", "go", "node", "rails"].contains(&b.target.as_str()) {
         return reply(422, json!({"lane": "rust", "error": "unknown lane"}));
     }
     let queue = if b.target == "php" { "default".to_string() } else { b.target.clone() };

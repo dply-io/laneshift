@@ -1,3 +1,40 @@
+## Rails lane (ws27-demo-rails-lane)
+
+Code: `demo/lanes/rails` (a small Rails 8.1 app) on the Laravel formats in `adapters/rails/lib/laneshift`. Optional: without Ruby >= 3.2,
+`demo/run.sh` leaves the lane out of the route map and the header switch.
+
+| what | status |
+|---|---|
+| health, `/__laneshift/health` | ok |
+| exported demo pages, `/build`, `/shared`, `/demo/*.css\|js`, site, docs | ok (same bytes as PHP, `ServeAllParityTest`) |
+| `/shop`, `/shop/{slug}`, `/cart`, `/checkout`, `/order/{id}` | rendered by Rails (`LaneParityTest`) |
+| session | Laravel's: same user, cart and CSRF token. The only write is Inertia's flash data and errors |
+| queue | worker for `record_event` and `fulfil_order`; pushes to every lane, and every lane can push to `rails` |
+| cache, `remember`, locks, rate limit, feature flags | Laravel's own keys and values, readable both ways |
+| crypt, encrypted cookies, hash, signed URLs, Sanctum-style tokens | made in one lane, accepted in the other |
+| validation, resources and pagination | same bodies as PHP (`SecurityLaneParityTest`) |
+| products, search, export, info, trace, logs, ping | ok |
+| maintenance mode | honours `php artisan down`: its own endpoints answer 503, everything else is left to PHP |
+| canary state, response-cache tags, `rcache` | ok |
+| uploads, signed file links, S3 presign | ok, on Laravel's `public` and `local` disks |
+| SSE, WebSocket echo, broadcast + its Pusher-protocol socket | ok (subscribers live in the lane process; no Reverb) |
+| `/demo/inertia` | rendered by Rails, same page object as PHP |
+
+Handed to PHP (307 to `/lane/php/...`, and PHP is named as the answering lane):
+
+- `/lane/rails/widgets/inertia` (the Inertia protocol widget) and `/lane/rails/canary/failing`
+- `hash/check` of an argon2 hash (no argon2 in this app)
+- `validate` with an email address that is neither plainly valid nor plainly invalid
+- any other `/lane/rails/...` path
+
+Anything outside `/lane/rails/` that Rails does not serve answers 501, so the proxy retries the GET on PHP; POSTs
+outside `/lane/*` are pinned to PHP.
+
+Limits: the Rails socket only receives what Rails itself broadcasts (nothing sent from PHP, Rust or Go). The
+`signature_verified` in a broadcast reply is the sender re-computing its own HMAC, as on the PHP side: no separate
+receiver checks it. A session holding a PHP enum cannot be rewritten by Rails (the Inertia page would 500; the demo
+stores none). The Rust and Go queue endpoints accept `rails` even when the lane was skipped; such a job waits.
+
 ## Go lane (ws15-parity-go)
 
 All through the proxy, `X-Laneshift-Lane: go`. Same shapes as Rust/PHP. Code: `demo/lanes/go/parity.go`.

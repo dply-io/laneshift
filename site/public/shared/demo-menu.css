@@ -113,4 +113,5 @@ a.dm-chip:hover{background:color-mix(in srgb,var(--c) 22%,transparent)}
 .dm-group{padding:0;min-height:0;border:0;display:block}
 .mm-panel.dm .dm-group{margin:0 0 16px;padding:0}
 .mm-panel.dm .dm-main small,.mm-panel.dm .dm-feat small{display:block;margin:0}
+.pill.rails,.dm-chip.rails{--c:var(--lane-rails,#ff6b81)}
 .dm-chip.node,.pill.node{--c:var(--lane-node,#7cc36a)}
