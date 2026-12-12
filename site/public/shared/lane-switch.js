@@ -29,7 +29,7 @@
 .lsw details>div{position:absolute;right:0;top:calc(100% + 6px);z-index:70;width:min(290px,80vw);margin:0;padding:10px;line-height:1.5;white-space:normal;text-transform:none;letter-spacing:0;color:var(--foreground,CanvasText);background:var(--card,Canvas);border:1px solid var(--edge,#8886);border-radius:4px;box-shadow:0 8px 30px #0005}
 .lsw p{margin:0;font:inherit}.lsw details>div .lsw-pick{display:block;margin-bottom:8px}
 .lsw-float{position:fixed;left:10px;bottom:10px;z-index:70;padding:5px;background:var(--card,Canvas);color:var(--foreground,CanvasText);border-radius:4px}.lsw-float details>div{right:auto;left:0;top:auto;bottom:calc(100% + 6px)}
-@media(max-width:699px){.lsw summary span{display:none}.lsw summary{padding:0 6px}}`
+@media(max-width:699px){.lsw summary span{display:none}.lsw summary{padding:0 6px}.lsw summary b{display:inline-block;max-width:4ch;overflow:hidden;text-overflow:ellipsis}}`
 
   const el = document.createElement('span')
   el.className = 'lsw'
