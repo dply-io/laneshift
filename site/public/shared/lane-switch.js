@@ -22,6 +22,7 @@
 
   const style = document.createElement('style')
   style.textContent = `.lsw{display:inline-flex;align-items:center;gap:4px;flex:none;font:500 11px/1 var(--font-mono,ui-monospace,monospace)}
+.lsw .ls-sel{width:auto!important}
 .lsw select:not([data-ls]){-webkit-appearance:auto;appearance:auto;width:auto;height:26px;padding:0 2px;font:inherit;color:inherit;background:var(--card,Canvas);border:1px solid var(--edge,#8886);border-radius:2px}
 .lsw details{position:relative;margin:0;padding:0;border:0;background:none}.lsw summary::after{content:none!important}.lsw summary{margin:0;font:inherit;list-style:none;cursor:pointer;display:flex;align-items:center;gap:5px;height:26px;padding:0 7px;border:1px solid var(--c,#888);border-radius:999px;white-space:nowrap}
 .lsw summary::-webkit-details-marker{display:none}.lsw summary::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--c,#888)}
