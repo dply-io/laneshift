@@ -333,7 +333,7 @@ final class Cache
             ['value' => $value, 'createdAt' => $now, 'logicalExpiration' => $now + $ttlSeconds * 1000, 'tags' => []],
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION,
         );
-        $this->redis->set($this->prefix.$key, $body, 'PX', $ttlSeconds * 1000);
+        $this->redis->psetex($this->prefix.$key, $ttlSeconds * 1000, $body); // same call in phpredis, Predis and Laravel
     }
 
     public function forget(string $key): void

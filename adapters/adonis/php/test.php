@@ -40,7 +40,7 @@ $redis = new class
         return $this->data[$key] ?? null;
     }
 
-    public function set(string $key, string $value, string $px, int $ms): void
+    public function psetex(string $key, int $ms, string $value): void
     {
         $this->data[$key] = $value;
     }
