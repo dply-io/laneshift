@@ -9,3 +9,6 @@ export SESSION_DRIVER=${SESSION_DRIVER:-redis}
 export REDIS_HOST=127.0.0.1 REDIS_PORT=${REDIS_PORT:-6379} REDIS_DB=14
 export REDIS_KEY_PREFIX=ls-adonis-demo:
 export DB_DATABASE=db.sqlite3
+
+# Ruby reads source as US-ASCII without a locale (Paddock and CI start us with none).
+export LANG=${LANG:-en_US.UTF-8}

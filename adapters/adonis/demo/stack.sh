@@ -74,7 +74,7 @@ healthy() { # port, name
     kill -0 "${PIDS[${#PIDS[@]} - 1]}" 2>/dev/null || break
     node -e 'setTimeout(()=>{},200)'
   done
-  tail -20 "$WORK/$2.log" >&2
+  grep -v '^[[:space:]]*from ' "$WORK/$2.log" | tail -20 >&2 # without backtrace frames, or the error line is cut off
   die "$2 did not start (log above)"
 }
 
