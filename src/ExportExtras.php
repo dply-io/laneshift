@@ -2,7 +2,9 @@
 
 namespace Laneshift;
 
-/** Config sections the lanes read besides the route map: disks, broadcast, console (ARCHITECTURE §23, §28). */
+use Illuminate\Support\ConfigurationUrlParser;
+
+/** Config sections the lanes read besides the route map: disks, broadcast, console, session, redis (ARCHITECTURE §3, §23, §28). */
 class ExportExtras
 {
     private const DISK_KEYS = ['driver', 'root', 'url', 'visibility', 'bucket', 'region', 'key', 'secret', 'endpoint', 'use_path_style_endpoint'];
@@ -50,6 +52,39 @@ class ExportExtras
         return $t ? ['token' => (string) $t] : null;
     }
 
+    /** The session settings a lane cannot guess: a fresh app names its cookie `<app>-session` and serializes as json. */
+    public static function session(): array
+    {
+        return [
+            'driver' => (string) config('session.driver'),
+            'cookie' => (string) config('session.cookie'),
+            'table' => (string) config('session.table', 'sessions'),
+            'lifetime' => (int) config('session.lifetime', 120),
+            'serialization' => (string) config('session.serialization', 'php'),
+        ];
+    }
+
+    /**
+     * Which Redis database holds what: a default app keeps the cache on 1 and everything else on 0,
+     * while a lane has one REDIS_URL. Only numbers, the server address stays the lane's own.
+     */
+    public static function redis(): array
+    {
+        $db = function (string $connection): ?int {
+            $c = config("database.redis.$connection");
+
+            // as RedisManager reads it: a database in the url wins over `database`
+            return $c ? (int) ((new ConfigurationUrlParser)->parseConfiguration($c)['database'] ?? 0) : null;
+        };
+        $store = config('cache.stores.'.(config('laneshift.flags.store') ?: config('cache.default')), []);
+
+        return array_filter([
+            'default_db' => $db('default'),
+            'session_db' => config('session.driver') === 'redis' ? $db(config('session.connection') ?: 'default') : null,
+            'cache_db' => ($store['driver'] ?? null) === 'redis' ? $db($store['connection'] ?? 'default') : null,
+        ], fn ($v) => $v !== null);
+    }
+
     /** The exact file laneshift:export-config writes (route map + extras); doctor compares against it. */
     public static function json(RouteMap $map): string
     {
@@ -58,6 +93,7 @@ class ExportExtras
 
     public static function all(): array
     {
-        return array_filter(['disks' => self::disks() ?: null, 'broadcast' => self::broadcast(), 'console' => self::console(), 'pins' => Livewire::pins() ?: null]);
+        return array_filter(['disks' => self::disks() ?: null, 'broadcast' => self::broadcast(), 'console' => self::console(), 'pins' => Livewire::pins() ?: null,
+            'session' => self::session(), 'redis' => self::redis() ?: null]);
     }
 }
