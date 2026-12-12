@@ -119,7 +119,7 @@ There is no `laneshift:cache:forget` equivalent in the helpers layer; use the ca
 | `cache.tags` | route | `[]` | Tags for every entry of the route |
 | `cache.stale` | route (`config.json` only) | `0` | Extra seconds to keep an expired entry for 5xx or lane-down |
 | `X-Laneshift-Cache-Tags` | response header | none | Extra tags for one response |
-| `cache.prefix` / `CACHE_PREFIX` | lane config, `--cache-prefix` on the proxy | `<app>-cache-` | Key prefix. Must be identical in the proxy and the lanes |
+| `cache.prefix` / `CACHE_PREFIX` | export, `--cache-prefix` on the proxy | `<app>-cache-` | Key prefix, after `redis.prefix`. Must be identical in the proxy and the lanes |
 | `redis.url` / `REDIS_URL` | config | none | Redis, required by the proxy cache |
 
 Keys: `<prefix>laneshift:rcache:<sha1(method|host|path|sorted query|vary values|forwarded host/proto)>` for entries (JSON `{status, headers, body_b64}`), and `<prefix>laneshift:rctag:<tag>` for the set of entry keys per tag. "Sorted query" means the raw `name=value` pairs ordered by parameter name: their order does not matter, but their spelling does (`%20` and `+` are two entries).
@@ -134,7 +134,7 @@ Keys: `<prefix>laneshift:rcache:<sha1(method|host|path|sorted query|vary values|
 - Redis down: the request goes to the lane as if the route had no cache.
 - The cache store must be Redis, and the proxy uses the database of it that `export-config` wrote (`rate_limit.redis`, used without `REDIS_URL`, keeps its own). `--all` uses `KEYS` and is not for request paths.
 - `export-config` writes only `ttl`, `vary` and `tags`, and PHP does not validate `stale`. Add it to `config.json` by hand, and it is lost on the next export.
-- Prefix mismatch: Go and PHP use the cache prefix (Laravel's cache store prefix). Rust's `forget_tag` builds its key from `redis.prefix` only, not `cache.prefix`, so with a non-empty `cache.prefix` it does not find the proxy's tag sets. Until that is fixed, use PHP or Go for invalidation, or run with an empty cache prefix.
+- Prefix mismatch: the proxy, PHP, Go and Rust all name tag sets `<redis.prefix><cache.prefix>laneshift:rctag:<tag>`. If `forget_tag` finds nothing, re-run `export-config` and check for a stray `CACHE_PREFIX` or `REDIS_PREFIX` override.
 - If you set `database.redis.options.prefix`, the proxy's stored members have no such prefix. `forgetAll` accounts for it, `forgetTag` expects it to be empty.
 - This is not the cache-and-locks feature. For `Cache::put/get/remember` and locks from a lane, see [Cache and locks](/features/cache).
 

@@ -54,7 +54,7 @@ func limited(mux *http.ServeMux, cache *laneshift.Cache, products http.Handler) 
 ```
 :::
 
-Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel. Nothing exports them for you. For Redis key names, Rust reads `REDIS_PREFIX` and `CACHE_PREFIX`. Go's cache takes the whole prefix (connection prefix plus cache prefix) in `CACHE_PREFIX`. The Redis database comes from `export-config`. If the prefixes differ, each side counts alone.
+Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel. Nothing exports them for you. The key prefixes (`redis.prefix`, `cache.prefix`) and the Redis database come from `export-config`; without it, lanes read `REDIS_PREFIX` and `CACHE_PREFIX`. If the prefixes differ, each side counts alone.
 
 ## Check it works
 
@@ -99,7 +99,7 @@ The proxy can refuse requests before any lane runs. It is optional and off until
 ],
 'rate_limit' => [
     'redis'   => env('REDIS_URL'),               // else --redis / $REDIS_URL
-    'prefix'  => 'myapp-cache-',                 // else --cache-prefix / $CACHE_PREFIX
+    'prefix'  => 'myapp-cache-',                 // else the exported cache.prefix; --cache-prefix / $CACHE_PREFIX win
     'default' => ['max' => 120, 'window' => 60],
 ],
 ```
@@ -107,7 +107,7 @@ The proxy can refuse requests before any lane runs. It is optional and off until
 With `name`, the key is `md5(name + ip)` like a named limiter; without it, `sha1("|" + ip)` like plain `throttle:N,M`. Counting is one atomic Lua script. Over the limit the proxy answers `429` JSON with `Retry-After`, `X-RateLimit-Limit/Remaining/Reset` and `X-Served-By: proxy`, and the blocked request does not increment the counter.
 
 ::: warning Gotchas
-- **Prefix.** The key is `<prefix><hash>`, and the proxy and the Go library use exactly the prefix you give them. Laravel's real Redis key is the connection prefix (`database.redis.options.prefix`) **plus** `cache.prefix`; the Rust crate adds both (`redis.prefix`, `cache.prefix`). Pass the full string, or the counters will not meet.
+- **Prefix.** Laravel's real Redis key is the connection prefix (`database.redis.options.prefix`) **plus** `cache.prefix`. The proxy, Go and Rust add both from the export (`redis.prefix`, `cache.prefix`), so `--cache-prefix` and `rate_limit.prefix` are the cache prefix only. Go's `NewCache(rdb, prefix)` takes the two joined.
 - `rate_limit.default` applies only to requests that match a route; PHP-fallback traffic is not limited by the proxy.
 - Redis errors **fail open**: the request is allowed and the access log records the error.
 - The proxy keys on the TCP peer address and ignores inbound `X-Forwarded-For`. Behind another load balancer every client looks like the balancer.

@@ -89,6 +89,16 @@ case 'make_session':
         $store->put('login_web_' . sha1('Illuminate\\Auth\\SessionGuard'), $cmd['user_id']);
     }
     $store->put('flash_demo', ['a' => 1, 'b' => [true, null, 1.5, 'x']]);
+    if (isset($cmd['password'])) { // what SessionGuard::login and AuthenticateSession store
+        $guard = new \Illuminate\Auth\SessionGuard('web', new \Illuminate\Auth\EloquentUserProvider(new \Illuminate\Hashing\BcryptHasher, 'x'),
+            $store, hashKey: $cmd['app_key']);
+        $store->put('password_hash_web', $guard->hashPasswordForCookie($cmd['password']));
+    }
+    if (isset($cmd['errors'])) { // as redirect()->withErrors() does
+        $bag = new \Illuminate\Support\ViewErrorBag;
+        $bag->put('default', new \Illuminate\Support\MessageBag($cmd['errors']));
+        $store->flash('errors', $bag);
+    }
     $store->save();
     $id = $store->getId();
     $out = [
@@ -97,6 +107,13 @@ case 'make_session':
         'xsrf' => rawurlencode($enc->encrypt(CookieValuePrefix::create('XSRF-TOKEN', $key) . $cmd['token'], false)),
         'old_key_cookie' => null,
     ];
+    break;
+
+case 'read_errors': // what the next PHP request sees in $errors
+    $store = new Store($cmd['cookie'], new CacheBasedSessionHandler(cacheRepo($cmd, $container), 120), $cmd['session_id'], $cmd['serialization']);
+    $store->start();
+    $bags = $store->get('errors')?->getBags() ?? [];
+    $out = ['bags' => array_map(fn ($b) => ['format' => $b->getFormat(), 'messages' => $b->getMessages()], $bags)];
     break;
 
 case 'encrypt_cookie': // encrypt with arbitrary key/cipher

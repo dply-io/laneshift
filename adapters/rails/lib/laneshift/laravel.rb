@@ -17,7 +17,9 @@ module Laneshift
     end
 
     # redis: anything with #get. db: ->(session_id) { [payload, last_activity] or nil }, default ActiveRecord.
-    def initialize(config = {}, env: ENV, redis: nil, db: nil)
+    # user: ->(user_id) { [password_hash] or nil when there is no such user }, default ActiveRecord on the exported
+    # users table; asked only when the export says the app uses AuthenticateSession ("log out other devices").
+    def initialize(config = {}, env: ENV, redis: nil, db: nil, user: nil)
       pick = ->(value, name, default = nil) { [ value, env[name], default ].find { |v| v && v.to_s != "" } }
       session = config["session"] || {}
       @driver = pick.(session["driver"], "SESSION_DRIVER", "database")
@@ -33,6 +35,10 @@ module Laneshift
       previous = Array(config["previous_keys"])
       previous = env["APP_PREVIOUS_KEYS"].to_s.split(",") if previous.empty?
       @keys = [ key, *previous ].map { |k| parse_key(k) }
+      @app_key = key # as written: what password_hash_web is keyed with
+      @authenticate_session = session["authenticate_session"]
+      @users = session["users"]
+      @user = user
 
       # A stock app derives both prefixes from APP_NAME. A wrong one would sign everybody out without a
       # word, so they must be given (an empty string is fine).
@@ -66,7 +72,9 @@ module Laneshift
 
       data = (@driver == "redis" ? from_redis(id) : from_database(id)) or return
       login = data.find { |key, _| key.to_s.start_with?("login_web_") }
-      Session.new(id: id, user_id: login&.last, csrf_token: data["_token"], data: data)
+      user_id = login&.last
+      user_id = nil if user_id && @authenticate_session && !password_current?(user_id, data["password_hash_web"])
+      Session.new(id: id, user_id: user_id, csrf_token: data["_token"], data: data)
     end
 
     # Change a live session in place (flash data, errors). The block gets the attributes exactly as stored
@@ -96,7 +104,36 @@ module Laneshift
       !given.nil? && OpenSSL.secure_compare(given, expected)
     end
 
+    # AuthenticateSession::validatePasswordHash: the HMAC of the password hash keyed with app.key, or, from
+    # older Laravel, the hash itself.
+    def self.password_matches?(app_key, password_hash, stored)
+      return false unless stored.is_a?(String) && !stored.empty?
+
+      OpenSSL.secure_compare(OpenSSL::HMAC.hexdigest("SHA256", app_key, password_hash), stored) |
+        OpenSSL.secure_compare(password_hash, stored)
+    end
+
     private
+      # A doubt is a guest. The session is left as it is: ending it is the origin's job.
+      def password_current?(user_id, stored)
+        row = @user ? @user.call(user_id) : active_record_user(user_id)
+        return false unless row
+
+        hash = row.first.to_s
+        # no password: Laravel skips the check, and login() stored no hash
+        hash.empty? ? stored.nil? : self.class.password_matches?(@app_key, hash, stored)
+      end
+
+      def active_record_user(user_id)
+        return unless @users
+
+        table, id, password = @users.values_at("table", "id", "password")
+        raise Error, "bad users table or column name" unless [ table, id, password ].all? { |n| n.to_s.match?(/\A[\w.]+\z/) }
+
+        sql = ActiveRecord::Base.sanitize_sql_array([ "SELECT #{password} FROM #{table} WHERE #{id} = ?", user_id ])
+        ActiveRecord::Base.connection.select_rows(sql).first
+      end
+
       def connect(db)
         require "redis"
         Redis.new(url: @redis_url, **{ db: db }.compact)

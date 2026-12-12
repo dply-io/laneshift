@@ -11,7 +11,7 @@
 It names the cookie `<app>-session`, serializes sessions as `json` and keeps the cache on Redis database 1. Lanes handle all three once you have run `laneshift:export-config`. The key prefixes still come from the lane's environment.
 
 ## Cache
-- Use the same `CACHE_PREFIX` as Laravel. The Redis database comes from `export-config`.
+- The Redis database and key prefixes come from `export-config`. A `CACHE_PREFIX` or `REDIS_PREFIX` override must match Laravel's.
 - Values are PHP-serialized. Caching a PHP object that a lane cannot decode is an error; cache scalars and arrays when sharing.
 
 ## Queue and `failed_jobs`

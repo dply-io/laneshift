@@ -3,9 +3,12 @@ package laneshift
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,7 +56,9 @@ type SessionManager struct {
 	Cfg    SessionConfig
 	Redis  redis.Cmdable // required for the redis driver
 	DB     *sql.DB       // required for the database driver
-	Prefix string        // cache prefix, used by the redis driver
+	Prefix string        // Redis prefix + cache prefix, used by the redis driver
+	// HashKey is APP_KEY as written ("base64:..." included): what password_hash_<guard> is keyed with.
+	HashKey string
 	// ValidateUser, when set, is called for logged-in sessions; return false
 	// to treat the session as a guest. Mirror AuthenticateSession here by
 	// comparing s.PasswordHash with the user's current password hash.
@@ -74,7 +79,7 @@ func NewSessionManager(cfg *Config, rdb redis.Cmdable, db *sql.DB) (*SessionMana
 	if err != nil {
 		return nil, err
 	}
-	return &SessionManager{Enc: enc, Cfg: cfg.Session, Redis: redisFor(rdb, cfg.Redis.SessionDB), DB: db, Prefix: cfg.Cache.Prefix}, nil
+	return &SessionManager{Enc: enc, Cfg: cfg.Session, Redis: redisFor(rdb, cfg.Redis.SessionDB), DB: db, Prefix: cfg.Redis.Prefix + cfg.Cache.Prefix, HashKey: cfg.App.Key}, nil
 }
 
 // SessionID extracts the decrypted session id from the request cookie.
@@ -139,10 +144,53 @@ func (m *SessionManager) LoadByID(ctx context.Context, id string) (*Session, err
 	if h, ok := data.Get("password_hash_" + guard); ok {
 		s.PasswordHash, _ = h.(string)
 	}
+	if s.UserID != "" && m.Cfg.AuthenticateSession {
+		ok, err := m.passwordCurrent(ctx, s)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			s.UserID = "" // a guest here; the session itself is the origin's to end
+		}
+	}
 	if s.UserID != "" && m.ValidateUser != nil && !m.ValidateUser(s) {
 		s.UserID = "" // invalidated (e.g. password changed): treat as guest
 	}
 	return s, nil
+}
+
+// passwordCurrent is AuthenticateSession's check, made read-only.
+func (m *SessionManager) passwordCurrent(ctx context.Context, s *Session) (bool, error) {
+	u := m.Cfg.Users
+	if u == nil {
+		return false, nil
+	}
+	if m.DB == nil {
+		return false, errors.New("laneshift: this app uses AuthenticateSession: checking password_hash needs a *sql.DB")
+	}
+	if !identOK(u.Table) || !identOK(u.ID) || !identOK(u.Password) {
+		return false, errors.New("laneshift: bad users table or column name")
+	}
+	var hash sql.NullString
+	err := m.DB.QueryRowContext(ctx, "SELECT "+u.Password+" FROM "+u.Table+" WHERE "+u.ID+" = "+m.ph(1), s.UserID).Scan(&hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if hash.String == "" { // no password: Laravel skips the check, and login() stored no hash
+		return s.PasswordHash == "", nil
+	}
+	return passwordMatches(m.HashKey, hash.String, s.PasswordHash), nil
+}
+
+// passwordMatches is AuthenticateSession::validatePasswordHash: the HMAC, or (older Laravel) the hash itself.
+func passwordMatches(appKey, hash, stored string) bool {
+	h := hmac.New(sha256.New, []byte(appKey))
+	h.Write([]byte(hash))
+	mac := subtle.ConstantTimeCompare([]byte(hex.EncodeToString(h.Sum(nil))), []byte(stored))
+	return mac|subtle.ConstantTimeCompare([]byte(hash), []byte(stored)) == 1
 }
 
 func (m *SessionManager) readRedis(ctx context.Context, id string) ([]byte, error) {

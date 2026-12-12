@@ -75,7 +75,10 @@ import { createLaravel } from 'laneshift-adonis/laravel'
 const laravel = createLaravel({
   appKey: env.get('LARAVEL_APP_KEY'),
   redis: redis.connection().ioConnection, // keyPrefix = database.redis.options.prefix
+  cacheRedis: redis.connection('cache').ioConnection, // Laravel's cache database; default `redis`
   prefix: env.get('LARAVEL_CACHE_PREFIX'), // config('cache.prefix'); required, never guessed
+  // "log out other devices": on unless false (config.json session.authenticate_session says which)
+  readPassword: (id) => db.from('users').where('id', id).select('password').first(),
 })
 
 const session = await laravel.session(request.header('cookie')) // null for guests

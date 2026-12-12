@@ -28,7 +28,8 @@ type Proxy struct {
 	// Optional pieces, set before serving.
 	AccessLog    *AccessLog
 	RedisURL     string  // overrides rate_limit.redis in the config
-	CachePrefix  *string // overrides rate_limit.prefix in the config
+	CachePrefix  *string // overrides rate_limit.prefix and the exported cache.prefix
+	RedisPrefix  *string // overrides the exported redis.prefix
 	ConsoleToken string  // overrides console.token in the config
 
 	metrics  *Metrics
@@ -79,13 +80,17 @@ func (p *Proxy) limiter(cfg *Config) *Limiter {
 	if url == "" {
 		return nil
 	}
-	prefix := ""
+	redisPrefix, prefix := cfg.RedisPrefix, cfg.CachePrefix
+	if p.RedisPrefix != nil {
+		redisPrefix = *p.RedisPrefix
+	}
 	switch {
 	case p.CachePrefix != nil:
 		prefix = *p.CachePrefix
 	case cfg.RateLimitPrefix != nil:
 		prefix = *cfg.RateLimitPrefix
 	}
+	prefix = redisPrefix + prefix
 	key := url + "\x00" + prefix
 	if db != nil {
 		key += "\x00" + strconv.Itoa(*db)

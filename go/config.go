@@ -72,8 +72,8 @@ type RedisConfig struct {
 	Port     string `json:"port"`
 	Password string `json:"password"`
 	DB       int    `json:"db"`
-	// Prefix is Laravel's database.redis.options.prefix (e.g. "myapp-database-"),
-	// prepended to queue keys. Cache and session keys use cache.prefix instead.
+	// Prefix is Laravel's database.redis.options.prefix (e.g. "myapp-database-"), in front of every key:
+	// queue keys, and before cache.prefix on session, cache and lock keys.
 	Prefix string `json:"prefix"`
 	// Written by export-config: Laravel's database numbers for the default connection (locks, queues),
 	// sessions, the cache and its locks (nil LockDB = the default's). Each replaces the client's database;
@@ -92,6 +92,17 @@ type SessionConfig struct {
 	Serialization string `json:"serialization"` // php | json
 	Guard         string `json:"guard"`         // auth guard name, default web
 	Lifetime      int    `json:"lifetime"`      // minutes; SESSION_LIFETIME, default 120 (database driver expiry)
+	// Written by export-config when the app uses AuthenticateSession: a logged-in session then counts
+	// only while its password_hash_<guard> matches the user's password. No Users: nobody can be checked.
+	AuthenticateSession bool       `json:"authenticate_session"`
+	Users               *UserTable `json:"users"`
+}
+
+// UserTable is where the guard's users keep their password.
+type UserTable struct {
+	Table    string `json:"table"`
+	ID       string `json:"id"`
+	Password string `json:"password"`
 }
 
 // CacheConfig describes cache key naming.
@@ -134,7 +145,14 @@ func ParseConfig(raw []byte) (*Config, error) {
 	if err := json.Unmarshal(raw, &c); err != nil {
 		return nil, fmt.Errorf("laneshift: parse config: %w", err)
 	}
-	c.applyEnv()
+	// an exported "" is a prefix, not a missing one
+	var given struct {
+		Redis, Cache struct{ Prefix *string }
+	}
+	if err := json.Unmarshal(raw, &given); err != nil {
+		return nil, fmt.Errorf("laneshift: parse config: %w", err)
+	}
+	c.applyEnv(given.Redis.Prefix != nil, given.Cache.Prefix != nil)
 	c.applyTracingEnv()
 	if err := c.Validate(); err != nil {
 		return nil, err
@@ -149,7 +167,7 @@ func envOr(cur, name string) string {
 	return os.Getenv(name)
 }
 
-func (c *Config) applyEnv() {
+func (c *Config) applyEnv(redisPrefix, cachePrefix bool) {
 	c.App.Key = envOr(c.App.Key, "APP_KEY")
 	c.App.Name = envOr(c.App.Name, "APP_NAME")
 	if c.App.Name == "" {
@@ -167,7 +185,7 @@ func (c *Config) applyEnv() {
 	r.Host = envOr(r.Host, "REDIS_HOST")
 	r.Port = envOr(r.Port, "REDIS_PORT")
 	r.Password = envOr(r.Password, "REDIS_PASSWORD")
-	if r.Prefix == "" {
+	if r.Prefix == "" && !redisPrefix {
 		if v, ok := os.LookupEnv("REDIS_PREFIX"); ok {
 			r.Prefix = v
 		} else {
@@ -199,7 +217,7 @@ func (c *Config) applyEnv() {
 	if s.Guard == "" {
 		s.Guard = "web"
 	}
-	if c.Cache.Prefix == "" {
+	if c.Cache.Prefix == "" && !cachePrefix {
 		if v, ok := os.LookupEnv("CACHE_PREFIX"); ok {
 			c.Cache.Prefix = v
 		} else {

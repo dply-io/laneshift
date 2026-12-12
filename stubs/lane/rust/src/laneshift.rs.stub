@@ -31,7 +31,7 @@ impl Config {
             redis_url: on_db(env("REDIS_URL").or(env("LANESHIFT_REDIS_URL")).unwrap_or(j["redis"]["url"].as_str().unwrap_or("").into()), j["redis"]["cache_db"].as_i64()),
             redis_prefix: env("REDIS_PREFIX").unwrap_or(j["redis"]["prefix"].as_str().unwrap_or("").into()),
             // Laravel default when unset: slug(APP_NAME)-cache-
-            cache_prefix: env("CACHE_PREFIX").or(j["cache"]["prefix"].as_str().filter(|p| !p.is_empty()).map(String::from)).unwrap_or_else(|| {
+            cache_prefix: env("CACHE_PREFIX").or(j["cache"]["prefix"].as_str().map(String::from)).unwrap_or_else(|| {
                 let slug: String = env("APP_NAME").unwrap_or("Laravel".into()).to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
                 let slug = slug.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
                 format!("{slug}-cache-")

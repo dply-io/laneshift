@@ -1,11 +1,16 @@
 // The shared Laravel state, read with the adapter library (adapters/adonis/package/laravel.js).
+import { readFileSync } from 'node:fs'
 import Redis from 'ioredis'
 import { createLaravel } from '../../../../adapters/adonis/package/laravel.js'
-import { APP_KEY, CACHE_PREFIX, COOKIE, PREVIOUS_KEYS, REDIS_PREFIX, REDIS_URL } from './env.js'
+import { APP_KEY, CACHE_PREFIX, CONFIG, COOKIE, PREVIOUS_KEYS, REDIS_PREFIX, REDIS_URL } from './env.js'
 import { db } from './db.js'
 
 export const redis = new Redis(REDIS_URL, { keyPrefix: REDIS_PREFIX })
-export const laravel = createLaravel({ appKey: APP_KEY, previousKeys: PREVIOUS_KEYS, cookie: COOKIE, redis, prefix: CACHE_PREFIX })
+export const laravel = createLaravel({
+  appKey: APP_KEY, previousKeys: PREVIOUS_KEYS, cookie: COOKIE, redis, prefix: CACHE_PREFIX,
+  authenticateSession: JSON.parse(readFileSync(CONFIG, 'utf8')).session?.authenticate_session,
+  readPassword: (id) => db.prepare('SELECT password FROM users WHERE id = ?').get(id),
+})
 
 const sessions = new WeakMap()
 /** The request's Laravel session or null, read once per request. */

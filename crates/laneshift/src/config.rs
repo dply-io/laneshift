@@ -29,11 +29,23 @@ pub struct SessionCfg {
     pub cookie: String,
     pub table: String,
     pub lifetime: i64,
+    /// Written by `export-config` when the app uses `AuthenticateSession`: a logged-in session then counts only
+    /// while its `password_hash_web` matches the user's password. No `users`: nobody can be checked.
+    pub authenticate_session: bool,
+    pub users: Option<UsersTable>,
 }
 impl Default for SessionCfg {
     fn default() -> Self {
-        Self { driver: "redis".into(), cookie: "laravel_session".into(), table: "sessions".into(), lifetime: 120 }
+        Self { driver: "redis".into(), cookie: "laravel_session".into(), table: "sessions".into(), lifetime: 120, authenticate_session: false, users: None }
     }
+}
+
+/// Where the guard's users keep their password.
+#[derive(Debug, Clone, Deserialize)]
+pub struct UsersTable {
+    pub table: String,
+    pub id: String,
+    pub password: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -211,11 +223,13 @@ impl Config {
 
     pub fn from_json(s: &str) -> Result<Self> {
         let mut c: Config = serde_json::from_str(s)?;
-        c.apply_env();
+        let given: serde_json::Value = serde_json::from_str(s)?;
+        c.apply_env(given["redis"]["prefix"].is_string(), given["cache"]["prefix"].is_string());
         Ok(c)
     }
 
-    fn apply_env(&mut self) {
+    /// An exported `""` is a prefix, not a missing one: only an absent prefix is taken from the env.
+    fn apply_env(&mut self, redis_prefix: bool, cache_prefix: bool) {
         let fill = |f: &mut String, k: &str| {
             if f.is_empty() {
                 if let Some(v) = env(k) {
@@ -225,8 +239,12 @@ impl Config {
         };
         fill(&mut self.app_key, "APP_KEY");
         fill(&mut self.redis.url, "REDIS_URL");
-        fill(&mut self.redis.prefix, "REDIS_PREFIX");
-        fill(&mut self.cache.prefix, "CACHE_PREFIX");
+        if !redis_prefix {
+            fill(&mut self.redis.prefix, "REDIS_PREFIX");
+        }
+        if !cache_prefix {
+            fill(&mut self.cache.prefix, "CACHE_PREFIX");
+        }
         fill(&mut self.database.url, "DATABASE_URL");
         let b = &mut self.broadcast;
         let reverb = b.driver != "pusher";

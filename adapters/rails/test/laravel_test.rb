@@ -14,11 +14,11 @@ class LaravelTest < Minitest::Test
     def get(key) = data[key]&.unpack1("m0")
   end
 
-  def lane(c, age: 0, **config)
+  def lane(c, age: 0, user: nil, **config)
     base = { "app_key" => V["key"], "previous_keys" => [ V["previous_key"] ], "cipher" => c["cipher"],
              "session" => { "driver" => c["driver"], "cookie" => NAME }, "redis" => { "prefix" => "" }, "cache" => { "prefix" => c["cache_prefix"] } }
     db = ->(id) { c.dig("db", id)&.then { |payload| [ payload, Time.now.to_i - age ] } }
-    Laneshift::Laravel.new(base.merge(config.stringify_keys), env: {}, redis: Store.new(c["redis"] || {}), db: db)
+    Laneshift::Laravel.new(base.merge(config.stringify_keys), env: {}, redis: Store.new(c["redis"] || {}), db: db, user: user)
   end
 
   def request(cookie, headers: {}, form: nil)
@@ -92,6 +92,34 @@ class LaravelTest < Minitest::Test
     c = CASES["redis php"]
     broken = c.merge("redis" => c["redis"].transform_values { |v| [ v.unpack1("m0")[0..-5] ].pack("m0") })
     assert_raises(Laneshift::Error) { lane(broken).session(request(c["cookie"])) }
+  end
+
+  # AuthenticateSession: the origin stored the HMAC of the password 'x' (app.php), real Laravel's own
+  def test_a_changed_password_ends_the_login
+    checking = { "session" => { "driver" => "redis", "cookie" => NAME, "authenticate_session" => true,
+                                "users" => { "table" => "users", "id" => "id", "password" => "password" } } }
+    c = CASES["redis php"]
+    user_id = ->(password_row, kase = c, **config) do
+      lane(kase, user: password_row && ->(_) { password_row.call }, **checking.merge(config.stringify_keys)).session(request(kase["cookie"]))&.user_id
+    end
+    assert_equal 7, user_id.(-> { [ "x" ] })
+    assert_nil user_id.(-> { [ "changed by logoutOtherDevices" ] })
+    assert_nil user_id.(-> { nil }), "deleted user"
+    assert_nil user_id.(-> { [ nil ] }), "password removed, yet the session holds a hash"
+    assert_nil user_id.(-> { [ "x" ] }, CASES["previous key"]), "hashed under the old key: Laravel logs this out too"
+    assert_nil user_id.(nil, session: checking["session"].except("users")), "nothing to check against"
+    assert lane(c, user: ->(_) { [ "changed" ] }, **checking.transform_keys(&:to_sym)).session(request(c["cookie"])), "a guest, not sessionless"
+  end
+
+  def test_password_hash_vector_from_laravel
+    v = JSON.parse(File.read(File.join(__dir__, "../../../tests/Fixtures/password_hash.json")))
+    match = ->(stored, key = v["app_key"]) { Laneshift::Laravel.password_matches?(key, v["password"], stored) }
+    assert match.(v["password_hash_web"])
+    assert match.(v["password"]), "older Laravel stored the hash itself"
+    refute match.(v["password_hash_web"][1..])
+    refute match.("")
+    refute match.(nil)
+    refute match.(v["password_hash_web"], "base64:other")
   end
 
   def test_refuses_what_it_cannot_read

@@ -1,0 +1,69 @@
+<?php
+
+use Illuminate\Session\Middleware\AuthenticateSession;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
+use Laneshift\ExportExtras;
+
+beforeEach(function () {
+    config([
+        'database.redis.default' => ['host' => '127.0.0.1', 'port' => 6379, 'database' => '0'],
+        'database.redis.options.prefix' => 'shop-database-', 'cache.prefix' => 'shop-cache-',
+        'cache.default' => 'redis', 'cache.stores.redis' => ['driver' => 'redis', 'connection' => 'default'],
+        'laneshift.flags.store' => null, 'session.driver' => 'redis', 'session.store' => null,
+        'auth.defaults.guard' => 'web', 'auth.guards.web' => ['driver' => 'session', 'provider' => 'users'],
+        'auth.providers.users' => ['driver' => 'eloquent', 'model' => Illuminate\Foundation\Auth\User::class],
+    ]);
+});
+
+it('exports both prefixes, so a lane can name keys as Laravel does', function () {
+    expect(ExportExtras::all()['redis']['prefix'])->toBe('shop-database-')
+        ->and(ExportExtras::all()['cache'])->toBe(['prefix' => 'shop-cache-']);
+});
+
+it('exports an empty prefix as empty, not as absent', function () {
+    config(['database.redis.options.prefix' => '', 'cache.prefix' => '']);
+    expect(ExportExtras::all()['redis']['prefix'])->toBe('')->and(ExportExtras::all()['cache'])->toBe(['prefix' => '']);
+});
+
+it("prefers a store's own cache prefix, as CacheManager does", function () {
+    config(['cache.stores.redis.prefix' => 'own-']);
+    expect(ExportExtras::all()['cache'])->toBe(['prefix' => 'own-']);
+});
+
+it("takes the session store's prefix when the cache is not on Redis", function () {
+    config(['cache.default' => 'file', 'cache.stores.file' => ['driver' => 'file']]);
+    expect(ExportExtras::all()['cache'])->toBe(['prefix' => 'shop-cache-']);
+});
+
+it('says no password check is needed when no route authenticates the session', function () {
+    Route::get('/plain', fn () => 1)->middleware('web');
+    expect(ExportExtras::all()['session'])->toHaveKey('authenticate_session', false)->not->toHaveKey('users');
+});
+
+it('asks lanes to check the password hash where a route uses AuthenticateSession', function () {
+    Route::get('/account', fn () => 1)->middleware(['web', AuthenticateSession::class]);
+    expect(ExportExtras::all()['session'])->toHaveKey('authenticate_session', true)
+        ->toHaveKey('users', ['table' => 'users', 'id' => 'id', 'password' => 'password']);
+});
+
+it('sees AuthenticateSession added to the web group', function () {
+    Route::pushMiddlewareToGroup('web', AuthenticateSession::class);
+    expect(ExportExtras::all()['session']['authenticate_session'])->toBeTrue();
+});
+
+it('names no table it cannot be sure of: lanes then treat logged-in users as guests', function () {
+    config(['auth.providers.users' => ['driver' => 'ldap']]);
+    Route::get('/account', fn () => 1)->middleware(AuthenticateSession::class);
+    expect(ExportExtras::all()['session'])->toHaveKey('authenticate_session', true)->not->toHaveKey('users');
+});
+
+it('keeps the password_hash_web vector the lanes test against in step with real Laravel', function () {
+    $v = json_decode(file_get_contents(__DIR__.'/Fixtures/password_hash.json'), true);
+    config(['app.key' => $v['app_key'], 'session.driver' => 'array', 'auth.providers.users' => ['driver' => 'database', 'table' => 'users']]);
+    app('auth')->forgetGuards();
+    Auth::guard('web')->login(new Illuminate\Auth\GenericUser(['id' => $v['user_id'], 'password' => $v['password']]));
+
+    // an older Laravel stored the raw hash; lanes accept either, as AuthenticateSession does
+    expect(session('password_hash_web'))->toBeIn([$v['password_hash_web'], $v['password']]);
+});

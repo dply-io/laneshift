@@ -21,14 +21,15 @@ type Cache struct {
 	Prefix string
 }
 
-// NewCache returns a cache using the given prefix (CACHE_PREFIX, e.g. "laravel-cache-").
+// NewCache returns a cache using the given key prefix, in full: go-redis adds none, so it is Laravel's Redis
+// prefix followed by the cache prefix (e.g. "laravel-database-laravel-cache-").
 func NewCache(rdb redis.Cmdable, prefix string) *Cache {
 	return &Cache{rdb: rdb, locks: rdb, Prefix: prefix}
 }
 
-// NewCacheFromConfig uses cfg.Cache.Prefix and the exported cache and lock databases.
+// NewCacheFromConfig uses cfg.Redis.Prefix + cfg.Cache.Prefix and the exported cache and lock databases.
 func NewCacheFromConfig(rdb redis.Cmdable, cfg *Config) *Cache {
-	c := NewCache(redisFor(rdb, cfg.Redis.CacheDB), cfg.Cache.Prefix)
+	c := NewCache(redisFor(rdb, cfg.Redis.CacheDB), cfg.Redis.Prefix+cfg.Cache.Prefix)
 	lockDB := cfg.Redis.LockDB
 	if lockDB == nil {
 		lockDB = cfg.Redis.DefaultDB

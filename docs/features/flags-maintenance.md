@@ -26,7 +26,7 @@ on := features.Enabled(r.Context(), "new-checkout", laneshift.Who{UserID: "42"})
 ```
 :::
 
-Flags need a Redis cache store. `export-config` writes which Redis database holds what (by default sessions, locks and queues on 0, the cache on 1), so `REDIS_URL` only has to name the server. Re-run it after changing `REDIS_DB`, `REDIS_CACHE_DB` or a connection. For Redis key names, Rust reads `REDIS_PREFIX` and `CACHE_PREFIX`. Go's cache takes the whole prefix (connection prefix plus cache prefix) in `CACHE_PREFIX`.
+Flags need a Redis cache store. `export-config` writes which Redis database holds what (by default sessions, locks and queues on 0, the cache on 1), so `REDIS_URL` only has to name the server. Re-run it after changing `REDIS_DB`, `REDIS_CACHE_DB` or a connection. It also writes `redis.prefix` and `cache.prefix`, which lanes put in front of every key; without an export they read `REDIS_PREFIX` and `CACHE_PREFIX`.
 
 ## Check it works
 

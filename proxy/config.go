@@ -38,8 +38,12 @@ type rawConfig struct {
 		Report string   `json:"report"`
 	} `json:"shadow"`
 	Redis *struct {
-		CacheDB *int `json:"cache_db"`
+		CacheDB *int   `json:"cache_db"`
+		Prefix  string `json:"prefix"`
 	} `json:"redis"`
+	Cache *struct {
+		Prefix string `json:"prefix"`
+	} `json:"cache"`
 	RateLimit *struct {
 		Redis   string     `json:"redis"`
 		Prefix  *string    `json:"prefix"`
@@ -81,7 +85,9 @@ type Config struct {
 	// --redis/--cache-prefix (or REDIS_URL/CACHE_PREFIX), which win over the file.
 	RateLimitRedis string
 	// CacheDB is the Redis database of Laravel's cache (export-config); it replaces the one in --redis/REDIS_URL.
-	CacheDB          *int
+	CacheDB *int
+	// Laravel's Redis and cache key prefixes (export-config): every key the proxy shares starts with both.
+	RedisPrefix, CachePrefix string
 	RateLimitPrefix  *string
 	RateLimitDefault *RateLimit
 	AllowForceLane   bool   // §31: honour X-Laneshift-Force-Lane from loopback peers (dev/test only)
@@ -203,7 +209,10 @@ func ParseConfig(data []byte, originURL string) (*Config, error) {
 		c.RateLimitRedis, c.RateLimitPrefix, c.RateLimitDefault = rl.Redis, rl.Prefix, rl.Default
 	}
 	if rc.Redis != nil {
-		c.CacheDB = rc.Redis.CacheDB
+		c.CacheDB, c.RedisPrefix = rc.Redis.CacheDB, rc.Redis.Prefix
+	}
+	if rc.Cache != nil {
+		c.CachePrefix = rc.Cache.Prefix
 	}
 	c.AllowForceLane = rc.AllowForceLane
 	if rc.Console != nil {

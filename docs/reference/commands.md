@@ -81,7 +81,7 @@ Go's flag package accepts one or two dashes (`-listen` and `--listen`).
 | `--reload-interval` | `1s` | How often to poll the config for changes. `SIGHUP` also reloads; an invalid config keeps the previous one. |
 | `--access-log` | `-` | JSON access log: `-` stdout, `off`, or a file that is appended to. See [Tracing](/features/tracing#the-proxy-s-access-log). |
 | `--redis` | `$REDIS_URL`, else `rate_limit.redis` | Redis URL for the [edge rate limit](/features/rate-limit#at-the-edge-in-the-proxy), canary, fallback switch and response cache. The exported cache database replaces the one in this URL. |
-| `--cache-prefix` | `$CACHE_PREFIX`, else `rate_limit.prefix` | Key prefix for rate-limit counters; must be the full prefix Laravel uses. |
+| `--cache-prefix` | `$CACHE_PREFIX`, else `rate_limit.prefix`, else the exported `cache.prefix` | Laravel's `cache.prefix`; the exported `redis.prefix` (or `$REDIS_PREFIX`) is put in front. |
 | `--dial-timeout` | `5s` | Connect timeout to a lane. |
 | `--header-timeout` | `1m0s` | Max wait for a lane's response headers (`0` = none). |
 | `--ws-handshake-timeout` | `10s` | Max wait for a lane to answer a WebSocket upgrade (`0` = none). |

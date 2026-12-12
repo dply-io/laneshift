@@ -50,6 +50,10 @@ case 'session_redis': // write a session exactly as Laravel's redis session driv
     $s = new Store('laravel_session', $h, $a['id'], $a['serialization'] ?? 'php');
     $s->start(); $s->put('_token', $a['csrf']); $s->put('flash', ['a' => 1, 'b' => [true, null, 1.5]]);
     if (!empty($a['user'])) $s->put(login_key(), $a['user']);
+    if (isset($a['password'])) { // what SessionGuard::login and AuthenticateSession store
+        $guard = new Illuminate\Auth\SessionGuard('web', new Illuminate\Auth\EloquentUserProvider(new Illuminate\Hashing\BcryptHasher, 'x'), $s, hashKey: $a['key']);
+        $s->put('password_hash_web', $guard->hashPasswordForCookie($a['password']));
+    }
     $s->save();
     out(rawurlencode($enc->encrypt(CookieValuePrefix::create('laravel_session', $key).$s->getId(), false)));
     break;
