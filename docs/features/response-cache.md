@@ -1,6 +1,39 @@
 # Response cache
 
-The proxy can keep a copy of a route's response in Redis and answer repeat requests without calling any lane. When the data changes, you drop the copies by tag, from PHP or from a Rust or Go lane. Use it for public pages that are expensive to build and change rarely.
+The proxy keeps a copy of a page and answers the next visitor without calling your app. Use it for public pages that are slow to build and change rarely.
+
+## Do this
+
+Turn it on for a route, then run `php artisan laneshift:export-config`:
+
+```php
+// config/laneshift.php, in 'routes'
+['path' => '/catalog', 'lane' => 'php', 'cache' => ['ttl' => 60, 'tags' => ['products']]],
+```
+
+When the data changes, drop the copies:
+
+::: code-group
+```php [PHP]
+Laneshift\Cache::forgetTag('products');
+```
+```rust [Rust]
+ls.response_cache()?.forget_tag("products").await?;
+```
+```go [Go]
+rdb, _ := cfg.NewRedis()
+laneshift.NewResponseCacheFromConfig(rdb, cfg).ForgetTag(ctx, "products")
+```
+:::
+
+## Check it works
+
+```bash
+curl -si http://127.0.0.1:8080/catalog | grep -i x-laneshift-cache    # MISS
+curl -si http://127.0.0.1:8080/catalog | grep -i x-laneshift-cache    # HIT
+```
+
+`BYPASS` means the answer could not be cached. The usual cause is a PHP route that starts a session and sets a cookie. The full list is below.
 
 ## Try it
 
@@ -8,7 +41,9 @@ The proxy can keep a copy of a route's response in Redis and answer repeat reque
 
 Load the cached catalog a few times and watch `X-Laneshift-Cache` go from `MISS` to `HIT`, then update a product and see the tag forgotten.
 
-## Use it
+:::: details How it matches Laravel
+
+The proxy can keep a copy of a route's response in Redis and answer repeat requests without calling any lane. When the data changes, you drop the copies by tag, from PHP or from a Rust or Go lane. Use it for public pages that are expensive to build and change rarely.
 
 ### Cache a route
 
@@ -75,7 +110,7 @@ There is no `laneshift:cache:forget` equivalent in the helpers layer; use the ca
 {"path": "/catalog", "lane": "php", "cache": {"ttl": 60, "stale": 300, "tags": ["products"]}}
 ```
 
-## Config
+### Config
 
 | Option | Where | Default | Meaning |
 |---|---|---|---|
@@ -89,7 +124,7 @@ There is no `laneshift:cache:forget` equivalent in the helpers layer; use the ca
 
 Keys: `<prefix>laneshift:rcache:<sha1(method|host|path|sorted query|vary values|forwarded host/proto)>` for entries (JSON `{status, headers, body_b64}`), and `<prefix>laneshift:rctag:<tag>` for the set of entry keys per tag.
 
-## Gotchas
+### Gotchas
 
 - Only `GET`/`HEAD` with status 200 are stored. `HEAD` can be served from an entry but never fills one.
 - Never cached: requests with `Authorization` (unless in `vary`), with a session cookie (`*_session`, `*-session`, `remember_*`; unless `Cookie` is in `vary`) or with `Cache-Control: no-cache`/`no-store`; websocket and SSE requests.
@@ -103,9 +138,11 @@ Keys: `<prefix>laneshift:rcache:<sha1(method|host|path|sorted query|vary values|
 - If you set `database.redis.options.prefix`, the proxy's stored members have no such prefix. `forgetAll` accounts for it, `forgetTag` expects it to be empty.
 - This is not the cache-and-locks feature. For `Cache::put/get/remember` and locks from a lane, see [Cache and locks](/features/cache).
 
-## Go deeper
+### Go deeper
 
 - Contract §22 in ARCHITECTURE.md (route option, keys, headers, Lua).
 - Demo: <a href="/demo/rcache" target="_self">/demo/rcache</a>
 - API: [Rust](/reference/rust), [Go](/reference/go)
 - Related: [Cache and locks](/features/cache), [Route map](/features/route-map)
+
+::::

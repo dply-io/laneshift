@@ -1,6 +1,53 @@
 # Tracing and JSON logs
 
+Every request gets one id that shows up in the proxy's log and in each lane's log. Use it to follow a slow or failed request from start to end.
+
+## Do this
+
+The proxy does its part by itself. Add this to each lane:
+
+::: code-group
+```php [PHP]
+// app/Http/Middleware/LaneshiftContext.php, then add it to your middleware
+public function handle(Request $request, Closure $next)
+{
+    Log::shareContext([
+        'request_id' => $request->header('X-Laneshift-Request-Id'),
+        'traceparent' => $request->header('traceparent'),
+    ]);
+
+    return $next($request);
+}
+```
+```rust [Rust]
+// laneshift needs the "axum" feature
+let app = app.layer(axum::middleware::from_fn(laneshift::axum_support::trace_layer));
+```
+```go [Go]
+tr, shutdown, err := laneshift.NewTracingFromConfig(cfg, "go", os.Stdout)
+if err != nil {
+	return err
+}
+defer shutdown(context.Background())
+return http.ListenAndServe("127.0.0.1:7002", tr.Middleware(mux))
+```
+:::
+
+## Check it works
+
+```bash
+curl -i http://127.0.0.1:8080/report      # any route of yours
+```
+
+The answer has an `X-Laneshift-Request-Id` header. Search your logs for that value: it is in the proxy's access log and in the lane's log (in PHP, on any line your app logs during that request).
+
+## Try it
+
 <TraceWaterfall/>
+
+Pick a request and see where its time went, lane by lane.
+
+:::: details How it matches Laravel
 
 One request, one id, one trace, across the proxy, the lane and whatever the lane calls next.
 
@@ -10,7 +57,7 @@ client ─► laneshift-proxy ─► lane ─► PHP / another lane
           │ one JSON access-log line │ one JSON log line per request
 ```
 
-## What travels
+### What travels
 
 | Header | Who sets it | Rule |
 |---|---|---|
@@ -19,6 +66,8 @@ client ─► laneshift-proxy ─► lane ─► PHP / another lane
 | `X-Laneshift-Trace-Id`, `X-Laneshift-Lane` | proxy | Echoed to the client. |
 
 A lane continues the trace as a **child span** (new span id, the caller's span as parent, flags kept), echoes `X-Laneshift-Request-Id` and its own `traceparent` on the response, and puts both headers on every outgoing HTTP call. Shadow requests share the trace under their own span.
+
+### Full examples
 
 ::: code-group
 ```php [PHP]
@@ -92,7 +141,7 @@ func serve(cfg *laneshift.Config, mux *http.ServeMux) error {
 ```
 :::
 
-## JSON logs
+### JSON logs
 
 Every lane prints one JSON object per line.
 
@@ -108,7 +157,7 @@ Every lane prints one JSON object per line.
 
 `kind` is `http`, `sse` or `websocket`. The proxy keeps query parameter **names** but replaces every value with a short hash, so reports stay comparable without storing tokens or personal data.
 
-## OpenTelemetry export
+### OpenTelemetry export
 
 Optional, OTLP/HTTP JSON (`POST <endpoint>/v1/traces`, hex ids, nanosecond strings). It turns on when an endpoint is set.
 
@@ -134,3 +183,5 @@ The Go `tracing` section is optional JSON in `config.json`:
 - Rust and Go name the timestamp field differently (`ts` and `time`). Normalise it in your log pipeline.
 - The scaffolded lanes from [`make:lane`](/features/make-lane) do not include tracing; add the layer or middleware above.
 :::
+
+::::
