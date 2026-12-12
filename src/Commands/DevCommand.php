@@ -4,6 +4,7 @@ namespace Laneshift\Commands;
 
 use Illuminate\Console\Command;
 use Laneshift\Dev\Supervisor;
+use Laneshift\Maintenance;
 use Laneshift\RouteMap;
 
 class DevCommand extends Command
@@ -39,6 +40,8 @@ class DevCommand extends Command
             $sup->add($name, $d['command'], $d['cwd'] ?? base_path(), [
                 'PORT' => (string) (parse_url($map->lanes()[$name]['url'], PHP_URL_PORT) ?: 80),
                 'LANESHIFT_CONFIG' => $config, 'LANESHIFT_LANE' => $name,
+                // lanes run from their own cwd, so the relative default would miss `artisan down`
+                'LANESHIFT_DOWN_FILE' => Maintenance::file(),
             ]);
         }
         if (! $this->option('no-proxy') && ! empty($cfg['dev']['proxy']['command'])) {

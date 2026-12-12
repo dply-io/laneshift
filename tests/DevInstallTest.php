@@ -54,6 +54,16 @@ it('dev command runs lane commands with PORT and exits when all exit', function 
         ->and(fileperms($exported) & 0777)->toBe(0600);
 });
 
+it('dev command points lanes at the app\'s down file, so artisan down reaches them', function () {
+    config([
+        'laneshift.dev.lanes.rust' => ['command' => 'echo down=$LANESHIFT_DOWN_FILE', 'cwd' => $this->tmp],
+        'laneshift.dev.lanes.go' => ['command' => 'true'],
+    ]);
+    $this->artisan('laneshift:dev --no-serve --no-proxy')
+        ->expectsOutputToContain('[rust] down='.storage_path('framework/down'))
+        ->assertSuccessful();
+});
+
 it('install publishes config and scaffolds lanes', function () {
     $paths = [config_path('laneshift.php'), base_path('lanes/rust/Cargo.toml'), base_path('lanes/rust/src/main.rs'), base_path('lanes/go/go.mod'), base_path('lanes/go/main.go')];
     exec('rm -rf '.escapeshellarg(base_path('lanes')).' '.escapeshellarg(config_path('laneshift.php')));
