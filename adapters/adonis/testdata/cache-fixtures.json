@@ -1,0 +1,20 @@
+{
+  "entries": {
+    "bentocache:___bc:t:demo": "{\"value\":1797091043386,\"logicalExpiration\":1797955043386,\"tags\":[],\"createdAt\":1797091043386}",
+    "bentocache:fresh": "{\"value\":\"after the tag was deleted\",\"logicalExpiration\":2112451043393,\"tags\":[\"demo\"],\"createdAt\":1797091043393}",
+    "bentocache:plain": "{\"value\":{\"name\":\"Zoë </script>\",\"list\":[1,2]},\"logicalExpiration\":2112451043345,\"tags\":[],\"createdAt\":1797091043345}",
+    "bentocache:tagged": "{\"value\":\"before the tag was deleted\",\"logicalExpiration\":2112451043380,\"tags\":[\"demo\"],\"createdAt\":1797091043380}"
+  },
+  "expected": {
+    "plain": {
+      "name": "Zoë </script>",
+      "list": [
+        1,
+        2
+      ]
+    },
+    "tagged": null,
+    "fresh": "after the tag was deleted",
+    "missing": null
+  }
+}

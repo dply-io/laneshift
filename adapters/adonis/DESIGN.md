@@ -1,6 +1,6 @@
 # How AdonisJS encrypts cookies and stores sessions
 
-What the Rust and Go helpers have to reproduce. Read from the published npm builds (not the
+What the Go, Rust, PHP and Ruby helpers have to reproduce. Read from the published npm builds (not the
 TypeScript repos), then checked against a running app and against `testdata/fixtures.json`,
 which the real libraries generate (`demo/scripts/fixtures.mjs`).
 
@@ -89,17 +89,23 @@ would serve one user's response to another. The export refuses `cache` without
 ## Roles and capabilities (docs/ANY-TO-ANY.md §3)
 
 A lane never guesses: a genuine cookie whose stored session cannot be decoded is a 500
-(`ErrUndecodable`, `Error::Undecodable`, `UndecodableSession`), not a guest.
+(`ErrUndecodable`, `Error::Undecodable`, `Undecodable` in PHP and Ruby, `UndecodableSession`
+in the Laravel reader), not a guest.
 
-**AdonisJS as origin**, Go and Rust as lanes. Vectors: `testdata/fixtures.json`, made with
-AdonisJS's own libraries; live: `demo/e2e.sh`.
+**AdonisJS as origin**; Go, Rust, PHP (Laravel) and Ruby (Rails) as lanes. Vectors, made
+with AdonisJS's own libraries: `testdata/fixtures.json` (cookies, sessions, CSRF) and
+`testdata/cache-fixtures.json` (bentocache entries, read by PHP and Ruby; `php php/test.php`,
+`ruby ruby/test.rb`); live: `demo/e2e.sh`.
 
-| Capability | Go, Rust |
-| --- | --- |
-| `health`, `request` | yes: `trace_test.go`, `src/trace.rs`, e2e |
-| `session-read` (cookie, redis, database) | yes |
-| `csrf-verify`, `csrf-mint` | yes |
-| `cache` (get, put, forget, tags) | yes |
+| Capability | Go, Rust | PHP, Ruby |
+| --- | --- | --- |
+| `health`, `request` | yes: `trace_test.go`, `src/trace.rs`, e2e | yes: both test files, e2e |
+| `session-read` (cookie, redis, database) | yes | yes |
+| `csrf-verify`, `csrf-mint` | yes | yes (Shield accepts their tokens: e2e) |
+| `cache` (get, put, forget, tags) | yes | yes |
+
+"tags" means a lane honours tag deletions when it reads; it cannot write tagged entries or
+delete by tag.
 
 **AdonisJS as a lane**, Laravel as origin (`laneshift-adonis/laravel`). Vectors:
 `testdata/laravel-fixtures.json`, made with real Illuminate code by
@@ -113,7 +119,8 @@ AdonisJS's own libraries; live: `demo/e2e.sh`.
 | `cache` (get, put, forget; redis store) | yes |
 
 Go and Rust `cache` has no offline vector: it is proven live only, by `demo/e2e.sh` (written
-by AdonisJS's bentocache, read by both, tag deletion included).
+by AdonisJS's bentocache, read by both, tag deletion included). What any lane writes is read
+back by AdonisJS live, in the same script.
 
 The export gives the origin `capabilities: ["*"]` and passes on each lane's declared list;
 the proxy does not act on them yet.
@@ -131,15 +138,19 @@ Either role:
   origin.
 - Lanes trust the user id in the session; they do not re-check that the user still exists.
 
-Go and Rust next to AdonisJS:
+Go, Rust, PHP and Ruby next to AdonisJS:
 
 - Encryption drivers other than `aes256gcm`: `legacy` (AdonisJS 6 upgrades), `aes256cbc`,
   `chacha20`, `aessiv`. Signed id cookies still verify, so redis/database sessions work with
   any driver unless `encrypt: true` or the XSRF header is used.
 - `dynamodb`, `file` and `memory` session stores.
-- A `_csrf` value in a JSON body or the query string (AdonisJS accepts both). Send the
-  `x-csrf-token` header from JavaScript.
+- Go and Rust: a `_csrf` value in a JSON body or the query string (AdonisJS accepts both).
+  Send the `x-csrf-token` header from JavaScript. PHP and Ruby check whatever field you pass.
 - The structured lane logs and OTLP export of ARCHITECTURE.md §13.
+- PHP and Ruby are single files to `require`, not Composer or gem packages: nothing plugs into
+  Laravel's `Auth`/`Session` or Rails' `session`, and there is no user model lookup.
+- PHP reads a JSON `{}` and `[]` as the same empty array, so writing back a value that held an
+  empty object writes `[]`.
 
 AdonisJS next to Laravel:
 
@@ -154,5 +165,3 @@ AdonisJS next to Laravel:
 Other pairings:
 
 - AdonisJS as a lane next to a Rails, Django or other origin: only the Laravel formats are read.
-- A Laravel PHP lane next to an AdonisJS origin: PHP would have to read Adonis sessions, which
-  is not part of this adapter.
