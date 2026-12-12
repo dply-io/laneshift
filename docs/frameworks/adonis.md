@@ -120,7 +120,7 @@ echo $user ? "user $user\n" : "Unauthenticated.\n";
 
 ## 4. Run it
 
-Start AdonisJS first: the proxy refuses to start while its fallback lane is down.
+Start AdonisJS first.
 
 ```bash
 npm run dev    # APP_URL must point at it

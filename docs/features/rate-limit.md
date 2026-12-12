@@ -54,7 +54,7 @@ func limited(mux *http.ServeMux, cache *laneshift.Cache, products http.Handler) 
 ```
 :::
 
-Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel. Nothing exports them for you. For Redis key names, Rust reads `REDIS_PREFIX` and `CACHE_PREFIX`. Go's cache takes the whole prefix (connection prefix plus cache prefix) in `CACHE_PREFIX`. If the prefixes differ, each side counts alone.
+Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel. Nothing exports them for you. For Redis key names, Rust reads `REDIS_PREFIX` and `CACHE_PREFIX`. Go's cache takes the whole prefix (connection prefix plus cache prefix) in `CACHE_PREFIX`. If the prefixes or Redis databases (`REDIS_CACHE_DB`) differ, each side counts alone.
 
 ## Check it works
 

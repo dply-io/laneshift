@@ -61,7 +61,7 @@ const token = decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)[1])
 await fetch('/account', { method: 'POST', headers: { 'X-XSRF-TOKEN': token } }).then(r => r.text())
 ```
 
-You see your user id. Without the header you get `419`. Logged in but still a guest? Check `APP_KEY` and the session cookie name.
+You see your user id. Without the header you get `419`. Still a guest, or a `500`? Check `APP_KEY`, the session cookie name and `'serialization' => 'php'`.
 
 ## Try it
 
@@ -73,7 +73,7 @@ Lanes read the Laravel session directly, so there is no second login.
 
 - **Cookie**: Laravel's encrypted cookie (AES-256-CBC or GCM, per `APP_KEY`). The `base64:` prefix is handled and `APP_PREVIOUS_KEYS` are tried. The decrypted value is the `session_id`, including the HMAC cookie-value prefix used by Laravel 11/12 `EncryptCookies`.
 - **Stores**: `redis` and `database` (the `sessions` table).
-- **Payload**: PHP `serialize` (the default). `login_web_<hash>` holds the user id, `_token` the CSRF token.
+- **Payload**: PHP `serialize`. `login_web_<hash>` holds the user id, `_token` the CSRF token.
 - **CSRF**: `X-CSRF-TOKEN` or `X-XSRF-TOKEN` header, or a `_token` form field, compared to the session's `_token`.
 
 Lanes need the same `APP_KEY` (and `APP_PREVIOUS_KEYS`) and the same session connection settings as Laravel.

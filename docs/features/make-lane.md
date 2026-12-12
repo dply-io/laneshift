@@ -63,7 +63,6 @@ Next: `php artisan laneshift:export-config && php artisan laneshift:dev`, then G
 What you get:
 
 - `GET /__laneshift/health` answering `{"ok":true,"lane":"rust","maintenance":false}`.
-- [Maintenance mode](/features/flags-maintenance) honoured on every other path, 503 while `php artisan down` is active.
 - A [shared feature flag](/features/flags-maintenance) example (`example`, with `?user=` standing in for your session user) on the `--route` prefix.
 - Your Eloquent models as structs (the same output as [`laneshift:models`](/features/models)). Models whose table is not migrated yet are skipped.
 - The port read from the exported config, and the Redis URL, Redis prefix and cache prefix from the environment (`REDIS_URL`, `REDIS_PREFIX`, `CACHE_PREFIX`, falling back to `APP_NAME`'s default). `PORT`, `HOST` and `LANESHIFT_CONFIG` override.
