@@ -49,8 +49,8 @@ Services:
 |---|---|
 | `redis` | `redis:7-alpine`. |
 | `php` | `php:8.4-cli` with the `redis`, `pdo_mysql`, `pdo_pgsql`, `bcmath`, `zip`, `pcntl` extensions. Bind-mounts the app, runs `laneshift:export-config`, then `artisan serve` on `:8000`. Run `composer install` on the host first. |
-| `rust`, `go` | Multi-stage builds of your lane projects. Each gets `PORT`, `LANESHIFT_CONFIG`, `LANESHIFT_DOWN_FILE`, `REDIS_URL`, `HOST=0.0.0.0` and a **read-only** mount of `./storage`. |
-| `proxy` | Builds `laneshift-proxy` from `./proxy` if the directory exists, otherwise `go install`s `github.com/dply-io/laneshift/proxy@latest`. Publishes `8080:8080`. |
+| `rust`, `go` | Multi-stage builds of your lane projects. Each gets `PORT`, `LANESHIFT_CONFIG`, `LANESHIFT_DOWN_FILE`, `REDIS_URL`, `HOST=0.0.0.0` and a **read-only** mount of `./storage`. They start once `php` is healthy, so `config.json` is there when they read it. |
+| `proxy` | Builds `laneshift-proxy` from `./proxy` if the directory exists, otherwise `go install`s `github.com/dply-io/laneshift/proxy@latest`. Gets `REDIS_URL` and publishes `8080:8080`. |
 
 Generated for the demo app (abridged):
 
@@ -65,6 +65,8 @@ Generated for the demo app (abridged):
       HOST: 0.0.0.0
     volumes: ["./storage:/laravel/storage:ro"]
   proxy:
+    environment:
+      REDIS_URL: redis://redis:6379/0
     command: ["-config", "/laravel/storage/laneshift/config.json", "-listen", "0.0.0.0:8080", "-php", "http://php:8000"]
 ```
 
@@ -72,6 +74,7 @@ The lane URLs inside the stack are `http://rust:<port>` and `http://go:<port>`, 
 
 ::: warning Gotchas
 - It is a **dev stack**, not a production image: the PHP container serves with `artisan serve` and the app is bind-mounted.
+- `REDIS_URL` names the server. The database comes from `config.json`, so `/0` is right even though Laravel's cache is on database 1. Canary, the fallback switch and the response cache also need your key prefix: add `CACHE_PREFIX` to the proxy, or set `rate_limit.prefix`.
 - The proxy restarts until the `php` service has written `config.json` on first boot (`restart: on-failure`).
 - Lanes only get the variables listed above. Anything else a lane reads from the environment (`APP_KEY`, `CACHE_PREFIX`, `SESSION_DRIVER`, `DATABASE_URL`) has to be added to the service's `environment:` by hand, and the cache prefix must be the same in every lane.
 - Existing files are never overwritten without `--force`, so hand edits survive a re-run.
