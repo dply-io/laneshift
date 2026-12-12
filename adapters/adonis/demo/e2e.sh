@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# End to end: log in on AdonisJS through laneshift-proxy, then check that the Rust and Go
-# lanes recognise the user, render the console, check CSRF, share the cache, and that a route
-# can be moved to any lane and back. Once per session driver. Same needs as run.sh (redis db 14, prefix ls-adonis-demo:, ports
-# 18620-18623). Stops only the processes it started.
+# End to end: log in on AdonisJS through laneshift-proxy, then check that the Rust, Go,
+# Laravel and Rails lanes recognise the user, render the console, check CSRF, share the cache, and that a route
+# can be moved to any lane and back. Once per session driver. Same needs as run.sh, PHP and Ruby included (redis db 14, prefix
+# ls-adonis-demo:, ports 18620-18626; PORT_BASE moves them). Stops only the processes it started.
 set -euo pipefail
 cd "$(dirname "$0")"
 . ./stack.sh
 fails=0
 
+[ -n "${PHP_PORT:-}" ] && [ -n "${RAILS_PORT:-}" ] || die "the e2e needs PHP 8.2+ with composer and Ruby 3.3+"
+LANES="rust go php rails"
+port_of() { case $1 in rust) echo $RUST_PORT ;; go) echo $GO_PORT ;; php) echo $PHP_PORT ;; rails) echo $RAILS_PORT ;; esac; }
 prepare
 rm -f tmp/db.sqlite3
 
@@ -51,14 +54,14 @@ for driver in cookie redis database; do
 
   check "every lane healthy" '"ok":true' "$(curl -sS -m 5 $PROXY/__laneshift/health || true)"
 
-  for lane in rust go; do
+  for lane in $LANES; do
     check "guest is rejected by $lane" '[401]' "$(as $lane $PROXY/whoami)"
     check "guest console goes to login ($lane)" '[303]' "$(as $lane -o /dev/null $PROXY/console)"
-    direct=$(headers http://127.0.0.1:1862$([ $lane = rust ] && echo 2 || echo 3)/__laneshift/health -H 'x-laneshift-request-id: e2e-1' -H 'traceparent: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01')
+    direct=$(headers http://127.0.0.1:$(port_of $lane)/__laneshift/health -H 'x-laneshift-request-id: e2e-1' -H 'traceparent: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01')
     check "$lane echoes the request id" 'x-laneshift-request-id: e2e-1' "$direct"
     check "$lane continues the trace" 'traceparent: 00-0af7651916cd43dd8448eb211c80319c-' "$direct"
   done
-  direct=$(headers http://127.0.0.1:18621/__laneshift/health -H 'x-laneshift-request-id: e2e-1')
+  direct=$(headers http://127.0.0.1:$PORT/__laneshift/health -H 'x-laneshift-request-id: e2e-1')
   check "adonis echoes the request id" 'x-laneshift-request-id: e2e-1' "$direct"
   check "guest sees the login page" 'Sign in</button>' "$(req $PROXY/)"
   check "guest console goes to login (node)" '[302]' "$(req -o /dev/null $PROXY/console)"
@@ -71,13 +74,13 @@ for driver in cookie redis database; do
   me=$(req $PROXY/whoami)
   token=$(sed -n 's/.*"csrfToken":"\([^"]*\)".*/\1/p' <<<"$me")
   check "node knows user 1" '"userId":1' "$me"
-  check "rust knows user 1" '"userId":"1"' "$(as rust $PROXY/whoami)"
-  check "go knows user 1" '"userId":"1"' "$(as go $PROXY/whoami)"
-  check "rust whoami has the email" '"email":"demo@example.com"' "$(as rust $PROXY/whoami)"
-  check "go whoami has the email" '"email":"demo@example.com"' "$(as go $PROXY/whoami)"
+  for lane in $LANES; do
+    check "$lane knows user 1" '"userId":"1"' "$(as $lane $PROXY/whoami)"
+    check "$lane whoami has the email" '"email":"demo@example.com"' "$(as $lane $PROXY/whoami)"
+  done
 
-  check "the switcher is told every lane" '"lanes":["go","node","rust"]' "$(req $PROXY/__laneshift/fallback)"
-  for lane in node rust go; do
+  check "the switcher is told every lane" '"lanes":["go","node","php","rails","rust"]' "$(req $PROXY/__laneshift/fallback)"
+  for lane in node $LANES; do
     cookie=(-H "cookie: laneshift_lane=$lane")
     check "switcher cookie moves /whoami to $lane" "$lane" "$(served_by "${cookie[@]}" $PROXY/whoami)"
     check "with cookie=$lane, /login stays on the origin" 'node' "$(served_by "${cookie[@]}" $PROXY/login)"
@@ -91,8 +94,8 @@ for driver in cookie redis database; do
     check "$lane console: 'Write' succeeds" '[200]' "$("${button[@]}" -H "x-csrf-token: $token")"
   done
 
-  # Move a route with the route map: node -> rust -> go -> node, the same session throughout.
-  for lane in rust go node; do
+  # Move a route with the route map: node -> each lane -> node, the same session throughout.
+  for lane in $LANES node; do
     remap "{\"routes\":[{\"path\":\"/whoami\",\"lane\":\"$lane\"}]}"
     check "route map moves /whoami to $lane" "$lane" "$(moved_to $lane)"
     check "$lane answers it for the same user" 'demo@example.com' "$(req $PROXY/whoami)"
@@ -114,7 +117,7 @@ for driver in cookie redis database; do
   check "route removed: back on the origin" 'node' "$(moved_to node)"
 
   xsrf=$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$WORK/jar")
-  for lane in rust go; do
+  for lane in $LANES; do
     url=$PROXY/cache/from-$lane
     post=(as $lane $url)
     check "$lane POST without token" '[403]' "$("${post[@]}" -d value=x)"
@@ -123,31 +126,40 @@ for driver in cookie redis database; do
     check "$lane POST with _csrf field" '[200]' "$("${post[@]}" -d "value=hi-from-$lane" --data-urlencode "_csrf=$token")"
     check "$lane POST with x-xsrf-token" '[200]' "$("${post[@]}" -d "value=hi-from-$lane" -H "x-xsrf-token: $xsrf")"
     check "adonis reads $lane's cache entry" "\"value\":\"hi-from-$lane\"" "$(req $PROXY/cache/from-$lane)"
+    minted=$(as $lane $PROXY/console | sed -n 's/.*data-csrf="\([^"]*\)".*/\1/p')
+    check "Shield accepts the token $lane minted" '[200]' "$(as node $PROXY/cache/minted-$lane -d value=x -H "x-csrf-token: $minted")"
   done
 
   check "node writes the cache" '"ok":true' "$(req $PROXY/cache/from-node -H "x-csrf-token: $token" -H 'content-type: application/json' -d '{"value":"hi-from-node"}')"
-  check "rust reads it" '"value":"hi-from-node"' "$(as rust $PROXY/cache/from-node)"
-  check "go reads it" '"value":"hi-from-node"' "$(as go $PROXY/cache/from-node)"
+  for lane in $LANES; do
+    check "$lane reads it" '"value":"hi-from-node"' "$(as $lane $PROXY/cache/from-node)"
+  done
   check "rust reads go's entry" '"value":"hi-from-go"' "$(as rust $PROXY/cache/from-go)"
+  check "php reads rails' entry" '"value":"hi-from-rails"' "$(as php $PROXY/cache/from-rails)"
+  check "rails reads php's entry" '"value":"hi-from-php"' "$(as rails $PROXY/cache/from-php)"
 
   req $PROXY/cache/tagged -H "x-csrf-token: $token" -H 'content-type: application/json' -d '{"value":"tagged","tag":"demo"}' >/dev/null
-  check "rust reads a tagged entry" '"value":"tagged"' "$(as rust $PROXY/cache/tagged)"
-  check "go reads a tagged entry" '"value":"tagged"' "$(as go $PROXY/cache/tagged)"
+  for lane in $LANES; do
+    check "$lane reads a tagged entry" '"value":"tagged"' "$(as $lane $PROXY/cache/tagged)"
+  done
   check "adonis deletes by tag" '"ok":true' "$(req -X DELETE $PROXY/cache-tags/demo -H "x-csrf-token: $token")"
-  check "rust sees the tag deletion" '"value":null' "$(as rust $PROXY/cache/tagged)"
-  check "go sees the tag deletion" '"value":null' "$(as go $PROXY/cache/tagged)"
+  for lane in $LANES; do
+    check "$lane sees the tag deletion" '"value":null' "$(as $lane $PROXY/cache/tagged)"
+  done
 
   cp "$WORK/jar" "$WORK/before-logout"
   minter=rust
   [ $driver = redis ] && minter=go
   token=$(as $minter $PROXY/console | sed -n 's/.*name="_csrf" value="\([^"]*\)".*/\1/p' | head -1)
   check "adonis accepts the token $minter minted" '[302]' "$(req -o /dev/null $PROXY/logout --data-urlencode "_csrf=$token")"
-  check "rust sees the logout" '[401]' "$(as rust $PROXY/whoami)"
-  check "go sees the logout" '[401]' "$(as go $PROXY/whoami)"
+  for lane in $LANES; do
+    check "$lane sees the logout" '[401]' "$(as $lane $PROXY/whoami)"
+  done
   # A stateful store forgets the old id; the cookie store cannot revoke a copied cookie.
   if [ "$driver" != cookie ]; then
-    check "old cookie is dead in rust" '[401]' "$(curl -sS -m 5 -b "$WORK/before-logout" -w ' [%{http_code}]' -H 'X-Laneshift-Force-Lane: rust' $PROXY/whoami)"
-    check "old cookie is dead in go" '[401]' "$(curl -sS -m 5 -b "$WORK/before-logout" -w ' [%{http_code}]' -H 'X-Laneshift-Force-Lane: go' $PROXY/whoami)"
+    for lane in $LANES; do
+      check "old cookie is dead in $lane" '[401]' "$(curl -sS -m 5 -b "$WORK/before-logout" -w ' [%{http_code}]' -H "X-Laneshift-Force-Lane: $lane" $PROXY/whoami)"
+    done
   fi
   stop
 done

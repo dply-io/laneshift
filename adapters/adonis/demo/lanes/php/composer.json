@@ -1,0 +1,6 @@
+{
+  "name": "laneshift-adonis/demo-laravel-lane",
+  "description": "The AdonisJS demo's Laravel lane.",
+  "require": { "php": "^8.2", "laravel/framework": "^12.0", "predis/predis": "^3.0" },
+  "config": { "platform": { "php": "8.2.0" } }
+}

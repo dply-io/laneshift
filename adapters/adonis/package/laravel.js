@@ -15,14 +15,14 @@ const GUARD_HASH = '59ba36addc2b2f9401580f014c7f58ea4e30989d'
 
 const equal = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
-function parseKey(key) {
+export function parseKey(key) {
   const bytes = key.startsWith('base64:') ? Buffer.from(key.slice(7), 'base64') : Buffer.from(key)
   if (bytes.length !== 16 && bytes.length !== 32) throw new Error('APP_KEY must be 16 or 32 bytes')
   return bytes
 }
 
 /** Illuminate\Encryption\Encrypter::decrypt without unserializing. `null` if no key opens it. */
-function decrypt(keys, payload) {
+export function decrypt(keys, payload) {
   let p
   try {
     p = JSON.parse(Buffer.from(payload, 'base64').toString())

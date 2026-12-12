@@ -1,10 +1,43 @@
 # make:lane and suggest
 
+Find the routes worth moving first, and create a named lane for them.
+
+## Do this
+
+::: code-group
+```bash [PHP]
+# which PHP routes to move first
+php artisan laneshift:suggest --limit=5
+```
+```bash [Rust]
+php artisan laneshift:make:lane rust reports --route='/reports/*'
+php artisan laneshift:export-config && php artisan laneshift:dev
+```
+```bash [Go]
+php artisan laneshift:make:lane go export --route='/export/*'
+php artisan laneshift:export-config && php artisan laneshift:dev
+```
+:::
+
+## Check it works
+
+For the Rust example:
+
+```bash
+curl -s -D - -o /dev/null "http://127.0.0.1:8080/reports/x"
+```
+
+The response says `X-Laneshift-Lane: rust`.
+
+## Try it
+
 <LaneScaffoldSuggest/>
+
+:::: details How it matches Laravel
 
 Two commands that answer "where do I start?" and "how do I start?".
 
-## `laneshift:make:lane`
+### `laneshift:make:lane`
 
 ```bash
 php artisan laneshift:make:lane rust reports --route='/reports/*'
@@ -40,20 +73,20 @@ What you get:
 :::
 
 ::: code-group
-```rust [Rust lane]
+```rust [Rust]
 // lanes/reports/src/main.rs (generated, abridged)
 let cfg = laneshift::Config::load();
 let addr = cfg.listen_addr();
 let listener = TcpListener::bind(&addr).expect("bind");
 ```
-```go [Go lane]
+```go [Go]
 // lanes/export/main.go (generated, abridged)
 cfg := loadConfig()
 mux := http.NewServeMux()
 mux.HandleFunc("/__laneshift/health", func(w http.ResponseWriter, r *http.Request) { /* ... */ })
 http.ListenAndServe(listenAddr(cfg), maintenance(cfg, mux))
 ```
-```php [PHP side]
+```php [PHP]
 // config/laneshift.php: added for you when the file still has the published shape
 ['path' => '/reports/*', 'lane' => 'rust'],
 ```
@@ -63,7 +96,7 @@ The scaffolds depend only on the standard library (and `serde_json` for Rust), w
 
 Rules the command enforces: `kind` is `rust` or `go`; `name` is lowercase letters, digits, `-` or `_`; `--route` is a prefix ending in `/*` (default `/<name>/*`). The command edits `config/laneshift.php` (adds the route, points `dev.lanes.<kind>.cwd` at the new project) only while the file still has the published `'routes' => [` shape and the route text is not already in it, comments included. Otherwise it prints the line to add by hand.
 
-## `laneshift:suggest`
+### `laneshift:suggest`
 
 ```bash
 php artisan laneshift:suggest --limit=5
@@ -93,3 +126,5 @@ Options: `--limit=N` (default 15), `--json` (machine-readable), `--file=` (anoth
 ::: tip
 It is a heuristic, not a verdict. Without shadow data every read-only route looks about the same; shadow the top candidates first, run some traffic, then ask again. See the [migration guide](/migration).
 :::
+
+::::

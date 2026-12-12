@@ -1,6 +1,6 @@
 # laneshift Rails adapter: design
 
-Put `laneshift-proxy` in front of a Rails app and move single routes to Rust or Go. Lanes see the same
+Put `laneshift-proxy` in front of a Rails app and move single routes to Rust, Go, Laravel or AdonisJS. Lanes see the same
 logged-in user, check the same CSRF tokens and read and write the same `Rails.cache`.
 
 Every format below was read in the source of **Rails 8.1.4.1, Devise 5.0.4, Warden 1.2.9** and is checked
@@ -14,7 +14,9 @@ tests decode it. Other Rails versions are untested.
 | `lib/`, `laneshift-rails.gemspec` | gem: route map, `rake laneshift:export`, `/__laneshift/health` |
 | `go/` | Go module `github.com/dply-io/laneshift/adapters/rails/go` |
 | `rust/` | crate `laneshift-rails` |
-| `demo/` | small Rails app with one route on each of rails, rust and go |
+| `php/` | one PHP file, `Laneshift\Rails\Rails`, for a Laravel lane |
+| `node/` | ESM package `laneshift-rails-node`, for an AdonisJS lane |
+| `demo/` | small Rails app with one route on each of rails, rust, go, laravel and adonis |
 
 The proxy (`proxy/`) is used unchanged. The export names Rails as its `origin` (docs/ANY-TO-ANY.md), so
 unmatched requests go to Rails and its responses carry `X-Laneshift-Lane: rails`. `/cable` and
@@ -30,6 +32,28 @@ answer and `route "/x", :name` follow it. Rails can also be a lane next to anoth
 
 `request`: Rails honours `X-Forwarded-*` itself. The gem's middleware hands `X-Laneshift-Request-Id` to
 `ActionDispatch::RequestId` (so it is the Rails request id) and tags the log with a well-formed `traceparent`.
+
+## PHP (Laravel) and Node (AdonisJS) lanes
+
+The same formats and the same exported `rails` key as below; nothing extra to export. Claimed: `session-read`,
+`csrf-verify`, `cache`; `health` is a route the lane adds. `test/vectors.json` (offline), `test/writes.rb`
+(Rails reads what they write) and `demo/smoke.rb` (through the proxy, both session stores) check them.
+
+Both helpers take the **raw `Cookie` header**. The framework's own cookie, session and CSRF layers must stay off
+these routes, since they cannot read Rails' cookies: in Laravel, keep them out of the `web` middleware group
+(`EncryptCookies`, `StartSession`, CSRF); in AdonisJS, do not use `request.cookie()`, the session or Shield.
+The Redis client must have no key prefix (both refuse one). PHP opens its own from the exported URL; Node takes
+an ioredis client, so point it at the same Redis and database.
+
+Not supported, beyond "Not supported" below:
+
+- `request`: neither helper reads `X-Laneshift-Request-Id` or `traceparent`
+- `form_with method: :put/:patch/:delete` is untested in both; AdonisJS does not reroute `_method` by default
+- PHP has one array type: an empty Hash reads as `[]` and is written back as an Array, as is a Hash keyed
+  `0..n-1` (write a `stdClass` to force a Hash)
+- JavaScript has one number type: a Ruby Float with no fraction (`2.0`) is written back as an Integer. Integers
+  beyond 2^53 read as `BigInt`, which `JSON.stringify` rejects
+- Node needs ioredis; node-redis is not supported
 
 ## Exported config
 

@@ -1,5 +1,5 @@
-# ruby test/writes.rb   (needs activesupport, go and cargo)
-# Both lanes encode writes.json as cache entries; Rails' own coder must read back the same values.
+# ruby test/writes.rb   (needs activesupport, go, cargo, php and node)
+# Every lane helper encode writes.json as cache entries; Rails' own coder must read back the same values.
 require "json"
 require "base64"
 require "active_support"
@@ -10,7 +10,9 @@ coder = ActiveSupport::Cache::Store.new.instance_variable_get(:@coder)
 expected = JSON.parse(File.read(File.join(__dir__, "writes.json")))
 runs = {
   "go" => [ "go", "go test -count=1 -run EmitEntries -v ." ],
-  "rust" => [ "rust", "cargo test -q --test vectors emit_entries -- --nocapture" ]
+  "rust" => [ "rust", "cargo test -q --test vectors emit_entries -- --nocapture" ],
+  "php" => [ "php", "php test.php emit" ],
+  "node" => [ "node", "node test.js emit" ]
 }
 failed = runs.reject do |lane, (dir, cmd)|
   out = IO.popen(cmd, chdir: File.join(__dir__, "..", dir), &:read)

@@ -1,18 +1,10 @@
 # Crypt and Hash
 
-Lanes can read and write Laravel's encrypted payloads and check its password hashes. That means a value encrypted in PHP can be decrypted in Rust or Go, and the reverse, and a password hashed by Laravel can be checked by a lane. Use it for shared cookies, tokens in transit, and logins handled outside PHP.
+Encrypt a value in one lane and read it in another, or check a password that Laravel saved. Use it for shared cookies, tokens, and logins outside PHP.
 
-## Try it
+## Do this
 
-<CryptHash/>
-
-Paste a payload or a hash. The widget parses them rather than computing them, because bcrypt and argon2id are intentionally expensive.
-
-## Use it
-
-### Encrypt and decrypt
-
-Payloads are base64 JSON `{iv, value, mac, tag}`: AES-256-CBC with an HMAC-SHA256 mac, or AES-256-GCM. `APP_PREVIOUS_KEYS` still decrypt. `encrypt_string` carries raw text (`Crypt::encryptString`); `encrypt` PHP-serializes the value first (`Crypt::encrypt`), so PHP gets its string, int or array back. Use the string pair when only text crosses the lane boundary.
+All lanes use the same `APP_KEY`.
 
 ::: code-group
 ```php [PHP]
@@ -32,6 +24,24 @@ text, err := crypt.DecryptString(payloadFromPHP) // error on a bad MAC or payloa
 v, err := crypt.Decrypt(payloadFromCryptEncrypt) // arrays come back as *laneshift.Array
 ```
 :::
+
+## Check it works
+
+Encrypt `secret` in PHP (`php artisan tinker`), paste the result into your Rust or Go lane and decrypt it. You get `secret` back.
+
+## Try it
+
+<CryptHash/>
+
+Paste a payload or a hash. The widget parses them rather than computing them, because bcrypt and argon2id are intentionally expensive.
+
+:::: details How it matches Laravel
+
+Lanes can read and write Laravel's encrypted payloads and check its password hashes. That means a value encrypted in PHP can be decrypted in Rust or Go, and the reverse, and a password hashed by Laravel can be checked by a lane. Use it for shared cookies, tokens in transit, and logins handled outside PHP.
+
+### Encrypt and decrypt
+
+Payloads are base64 JSON `{iv, value, mac, tag}`: AES-256-CBC with an HMAC-SHA256 mac, or AES-256-GCM. `APP_PREVIOUS_KEYS` still decrypt. `encrypt_string` carries raw text (`Crypt::encryptString`); `encrypt` PHP-serializes the value first (`Crypt::encrypt`), so PHP gets its string, int or array back. Use the string pair when only text crosses the lane boundary.
 
 ### Encrypted cookies
 
@@ -78,7 +88,7 @@ rehash := hash.NeedsRehash(h)
 ```
 :::
 
-## Config
+### Config
 
 | Option | Where | Default | Meaning |
 |---|---|---|---|
@@ -88,7 +98,7 @@ rehash := hash.NeedsRehash(h)
 | `HASH_COST` | environment | `12` | bcrypt cost for `make` and `needs_rehash`. Laravel's own name is `BCRYPT_ROUNDS`. |
 | `Hash.MaxCost` | Go field | `14` | Highest bcrypt cost `Check` will verify. |
 
-## Gotchas
+### Gotchas
 
 - Decrypting accepts both CBC and GCM payloads whatever the configured cipher is; the cipher only picks what `encrypt` produces. Go also reads 128-bit keys, Rust only 32-byte keys.
 - Bcrypt at cost 12 takes a couple of hundred milliseconds. In Rust run it on `tokio::task::spawn_blocking` so it does not stall the executor.
@@ -97,8 +107,10 @@ rehash := hash.NeedsRehash(h)
 - Do not expose an open encrypt or decrypt endpoint on the real `APP_KEY`: anyone could read or forge your encrypted cookies. The demo derives a key from `APP_KEY` (HMAC-SHA256 with a fixed label); do the same.
 - Signed URLs use `APP_KEY` differently: raw string, no `base64:` decoding. See [Signed URLs](/features/signed-urls).
 
-## Go deeper
+### Go deeper
 
 - Contract: [ARCHITECTURE.md §25](https://github.com/dply-io/laneshift/blob/main/ARCHITECTURE.md)
 - Demo: <a href="/demo/crypt" target="_self">/demo/crypt</a> (payloads, a cookie set in one lane and read in another, hashes checked across PHP, Rust and Go).
 - [Rust API](/reference/rust) and [Go API](/reference/go)
+
+::::

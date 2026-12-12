@@ -20,7 +20,7 @@
   <div class="statusbar-in">
     <span title="Lane that rendered this page"><span class="badge rails" id="sb-lane">rails</span> <span class="hide-s">built this page</span></span>
     <% if switch_path %>
-    <span class="pills" role="group" aria-label="Render this page with"><span class="hide-s mut">switch to</span><% %w[php rust go rails].each do |l| %><a class="pill <%= l %>" data-lane="<%= l %>" href="/lane/<%= l %><%= switch_path %>"<%= ' aria-current="true"'.html_safe if l == "rails" %>><%= l %></a><% end %></span>
+    <span class="pills" role="group" aria-label="Render this page with"><span class="hide-s mut">switch to</span><% %w[php rust go].each do |l| %><a class="pill <%= l %>" data-lane="<%= l %>" href="/lane/<%= l %><%= switch_path %>"<%= ' aria-current="true"'.html_safe if l == "rails" %>><%= l %></a><% end %></span>
     <% end %>
     <span title="Time until the first byte of this page arrived: proxy hop plus the lane building the page">first byte <b class="ms" id="sb-ttfb">…</b></span>
     <span class="hide-s" title="Time until the page and all its files finished loading">fully loaded <b class="ms" id="sb-load">…</b></span>

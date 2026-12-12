@@ -28,16 +28,22 @@ class LaneParityTest extends TestCase
         return Http::withOptions(['cookies' => $jar])->get($this->base.$url);
     }
 
+    /** php plus every other lane the running proxy knows. */
+    private function lanes(): array
+    {
+        return array_values(array_unique(['php', ...Http::get($this->base.'/__laneshift/fallback')->json('lanes')]));
+    }
+
     public static function normalize(string $html): string
     {
         $html = preg_replace(['#\s+#', '#> <#', '# >#', '# />#'], [' ', '><', '>', '>'], $html);
         $html = preg_replace('#(name="csrf-token" content=|name="_token" value=)"[^"]*"#', '$1"X"', $html);
-        $html = preg_replace('#/lane/(php|rust|go|rails)/#', '/lane/L/', $html);
-        $html = preg_replace('#class="(badge|pill) (php|rust|go|rails)"#', 'class="$1 L"', $html);
+        $html = preg_replace('#/lane/(php|rust|go|node|rails)/#', '/lane/L/', $html);
+        $html = preg_replace('#class="(badge|pill) (php|rust|go|node|rails)"#', 'class="$1 L"', $html);
         $html = preg_replace('#(<a class="pill L" data-lane="[a-z]+" href="[^"]*") aria-current="true"#', '$1', $html);
-        $html = preg_replace('#<span class="badge L" id="sb-lane">(php|rust|go|rails)</span>#', '<span class="badge L" id="sb-lane">L</span>', $html);
-        $html = preg_replace('#class="badge L">(php|rust|go|rails)</span>#', 'class="badge L">L</span>', $html);
-        $html = preg_replace('#Rendered by (Laravel|Rust|Go|Rails)#', 'Rendered by L', $html);
+        $html = preg_replace('#<span class="badge L" id="sb-lane">(php|rust|go|node|rails)</span>#', '<span class="badge L" id="sb-lane">L</span>', $html);
+        $html = preg_replace('#class="badge L">(php|rust|go|node|rails)</span>#', 'class="badge L">L</span>', $html);
+        $html = preg_replace('#Rendered by (Laravel|Rust|Go|AdonisJS|Rails)#', 'Rendered by L', $html);
         $html = preg_replace('#data-lane="[a-z]+" href="/lane/L/#', 'href="/lane/L/', $html);
         $html = str_replace(['&#39;', '&#x27;'], '&#039;', $html);
 
@@ -53,9 +59,10 @@ class LaneParityTest extends TestCase
         preg_match('#href="/shop\?tag=([^"]+)"#', $shop, $tag);
         $pages = ['/shop', '/shop?page=2', '/shop?q=lamp', '/shop?tag='.($tag[1] ?? 'x'), '/shop?tag='.($tag[1] ?? 'x').'&q=o', '/shop/'.$slug[1], '/cart', '/checkout', '/order/1'];
 
-        $check = function (string $page) use ($jar) {
+        $lanes = $this->lanes();
+        $check = function (string $page) use ($jar, $lanes) {
             $out = [];
-            foreach ($this->lanes() as $l) {
+            foreach ($lanes as $l) {
                 $r = $this->fetch($jar, "/lane/$l$page");
                 $this->assertSame(200, $r->status(), "$l $page");
                 $this->assertSame($l, $r->header('X-Served-By'), "$l $page served by");
@@ -125,13 +132,5 @@ class LaneParityTest extends TestCase
             $row = collect(Http::get($this->base.'/lane/rust/flags')->json('flags'))->firstWhere('name', 'dark-banner');
             $this->assertSame($on, $row['active'], 'rust /flags active');
         }
-    }
-
-    /** The Rails lane is optional: compare it when the running stack has it. */
-    private function lanes(): array
-    {
-        $rails = in_array('rails', (array) Http::get($this->base.'/__laneshift/fallback')->json('lanes'), true);
-
-        return ['php', 'rust', 'go', ...($rails ? ['rails'] : [])];
     }
 }

@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Http;
 class LaneBroadcastController extends Controller
 {
     /** receiver lane => its Pusher app id (key is shared; the secret is derived from APP_KEY, see secret()). */
-    private const APPS = ['rust' => 'laneshift-demo', 'go' => 'laneshift-demo-go'];
+    private const APPS = ['rust' => 'laneshift-demo', 'go' => 'laneshift-demo-go', 'node' => 'laneshift-demo-node'];
 
     private const KEY = 'laneshift-key';
 

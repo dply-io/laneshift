@@ -14,6 +14,8 @@
 
 The lanes share sessions, auth, CSRF, cache, locks and queues with Laravel by reading and writing the same formats: the lanes talk to Redis and SQL directly, not through PHP.
 
+Not on Laravel? The adapters for [Rails](adapters/rails/README.md) and [AdonisJS](adapters/adonis/README.md) put the same proxy in front of those apps.
+
 ## How a request flows
 
 <p align="center">

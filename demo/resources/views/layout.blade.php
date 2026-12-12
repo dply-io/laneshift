@@ -28,7 +28,7 @@
   <div class="statusbar-in">
     <span title="Lane that rendered this page"><span class="badge {{ $lane }}" id="sb-lane">{{ $lane }}</span> <span class="hide-s">built this page</span></span>
     @if ($sw !== null)
-    <span class="pills" role="group" aria-label="Render this page with"><span class="hide-s mut">switch to</span>@foreach (['php','rust','go','rails'] as $l)<a class="pill {{ $l }}" data-lane="{{ $l }}" href="/lane/{{ $l }}{{ $sw }}" @if ($l === $lane) aria-current="true" @endif>{{ $l }}</a>@endforeach</span>
+    <span class="pills" role="group" aria-label="Render this page with"><span class="hide-s mut">switch to</span>@foreach (['php','rust','go'] as $l)<a class="pill {{ $l }}" data-lane="{{ $l }}" href="/lane/{{ $l }}{{ $sw }}" @if ($l === $lane) aria-current="true" @endif>{{ $l }}</a>@endforeach</span>
     @endif
     <span title="Time until the first byte of this page arrived: proxy hop plus the lane building the page">first byte <b class="ms" id="sb-ttfb">…</b></span>
     <span class="hide-s" title="Time until the page and all its files finished loading">fully loaded <b class="ms" id="sb-load">…</b></span>

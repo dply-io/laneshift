@@ -35,7 +35,7 @@
 </x-pb.page>
 @endsection
 @push('scripts')<script>
-const LN={php:{get:'/demo/rcache/catalog',forget:'/demo/rcache/product',tag:'products'},rust:{get:'/lane/rust/tagged',forget:'/lane/rust/tagged/forget',tag:'demo-tagged-rust'},go:{get:'/lane/go/tagged',forget:'/lane/go/tagged/forget',tag:'demo-tagged'},rails:{get:'/lane/rails/tagged',forget:'/lane/rails/tagged/forget',tag:'demo-tagged'}};
+const LN={php:{get:'/demo/rcache/catalog',forget:'/demo/rcache/product',tag:'products'},rust:{get:'/lane/rust/tagged',forget:'/lane/rust/tagged/forget',tag:'demo-tagged-rust'},go:{get:'/lane/go/tagged',forget:'/lane/go/tagged/forget',tag:'demo-tagged'},node:{get:'/lane/node/tagged',forget:'/lane/node/tagged/forget',tag:'demo-tagged'},rails:{get:'/lane/rails/tagged',forget:'/lane/rails/tagged/forget',tag:'demo-tagged'}};
 const cur=()=>LN[rl.value];
 const q=new URLSearchParams(location.search).get('lane');if(LN[q])rl.value=q;
 rl.onchange=()=>{history.replaceState(null,'','?lane='+rl.value);cat.innerHTML='<span class="mut">GET '+cur().get+': not fetched yet</span>';upd.textContent=rl.value==='php'?'Update a product price (PHP calls forgetTag)':'Forget tag '+cur().tag;};

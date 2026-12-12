@@ -13,10 +13,25 @@ import './art/art.css'
 import './art/sidebar.gen.css'
 import './shared-header.css'
 
+// links and search hits can point at a heading inside a collapsed "How it matches Laravel" block: open it, then scroll
+function reveal() {
+  setTimeout(() => {
+    const el = document.getElementById(decodeURIComponent(location.hash.slice(1)))
+    const box = el?.closest('details')
+    if (!box || box.open) return
+    box.open = true
+    el!.scrollIntoView({ block: 'center' })
+  })
+}
+
 export default {
   extends: DefaultTheme,
   Layout,
-  enhanceApp({ app }) {
+  enhanceApp({ app, router }) {
+    if (!import.meta.env.SSR) {
+      window.addEventListener('hashchange', reveal)
+      router.onAfterRouteChange = reveal
+    }
     app.component('RouteHero', RouteHero)
     registerWidgets(app)
     app.component('BenchResults', BenchResults)

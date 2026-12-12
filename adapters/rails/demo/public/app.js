@@ -6,8 +6,10 @@ const HOW = {
   rails: "Rails 8 authentication",
   rust: "verified the signed cookie with the exported key, then found the sessions row",
   go: "verified the signed cookie with the exported key, then found the sessions row",
+  laravel: "verified the signed cookie with the exported key, then found the sessions row",
+  adonis: "verified the signed cookie with the exported key, then found the sessions row",
 };
-const NAMES = { rails: "Rails", rust: "Rust", go: "Go" };
+const NAMES = { rails: "Rails", rust: "Rust", go: "Go", laravel: "Laravel", adonis: "AdonisJS" };
 const $ = (id) => document.getElementById(id);
 const text = (id, value) => { $(id).textContent = value; };
 const query = new URLSearchParams(location.search);

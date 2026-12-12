@@ -1,0 +1,13 @@
+{
+  "name": "laneshift-rails-adonis-lane",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": { "start": "node bin/server.js" },
+  "dependencies": {
+    "@adonisjs/core": "^7.7.0",
+    "@adonisjs/redis": "^10.0.2",
+    "laneshift-rails-node": "file:../../node",
+    "reflect-metadata": "^0.2.2"
+  }
+}

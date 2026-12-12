@@ -1,6 +1,10 @@
 import { defineConfig } from 'vitepress'
 import fs from 'node:fs'
 import path from 'node:path'
+import assert from 'node:assert'
+
+// internal notes: kept in the repo, never published (neither as pages nor as markdown)
+const internal = ['ANY-TO-ANY.md', 'ROADMAP-IDEAS.md', 'VERIFICATION.md']
 
 // AI-readable docs: every page's markdown source is published next to its HTML (/docs/features/cache.md), plus /docs/llms.txt (an index)
 // and /docs/llms-full.txt (every page in one file), the llms.txt convention.
@@ -11,7 +15,9 @@ function publishMarkdown({ srcDir, outDir }) {
     const f = path.join(d, e.name)
     if (e.isDirectory()) return walk(f)
     if (!e.name.endsWith('.md')) return
-    const rel = path.relative(srcDir, f), text = fs.readFileSync(f, 'utf8')
+    const rel = path.relative(srcDir, f)
+    if (internal.includes(rel)) return
+    const text = fs.readFileSync(f, 'utf8')
     const title = (text.match(/^#\s+(.+)$/m)?.[1] ?? rel).replace(/[`*_]/g, '')
     const first = text.replace(/^---[\s\S]*?---\n/, '').split('\n').find((l) => l.trim() && !l.startsWith('#') && !l.startsWith('<') && !l.startsWith(':::') && !l.startsWith('```')) ?? ''
     pages.push({ rel, title, desc: first.replace(/[`*_]/g, '').slice(0, 160), text })
@@ -30,7 +36,14 @@ const features = JSON.parse(fs.readFileSync(new URL('../../site/public/shared/fe
 // sidebar group headers have no link to hang an icon on, so their (v-html) text carries the marker
 const group = (icon, label) => `<span class="ls-g" data-i="${icon}"></span>${label}`
 
+// sidebar links by job: a feature's title comes from features.json, so an unknown slug fails the build
+const titles = Object.fromEntries(features.groups.flatMap((g) => g.features.map((f) => [f.slug, f.title])))
+const feat = (slug) => ({ text: titles[slug] ?? assert.fail(`no feature ${slug}`), link: `/features/${slug}` })
+const page = (text, link) => ({ text, link })
+const job = (icon, label, items) => ({ text: group(icon, label), collapsed: false, items })
+
 export default defineConfig({
+  srcExclude: internal,
   buildEnd: publishMarkdown,
   title: 'laneshift',
   description: 'Serve selected Laravel routes from Rust or Go, behind one domain.',
@@ -57,24 +70,33 @@ export default defineConfig({
     search: { provider: 'local' },
     sidebar: [
       { text: 'Start', collapsed: false, items: [
-        { text: 'Introduction', link: '/' },
-        { text: 'Quick start', link: '/quick-start' },
-        { text: 'Concepts', link: '/concepts' },
-        { text: 'Playground', link: '/playground' },
+        page('Introduction', '/'), page('Quick start', '/quick-start'), page('Concepts', '/concepts'), page('Playground', '/playground'),
+        page('Rails', '/frameworks/rails'), page('AdonisJS', '/frameworks/adonis'),
       ]},
-      { text: 'Features', collapsed: false, items: features.groups.map((g) => (
-        { text: group(g.icon, g.label), collapsed: true, items: g.features.map((f) => ({ text: f.title, link: `/features/${f.slug}` })) }
+      job('route-map', 'Move a route', [
+        page('Migration guide', '/migration'), feat('make-lane'), feat('scaffolding'), feat('route-map'), page('Dev server', '/features/dev'), feat('proxy'),
+      ]),
+      job('sessions', 'Share login and data', [
+        feat('sessions'), feat('sanctum'), feat('cache'), feat('queue'), feat('models'), feat('storage'),
+      ]),
+      job('shadow', 'Roll out safely', [
+        feat('shadow'), feat('canary'), feat('flags-maintenance'), feat('fallback-lane'),
+      ]),
+      job('signed-urls', 'Match Laravel', [
+        feat('validation'), feat('resources'), feat('signed-urls'), feat('crypt-hash'), feat('rate-limit'), feat('inertia'), feat('livewire'), feat('contracts'),
+      ]),
+      job('bench', 'Make it fast', [
+        feat('bench'), feat('response-cache'), feat('streaming'),
+      ]),
+      job('compose', 'Operate it', [
+        feat('doctor'), feat('health'), feat('tracing'), feat('console'), feat('compose'), page('Troubleshooting', '/troubleshooting'),
+      ]),
+      { text: 'All features', collapsed: true, items: features.groups.map((g) => (
+        { text: group(g.icon, g.label), collapsed: true, items: g.features.map((f) => feat(f.slug)) }
       ))},
-      { text: 'Guides', collapsed: true, items: [
-        { text: 'Migration guide', link: '/migration' },
-        { text: 'Compatibility & gotchas', link: '/compatibility' },
-        { text: 'Troubleshooting', link: '/troubleshooting' },
-        { text: 'Roadmap ideas', link: '/ROADMAP-IDEAS' },
-      ]},
       { text: 'Reference', collapsed: true, items: [
-        { text: 'Commands', link: '/reference/commands' },
-        { text: 'Rust API', link: '/reference/rust' },
-        { text: 'Go API', link: '/reference/go' },
+        page('Commands', '/reference/commands'), page('Rust API', '/reference/rust'), page('Go API', '/reference/go'),
+        page('Helpers', '/reference/helpers'), page('Compatibility & gotchas', '/compatibility'),
       ]},
     ],
     outline: false, // replaced by the sticky OutlineBar at the top of each page (theme/OutlineBar.vue)

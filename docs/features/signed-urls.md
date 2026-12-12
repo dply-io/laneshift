@@ -1,6 +1,33 @@
 # Signed URLs
 
-A lane can sign and verify the same links Laravel does. A link made in PHP verifies in Rust or Go, and the reverse, byte for byte. Use it for download links, email confirmations and anything else a visitor should open without logging in but must not be able to edit.
+A signed link lets someone open one thing without logging in, and stops working if they change it. Make it in any lane and check it in any other. Use it for downloads and email confirmations.
+
+## Do this
+
+Make a link that lasts ten minutes, and check it. All lanes use the same `APP_KEY`.
+
+::: code-group
+```php [PHP]
+$url = URL::temporarySignedRoute('files.download', now()->addMinutes(10), ['id' => 42]);
+
+Route::get('/files/{id}', $download)->name('files.download')->middleware('signed');
+```
+```rust [Rust]
+let url = ls.signed().make("https://app.test/files/42", Some(now + 600)); // unix seconds
+
+ls.signed().verify(&url, &[])?; // Err on a changed or expired link
+```
+```go [Go]
+signed, _ := laneshift.NewSignedFromConfig(cfg)
+url := signed.Make("https://app.test/files/42", time.Now().Add(10*time.Minute))
+
+mux.Handle("GET /files/{id}", signed.Middleware()(handler)) // 403 if changed or expired
+```
+:::
+
+## Check it works
+
+Open the link: you get the file. Change one character of `42` or of the signature and open it again: you get `403`.
 
 ## Try it
 
@@ -8,7 +35,9 @@ A lane can sign and verify the same links Laravel does. A link made in PHP verif
 
 Sign a link, change one character, and watch it fail. Set an expiry in the past to see `Expired` instead of `Invalid`.
 
-## Use it
+:::: details How it matches Laravel
+
+A lane can sign and verify the same links Laravel does. A link made in PHP verifies in Rust or Go, and the reverse, byte for byte. Use it for download links, email confirmations and anything else a visitor should open without logging in but must not be able to edit.
 
 ### Sign a link
 
@@ -74,14 +103,14 @@ err := signed.VerifyRelative(laneshift.RequestURL(r), nil)
 ```
 :::
 
-## Config
+### Config
 
 | Option | Where | Default | Meaning |
 |---|---|---|---|
 | `APP_KEY` | `.env` / config `app_key` | none | Signs new links and verifies. Used as the raw string. |
 | `APP_PREVIOUS_KEYS` | `.env` / config `previous_keys` | empty | Extra keys accepted when verifying; signing never uses them. |
 
-## Gotchas
+### Gotchas
 
 - The key is the raw `APP_KEY` string, `base64:` prefix included. Laravel hands it to `hash_hmac` undecoded, so the lanes do too. (Crypt is different, it does decode the prefix.)
 - Rotating keys: put the old key in `APP_PREVIOUS_KEYS` and links already handed out keep working.
@@ -90,9 +119,11 @@ err := signed.VerifyRelative(laneshift.RequestURL(r), nil)
 - `Expired` needs a correct signature first. A tampered link is always `Invalid`.
 - Absolute verification of a URL without a scheme and host fails in Go; use `VerifyRelative` for those.
 
-## Go deeper
+### Go deeper
 
 - Contract: [ARCHITECTURE.md §24](https://github.com/dply-io/laneshift/blob/main/ARCHITECTURE.md)
 - Demo: <a href="/demo/signed" target="_self">/demo/signed</a> signs in PHP, Rust or Go, verifies in another lane, and tampers with the link.
 - [Rust API](/reference/rust) and [Go API](/reference/go)
 - Related: [Storage](/features/storage) uses signed URLs for local-disk temporary links.
+
+::::

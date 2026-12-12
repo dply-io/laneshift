@@ -21,7 +21,7 @@
   <span id="same" class="badge"></span></div>
 </form>
 <p class="mut"><code>email</code> uses <code>unique:users,email</code> through the lane's database connection (the demo user <code>demo@example.com</code> already exists). Rules: <code>name required|string|min:3|max:40</code>, <code>age integer|between:18,120</code>, <code>password min:8|confirmed</code>, <code>role in:buyer,seller</code>, <code>tos accepted</code>, <code>tags.* alpha_dash|max:10</code>.</p>
-<div class="lanecols"><div id="rust" class="card out"></div><div id="golane" class="card out"></div><div id="php" class="card out"></div>@if (config('laneshift.lanes.rails'))<div id="rails" class="card out"></div>@endif</div>
+<div class="lanecols"><div id="rust" class="card out"></div><div id="golane" class="card out"></div><div id="php" class="card out"></div>@foreach (array_slice(\App\Support\Lane::all(), 3) as $l)<div id="{{ $l }}lane" class="card out"></div>@endforeach</div>
 <x-what>
 <p><strong>Rust</strong> and <strong>Go</strong> run <code>Validator::make(input, rules).validate()</code> and build Laravel&rsquo;s 422 body by hand; <strong>PHP</strong> runs the real <code>Validator</code>. The two bodies are compared field by field.</p>
 </x-what>
@@ -33,10 +33,10 @@ const body = () => { const d = Object.fromEntries(new FormData(form)); d.tos = f
   d.age = d.age; d.tags = d.tags.split(',').map(s => s.trim()).filter(Boolean); return d; };
 form.onsubmit = async (e) => {
   e.preventDefault(); const json = body();
-  const [r, g, p, ...more] = await Promise.all(['rust', 'go', 'php', ...@json(array_values(array_intersect(\App\Support\Lane::all(), ['rails'])))].map(l => lane(`/lane/${l}/validate`, {method: 'POST', json})));
+  const extra = @json(array_slice(\App\Support\Lane::all(), 3));
+  const [r, g, p, ...more] = await Promise.all(['rust', 'go', 'php', ...extra].map(l => lane(`/lane/${l}/validate`, {method: 'POST', json})));
   const tag = (x) => `<span class="badge ${x.ok ? 'ok' : 'bad'}">${x.ok ? 'valid' : 'HTTP ' + x.status}</span>`;
-  show('#rust', r, tag(r)); show('#golane', g, tag(g)); show('#php', p, tag(p));
-  more.forEach((x) => show('#rails', x, tag(x)));
+  show('#rust', r, tag(r)); show('#golane', g, tag(g)); show('#php', p, tag(p)); more.forEach((x, i) => show(`#${extra[i]}lane`, x, tag(x)));
   const same = [r, g, ...more].every(x => x.status === p.status && JSON.stringify(strip(x.data)) === JSON.stringify(strip(p.data)));
   const s = document.getElementById('same'); s.className = 'badge ' + (same ? 'ok' : 'bad'); s.textContent = same ? 'identical' : 'different';
 };

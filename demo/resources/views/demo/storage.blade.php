@@ -20,7 +20,7 @@
 <h2>2. The same disk, seen by all three lanes</h2>
 <div class="row"><button id="refresh" class="alt">Refresh the lists</button></div>
 <div class="lanecols">
-  @foreach (['php' => "Storage::disk('public')->files('uploads')", 'rust' => "Disk::list(\"uploads\")", 'go' => "disk.List(\"uploads\")", ...(config('laneshift.lanes.rails') ? ['rails' => 'Dir.glob("uploads/*")'] : [])] as $l => $code)
+  @foreach (['php' => "Storage::disk('public')->files('uploads')", 'rust' => "Disk::list(\"uploads\")", 'go' => "disk.List(\"uploads\")"] + (config('laneshift.lanes.node') ? ['node' => "readdirSync('storage/app/public/uploads')"] : []) + (config('laneshift.lanes.rails') ? ['rails' => 'Dir.glob("uploads/*")'] : []) as $l => $code)
   <div class="card"><span class="badge {{ $l }}">listed by {{ $l }}</span> <code>{{ $code }}</code><div id="list-{{ $l }}" class="out"><span class="mut">loading…</span></div></div>
   @endforeach
 </div>

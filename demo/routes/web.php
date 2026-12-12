@@ -45,7 +45,7 @@ Route::get('/lane/boot', function (\Illuminate\Http\Request $r) {
     $r->session()->token();
     $next = (string) $r->query('next', '/shop');
 
-    return redirect(preg_match('#^/lane/(rust|go)/[A-Za-z0-9/_.\-?&=%+]*$#', $next) ? $next.(str_contains($next, '?') ? '&' : '?').'booted=1' : '/shop');
+    return redirect(preg_match('#^/lane/[a-z]+/[A-Za-z0-9/_.\-?&=%+]*$#', $next) ? $next.(str_contains($next, '?') ? '&' : '?').'booted=1' : '/shop');
 });
 Route::post('/cart/add', [ShopController::class, 'add'])->name('cart.add');
 Route::post('/cart/clear', [ShopController::class, 'clear'])->name('cart.clear');

@@ -1,0 +1,14 @@
+{
+    "name": "dply-io/laneshift-rails",
+    "description": "A PHP (Laravel) lane behind a Rails origin: Rails sessions, CSRF tokens and Rails.cache.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.2",
+        "ext-mbstring": "*",
+        "ext-openssl": "*",
+        "ext-zlib": "*"
+    },
+    "suggest": { "ext-redis": "for Rails.cache and Redis sessions" },
+    "autoload": { "classmap": ["Rails.php"] }
+}

@@ -106,7 +106,7 @@ fn footer(c: &Ctx) -> Markup {
     if !c.sw.is_empty() {
         o.push_str(r##"
     <span class="pills" role="group" aria-label="Render this page with"><span class="hide-s mut">switch to</span>"##);
-        for l in ["php", "rust", "go", "rails"] {
+        for l in ["php", "rust", "go"] {
             let cur = if l == LANE { " aria-current=\"true\"" } else { "" };
             o.push_str(&format!("<a class=\"pill {l}\" data-lane=\"{l}\" href=\"/lane/{l}{}\"{cur}>{l}</a>", e(&c.sw).0));
         }

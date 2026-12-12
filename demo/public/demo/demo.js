@@ -71,7 +71,7 @@ if (!location.hash && performance.getEntriesByType('navigation')[0]?.type === 'n
 (function () {
   const hist = document.getElementById('sb-hist'), btn = document.getElementById('cmp-btn'), panel = document.getElementById('cmp');
   if (!hist || !btn || !panel) return;
-  const LANES = ['php', 'rust', 'go', 'rails'], KEY = 'ls-timings', here = document.getElementById('sb-lane').textContent.trim();
+  let LANES = ['php', 'rust', 'go']; const KEY = 'ls-timings', here = document.getElementById('sb-lane').textContent.trim();
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; } };
   const renderMs = (h) => { const m = /render;dur=([\d.]+)/.exec(h || ''); return m ? +m[1] : null; };
   const fmt = (v) => v == null ? '–' : v < 10 ? v.toFixed(1) : v.toFixed(0);
@@ -88,15 +88,26 @@ if (!location.hash && performance.getEntriesByType('navigation')[0]?.type === 'n
     paint();
   }, 0));
   paint();
+  // lanes the server markup does not name (e.g. node): the proxy says which exist, so add their pill and timings here
+  fetch('/__laneshift/fallback', { cache: 'no-store' }).then((r) => r.json()).then(({ lanes }) => {
+    for (const l of lanes.filter((x) => !LANES.includes(x))) {
+      LANES.push(l);
+      const pill = Object.assign(document.createElement('a'), { className: `pill ${l}`, href: `/lane/${l}${panel.dataset.path}`, textContent: l });
+      pill.dataset.lane = l;
+      if (l === here) pill.setAttribute('aria-current', 'true');
+      document.querySelector('.statusbar .pills')?.append(pill);
+    }
+    paint();
+  }).catch(() => {});
 
   const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.ceil(p / 100 * s.length) - 1)] : null; };
   btn.onclick = async () => {
     if (!panel.hidden && !btn.disabled && panel.dataset.ran) { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
     panel.hidden = false; btn.setAttribute('aria-expanded', 'true'); btn.disabled = true;
-    const body = document.getElementById('cmp-body'), N = 20, WARM = 3, run = LANES.filter((l) => !document.querySelector(`.pill[data-lane="${l}"]`)?.hidden), res = Object.fromEntries(run.map((l) => [l, { t: [], r: [], err: 0 }]));
+    const body = document.getElementById('cmp-body'), N = 20, WARM = 3, res = Object.fromEntries(LANES.map((l) => [l, { t: [], r: [], err: 0 }]));
     for (let i = 0; i < WARM + N; i++) {
       body.innerHTML = `<span class="mut">${i < WARM ? 'warm-up' : 'measuring'} ${i < WARM ? i + 1 : i - WARM + 1}/${i < WARM ? WARM : N}…</span>`;
-      for (const l of run) {
+      for (const l of LANES) {
         const t0 = performance.now();
         try {
           const r = await fetch(`/lane/${l}${panel.dataset.path}`, { cache: 'no-store', credentials: 'same-origin', headers: { Accept: 'text/html' } });
@@ -106,8 +117,8 @@ if (!location.hash && performance.getEntriesByType('navigation')[0]?.type === 'n
         } catch (_) { if (i >= WARM) res[l].err++; }
       }
     }
-    const max = Math.max(1, ...run.map((l) => pct(res[l].t, 95) || 0));
-    body.innerHTML = run.map((l) => {
+    const max = Math.max(1, ...LANES.map((l) => pct(res[l].t, 95) || 0));
+    body.innerHTML = LANES.map((l) => {
       const p50 = pct(res[l].t, 50), p95 = pct(res[l].t, 95);
       if (p50 == null) return `<div class="cmp-row"><span class="badge ${l}">${l}</span><span class="err">no successful responses</span></div>`;
       return `<div class="cmp-row"><span class="badge ${l}">${l}</span><div class="bars" role="img" aria-label="${l}: ttfb p50 ${fmt(p50)} ms, p95 ${fmt(p95)} ms">

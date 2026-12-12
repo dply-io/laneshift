@@ -22,6 +22,9 @@ const lanes = [
     ['php', '/lane/php/inertia'],
     ['rust', '/lane/rust/inertia'],
     ['go', '/lane/go/inertia'],
+    // only when run.sh started the AdonisJS lane (lane-switch.js lists what the proxy knows)
+    ...(props.lane === 'node' || window.laneshiftLanes?.includes('node') ? [['node', '/lane/node/inertia']] : []),
+    ...(props.lane === 'rails' || window.laneshiftLanes?.includes('rails') ? [['rails', '/lane/rails/inertia']] : []),
 ];
 const flash = computed(() => page.flash?.toast);
 
@@ -45,7 +48,7 @@ function partial() {
         <!-- plain links: a full load, so the header and footer badge belong to the lane you went to -->
         <nav class="row pills" aria-label="Lane">
             <a v-for="[l, href] in lanes" :key="l" :href="href" class="pill" :class="l" :aria-current="l === lane ? 'true' : undefined">{{ l }}</a>
-            <span class="mut">same page, same props, three servers</span>
+            <span class="mut">same page, same props, {{ lanes.length }} servers</span>
         </nav>
 
         <p class="mut">
@@ -65,7 +68,7 @@ function partial() {
             <p v-if="errors.qty" class="err">{{ errors.qty }}</p>
         </form>
 
-        <h2>Items <span class="mut">({{ total }}, shared through Redis by all three lanes)</span></h2>
+        <h2>Items <span class="mut">({{ total }}, shared through Redis by every lane)</span></h2>
         <ul class="card">
             <li v-for="i in items" :key="i.id">{{ i.name }} × {{ i.qty }} <span class="mut">added by {{ i.lane }}</span></li>
             <li v-if="!items.length" class="mut">nothing yet</li>

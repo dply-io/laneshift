@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Redis;
 class ProxyDemoController extends Controller
 {
     /** The canary lane under trial (go|rust) picks which route-map entry the page drives. */
-    private const CANARY_PATHS = ['go' => '/demo/canary-live/hit', 'rust' => '/demo/canary-live/hit-rust'];
+    private const CANARY_PATHS = ['go' => '/demo/canary-live/hit', 'rust' => '/demo/canary-live/hit-rust', 'node' => '/demo/canary-live/hit-node'];
 
     private function canaryPath(): string
     {
@@ -44,7 +44,7 @@ class ProxyDemoController extends Controller
         $by = fn (string $l) => $routes->first(fn ($r) => ($r['path'] ?? null) === self::CANARY_PATHS[$l]);
 
         return view('demo.canary-live', [
-            'canary' => $by('go')['canary'] ?? null, 'canaries' => ['go' => $by('go')['canary'] ?? null, 'rust' => $by('rust')['canary'] ?? null],
+            'canary' => $by('go')['canary'] ?? null, 'canaries' => ['go' => $by('go')['canary'] ?? null, 'rust' => $by('rust')['canary'] ?? null, 'node' => $by('node')['canary'] ?? null],
             'paths' => self::CANARY_PATHS, 'path' => self::CANARY_PATHS['go'],
         ]);
     }

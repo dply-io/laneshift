@@ -3,11 +3,12 @@
   color-scheme: dark;
   --background: #08090a; --foreground: #ececef; --card: #0d0e10; --secondary: #15171a;
   --muted: #8a8f99; --border: #1f2226; --edge: #343840; --signal: #c6ff3d; --on-signal: #0a0b08;
-  --bad: #ff6b5e; --node: #c6ff3d; --rust: #ff7a3d; --go: #2fd0e8;
+  --bad: #ff6b5e; --node: #c6ff3d; --rust: #ff7a3d; --go: #2fd0e8; --php: #b79cff; --rails: #ff5c8a;
   --sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 }
 [data-lane='node'] { --lane: var(--node) } [data-lane='rust'] { --lane: var(--rust) } [data-lane='go'] { --lane: var(--go) }
+[data-lane='php'] { --lane: var(--php) } [data-lane='rails'] { --lane: var(--rails) }
 * { box-sizing: border-box }
 body {
   margin: 0; min-height: 100vh; font: 14px/1.55 var(--sans); color: var(--foreground);
@@ -31,6 +32,7 @@ h1 em { font-style: normal; color: var(--lane, var(--signal)); text-shadow: 0 0 
 .switch a:hover { border-color: var(--c) }
 .switch a[aria-current] { border-color: var(--c); background: color-mix(in srgb, var(--c) 10%, var(--card)); box-shadow: 0 0 0 1px var(--c), 0 0 28px -8px var(--c) }
 [data-c] { --c: var(--muted) } [data-c='node'] { --c: var(--node) } [data-c='rust'] { --c: var(--rust) } [data-c='go'] { --c: var(--go) }
+[data-c='php'] { --c: var(--php) } [data-c='rails'] { --c: var(--rails) }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px }
 .card { position: relative; border: 1px solid var(--border); border-radius: 2px; background: var(--card); padding: 16px 18px; min-width: 0 }
 .card::before, .card::after { content: '+'; position: absolute; font: 11px/1 var(--mono); color: var(--edge) }
