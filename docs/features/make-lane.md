@@ -63,12 +63,13 @@ Next: `php artisan laneshift:export-config && php artisan laneshift:dev`, then G
 What you get:
 
 - `GET /__laneshift/health` answering `{"ok":true,"lane":"rust","maintenance":false}`.
+- [Maintenance mode](/features/flags-maintenance) honoured on every other path, 503 while `php artisan down` is active (under `laneshift:dev` and Docker compose; elsewhere set `LANESHIFT_DOWN_FILE`).
 - A [shared feature flag](/features/flags-maintenance) example (`example`, with `?user=` standing in for your session user) on the `--route` prefix.
 - Your Eloquent models as structs (the same output as [`laneshift:models`](/features/models)). Models whose table is not migrated yet are skipped.
 - The port read from the exported config, and the Redis URL, Redis prefix and cache prefix from the environment (`REDIS_URL`, `REDIS_PREFIX`, `CACHE_PREFIX`, falling back to `APP_NAME`'s default). `PORT`, `HOST` and `LANESHIFT_CONFIG` override.
 
 ::: warning Set the environment
-`laneshift:export-config` writes only the route map, not `redis` or `cache` sections. Start the lane with `REDIS_URL` (and `CACHE_PREFIX`, `REDIS_PREFIX` if Laravel sets them) in its environment, or flags and a cache-driver maintenance mode report `no redis url`. `laneshift:dev` passes only `PORT`, `LANESHIFT_CONFIG` and `LANESHIFT_LANE`, so export the rest in your shell.
+`laneshift:export-config` writes the Redis database numbers, not the server or key prefixes. Start the lane with `REDIS_URL` (and `CACHE_PREFIX`, `REDIS_PREFIX` if Laravel sets them) in its environment, or flags and a cache-driver maintenance mode report `no redis url`. `laneshift:dev` passes only `PORT`, `LANESHIFT_CONFIG`, `LANESHIFT_LANE` and `LANESHIFT_DOWN_FILE` on top of the environment it runs in, so export the rest in your shell or `.env`.
 :::
 
 ::: code-group

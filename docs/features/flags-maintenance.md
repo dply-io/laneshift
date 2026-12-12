@@ -14,7 +14,7 @@ Take the app down or turn a feature on from PHP, and your Rust and Go routes fol
 app(\Laneshift\Flags::class)->enabled('new-checkout', user: $request->user()?->id);
 ```
 ```rust [Rust]
-// in a `make:lane` project: flags are one call ("" = guest)
+// in a `make:lane` project: `artisan down` already works, and flags are one call ("" = guest)
 let on = laneshift::flag_enabled(&cfg, "new-checkout", "42").unwrap_or(false);
 ```
 ```go [Go]
@@ -26,9 +26,7 @@ on := features.Enabled(r.Context(), "new-checkout", laneshift.Who{UserID: "42"})
 ```
 :::
 
-Flags need a Redis cache store on the same database as `REDIS_URL` (`REDIS_CACHE_DB`). For Redis key names, Rust reads `REDIS_PREFIX` and `CACHE_PREFIX`. Go's cache takes the whole prefix (connection prefix plus cache prefix) in `CACHE_PREFIX`.
-
-In Rust, do not use the `laneshift` crate's `flags()` yet: it reads a flag set from PHP as on, even when it is off.
+Flags need a Redis cache store. `export-config` writes which Redis database holds what (by default sessions, locks and queues on 0, the cache on 1), so `REDIS_URL` only has to name the server. Re-run it after changing `REDIS_DB`, `REDIS_CACHE_DB` or a connection. For Redis key names, Rust reads `REDIS_PREFIX` and `CACHE_PREFIX`. Go's cache takes the whole prefix (connection prefix plus cache prefix) in `CACHE_PREFIX`.
 
 ## Check it works
 
@@ -160,10 +158,6 @@ func checkout(cache *laneshift.Cache) http.Handler {
 	return features.Require("new-checkout", who)(next) // 404 while the flag is off for this caller
 }
 ```
-
-::: warning The `laneshift` Rust crate reads a different store today
-`Laneshift::flags()` in the crate reads a Redis **hash** (`<redis.prefix>laneshift:flags`, one JSON value per field). That is not what `laneshift:flags`, `Laneshift\Flags` or the Go package write, so it will not see flags you set from PHP. Until the crate follows the contract above, use the scaffolded `flag_enabled` (copy `src/laneshift.rs` from a [`make:lane`](/features/make-lane) project), or read the entry yourself with `ls.cache()?.get("laneshift:feature:<name>")`.
-:::
 
 ::: warning Other gotchas
 - The cache prefix must match. Lanes read `<redis connection prefix><cache.prefix>laneshift:feature:<name>`; see the prefix note in [rate limiting](/features/rate-limit#at-the-edge-in-the-proxy).

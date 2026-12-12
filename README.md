@@ -233,7 +233,7 @@ The scaffolded lanes are hello-world servers with no dependencies. Add the [Rust
 Early. The only release is `v0.1.0`, nothing is published to Packagist or crates.io, and there is no CI. Treat it as something to evaluate, not to put in front of production traffic without your own testing.
 
 - **Laravel middleware does not run on lane routes.** Auth, throttling, policies and logging must be done in the lane. Helpers exist for some of these.
-- **Sessions:** `redis` and `database` stores with PHP serialization only. See [compatibility](docs/compatibility.md).
+- **Sessions:** `redis` and `database` stores, PHP or JSON serialization. See [compatibility](docs/compatibility.md).
 - **Shadowing** covers GET and HEAD only.
 - **Generated Caddy, Nginx and Traefik rules** cannot shadow, and approximate non-prefix globs. Canary, response cache and the console are part of `laneshift-proxy`.
 - **Livewire** components always run on PHP.

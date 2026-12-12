@@ -50,7 +50,7 @@ func demo(ctx context.Context, cache *laneshift.Cache) error {
 ```
 :::
 
-Laravel's cache store must be Redis. Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel. Nothing exports them for you. For Redis key names, Rust reads `REDIS_PREFIX` and `CACHE_PREFIX`. Go's cache takes the whole prefix (connection prefix plus cache prefix) in `CACHE_PREFIX`.
+Laravel's cache store must be Redis. Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel. Nothing exports them for you. `export-config` writes which Redis database holds what (by default sessions, locks and queues on 0, the cache on 1), so `REDIS_URL` only has to name the server. Re-run it after changing `REDIS_DB`, `REDIS_CACHE_DB` or a connection. For Redis key names, Rust reads `REDIS_PREFIX` and `CACHE_PREFIX`. Go's cache takes the whole prefix (connection prefix plus cache prefix) in `CACHE_PREFIX`.
 
 ## Check it works
 
@@ -60,7 +60,7 @@ Run your lane code, then read the same key from PHP:
 php artisan tinker --execute="dump(Cache::get('report:42'));"
 ```
 
-You see what the lane wrote. `null` usually means the prefixes or Redis databases (`REDIS_CACHE_DB`) differ.
+You see what the lane wrote. `null` usually means the prefixes differ, or `export-config` has not run.
 
 ## Try it
 

@@ -1,6 +1,6 @@
 # Quick start
 
-Requirements: PHP 8.2+, Laravel 11, 12 or 13 (for lanes that read sessions on 13, see [compatibility](compatibility.md#sessions-on-a-new-laravel-13-app)), Redis or the database session driver, Go (to build the proxy)
+Requirements: PHP 8.2+, Laravel 11, 12 or 13 (see [compatibility](compatibility.md#a-new-laravel-13-app) for what a new 13 app needs), Redis or the database session driver, Go (to build the proxy)
 and a Rust toolchain if you use a Rust lane.
 
 ## 1. Install

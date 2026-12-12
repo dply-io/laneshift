@@ -246,7 +246,7 @@ Flags::on('beta', $user);
 if app.flag("beta").on_for(user_id).await? { .. }   // or ctx.flag("beta").await? for the current user
 ```
 ```rust [Rust raw]
-let on = app.raw().flags()?.active("beta").await?;   // plain truthiness; the object rules are what on_for adds
+let on = app.raw().flags()?.active("beta").await?;   // for a guest; on_for(user) for a user
 ```
 ```go [Go helpers]
 if app.Flag("beta").OnFor(userID) { .. }             // or c.Flag("beta").On() for the current user

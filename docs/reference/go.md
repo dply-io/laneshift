@@ -8,7 +8,7 @@ go get github.com/dply-io/laneshift/go
 
 ```go
 cfg, _ := laneshift.LoadConfig("")            // $LANESHIFT_CONFIG or storage/laneshift/config.json
-rdb, _ := cfg.NewRedis()                      // REDIS_URL, else host/port
+rdb, _ := cfg.NewRedis()                      // REDIS_URL, else host/port; the exported database wins
 sessions, _ := laneshift.NewSessionManager(cfg, rdb, nil)   // pass a *sql.DB for SESSION_DRIVER=database
 cache := laneshift.NewCacheFromConfig(rdb, cfg)
 ```

@@ -19,7 +19,7 @@ Verified against `php artisan list laneshift` and each command's `--help`.
 | Command | Purpose | Page |
 |---|---|---|
 | `laneshift:install` | Publish `config/laneshift.php` and scaffold `lanes/rust` and `lanes/go`. | [Scaffolding](/features/scaffolding) |
-| `laneshift:export-config` | Write `storage/laneshift/config.json` from the route map. | [Route map](/features/route-map) |
+| `laneshift:export-config` | Write `storage/laneshift/config.json`: the route map, plus the session settings and Redis database numbers the lanes need. | [Route map](/features/route-map) |
 | `laneshift:dev` | Run `artisan serve`, the lane services and the proxy with one multiplexed log. | [below](#laneshift-dev) |
 | `laneshift:proxy` | Generate Caddy, Nginx or Traefik rules from the route map. | [Proxy rules](/features/proxy) |
 | `laneshift:models` | Generate Rust and Go structs from Eloquent models and the schema. | [Model import](/features/models) |
@@ -80,7 +80,7 @@ Go's flag package accepts one or two dashes (`-listen` and `--listen`).
 | `--php` | `http://127.0.0.1:8000` | PHP lane URL, used when the config has no `lanes.php`. |
 | `--reload-interval` | `1s` | How often to poll the config for changes. `SIGHUP` also reloads; an invalid config keeps the previous one. |
 | `--access-log` | `-` | JSON access log: `-` stdout, `off`, or a file that is appended to. See [Tracing](/features/tracing#the-proxy-s-access-log). |
-| `--redis` | `$REDIS_URL`, else `rate_limit.redis` | Redis URL for the [edge rate limit](/features/rate-limit#at-the-edge-in-the-proxy). |
+| `--redis` | `$REDIS_URL`, else `rate_limit.redis` | Redis URL for the [edge rate limit](/features/rate-limit#at-the-edge-in-the-proxy), canary, fallback switch and response cache. The exported cache database replaces the one in this URL. |
 | `--cache-prefix` | `$CACHE_PREFIX`, else `rate_limit.prefix` | Key prefix for rate-limit counters; must be the full prefix Laravel uses. |
 | `--dial-timeout` | `5s` | Connect timeout to a lane. |
 | `--header-timeout` | `1m0s` | Max wait for a lane's response headers (`0` = none). |

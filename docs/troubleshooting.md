@@ -17,7 +17,7 @@ Start with `php artisan laneshift:doctor`.
 | `401` from a lane with a valid token | `tokenable_type` differs from the configured provider model (check `Relation::morphMap()`), the token expired, or the timezone is not UTC. See [Sanctum](/features/sanctum). |
 | `429` from `X-Served-By: proxy` | The edge `rate_limit` in the route map tripped. Raise it, or `redis-cli DEL` the `<prefix><hash>` key. |
 | Edge and PHP limits do not share a counter | The proxy's `--cache-prefix` is not the full Redis key prefix Laravel uses (connection prefix + `cache.prefix`). See [rate limiting](/features/rate-limit). |
-| A lane flag never turns on | The flag store is not Redis, the prefix differs, or you are using the crate's `Laneshift::flags()` (a different store). See [flags](/features/flags-maintenance). |
+| A lane flag never turns on | The flag store is not Redis, the prefix differs, or `export-config` has not run since the Redis connections changed. See [flags](/features/flags-maintenance). |
 | Lane answers while `php artisan down` | The lane has no maintenance middleware, or its down-file path is wrong (`LANESHIFT_DOWN_FILE`). |
 | `503` on health during `down` (Go) | Add `/__laneshift/*` to `Maintenance.Except`. |
 | SSE arrives in one burst | Something in front of the proxy buffers it, or PHP is not flushing (`ob_flush(); flush();`). See [streaming](/features/streaming). |
