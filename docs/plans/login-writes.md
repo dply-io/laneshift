@@ -1,6 +1,6 @@
 # Plan: login, logout and session writes on any lane
 
-Status: proposal, no code yet. Internal (excluded from the site). Contract: [ANY-TO-ANY.md](../ANY-TO-ANY.md).
+Status: approved by the owner 2026-12-12: the recommendation and all five recommended answers below (1 yes; 2 values and flash first; 3 not now; 4 on where the app uses AuthenticateSession; 5 yes, with a release note). Internal (excluded from the site). Contract: [ANY-TO-ANY.md](../ANY-TO-ANY.md).
 Read from this repo, Laravel 12.77.0, `@adonisjs/auth` / `session` as installed by the adapter demo, and Devise 4.8.0
 (the adapter targets 5.0.4). Nothing here was run.
 
