@@ -50,7 +50,7 @@ Every command also takes Laravel's standard options (`-q`, `-v`, `--env`, ...). 
 
 ### laneshift:dev
 
-Validates the route map, writes `storage/laneshift/config.json`, then supervises: `php artisan serve` (host and port from the `php.url` in `config/laneshift.php`), every lane named in `dev.lanes` that a route actually uses (with `PORT`, `LANESHIFT_CONFIG` and `LANESHIFT_LANE` set), and the proxy from `dev.proxy.command`. Ctrl-C stops all of them.
+Validates the route map, writes `storage/laneshift/config.json`, then supervises: `php artisan serve` (host and port from the `php.url` in `config/laneshift.php`), every lane named in `dev.lanes` that a route actually uses (with `PORT`, `LANESHIFT_CONFIG`, `LANESHIFT_LANE` and `LANESHIFT_DOWN_FILE` set), and the proxy from `dev.proxy.command`. Ctrl-C stops all of them.
 
 ```php
 // config/laneshift.php (published defaults)
