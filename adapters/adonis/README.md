@@ -48,7 +48,7 @@ node ace laneshift:export-config      # tmp/laneshift/config.json
 laneshift-proxy --config tmp/laneshift/config.json --listen 127.0.0.1:8080
 ```
 
-Start AdonisJS before the proxy: it refuses to start while its fallback lane is down.
+Start AdonisJS before the proxy.
 `X-Laneshift-Lane: node` means AdonisJS answered. If you share the cache, use a redis-only
 store (no memory layer).
 
