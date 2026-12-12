@@ -42,7 +42,7 @@ services:
     environment:
       REDIS_HOST: redis
       LANESHIFT_LISTEN: "$listen"
-$urls    command: sh -c "php artisan laneshift:export-config && php artisan serve --host=0.0.0.0 --port=8000"
+$urls    command: sh -c "php artisan laneshift:export-config && php artisan serve --host=0.0.0.0 --port=8000 --no-reload"
     depends_on: [redis]
     healthcheck:   # up once config.json is exported and artisan serves
       test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 8000) ? 0 : 1);"]

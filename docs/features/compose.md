@@ -48,7 +48,7 @@ Services:
 | Service | Image and role |
 |---|---|
 | `redis` | `redis:7-alpine`. |
-| `php` | `php:8.4-cli` with the `redis`, `pdo_mysql`, `pdo_pgsql`, `bcmath`, `zip`, `pcntl` extensions. Bind-mounts the app, runs `laneshift:export-config`, then `artisan serve` on `:8000`. Run `composer install` on the host first. |
+| `php` | `php:8.4-cli` with the `redis`, `pdo_mysql`, `pdo_pgsql`, `bcmath`, `zip`, `pcntl` extensions. Bind-mounts the app, runs `laneshift:export-config`, then `artisan serve --no-reload` on `:8000` (without the flag, a `.env` file makes `artisan serve` drop the container's `REDIS_HOST`). Run `composer install` on the host first. |
 | `rust`, `go` | Multi-stage builds of your lane projects. Each gets `PORT`, `LANESHIFT_CONFIG`, `LANESHIFT_DOWN_FILE`, `REDIS_URL`, `HOST=0.0.0.0` and a **read-only** mount of `./storage`. They start once `php` is healthy, so `config.json` is there when they read it. |
 | `proxy` | Builds `laneshift-proxy` from `./proxy` if the directory exists, otherwise `go install`s `github.com/dply-io/laneshift/proxy@latest`. Gets `REDIS_URL` and publishes `8080:8080`. |
 

@@ -29,7 +29,9 @@ it('generates compose and Dockerfiles for the lanes that exist', function () {
         ->and($y['services']['proxy']['environment']['REDIS_URL'])->toBe('redis://redis:6379/0')
         // lanes read config.json at boot, so they wait until the php service has exported it
         ->and($y['services']['rust']['depends_on']['php']['condition'])->toBe('service_healthy')
-        ->and($y['services']['php']['healthcheck']['test'])->toContain('CMD');
+        ->and($y['services']['php']['healthcheck']['test'])->toContain('CMD')
+        // with a .env, `artisan serve` drops the container's REDIS_HOST unless it does not reload
+        ->and($y['services']['php']['command'])->toContain('--no-reload');
     expect(file_get_contents(base_path('docker/rust.Dockerfile')))->toContain('COPY lanes/reports .', '/out/bin/reports')
         ->and(file_get_contents(base_path('docker/proxy.Dockerfile')))->toContain('go install github.com/dply-io/laneshift/proxy@latest')
         ->and(file_get_contents(base_path('docker/php.Dockerfile')))->toContain('install-php-extensions redis')
