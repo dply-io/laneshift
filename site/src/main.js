@@ -1,4 +1,5 @@
 import './style.css'
+import { APPS, LANES as LANG, DOCS, INSTALL, NEEDS, DEMO, CODE, routeMap, steps } from './stacks.js'
 import { icon, FEATURE_ICON } from './art.js'
 import { tile, scene, platform } from './iso.js'
 
@@ -18,10 +19,11 @@ function toggleTheme() {
 $$('#theme,#theme2').forEach(b => b.addEventListener('click', toggleTheme))
 
 /* ---------- copy ---------- */
-$$('[data-copy]').forEach(b => b.addEventListener('click', async () => {
+addEventListener('click', async e => {
+  const b = e.target.closest('[data-copy]'); if (!b) return
   try { await navigator.clipboard.writeText($(b.dataset.copy).textContent); b.textContent = 'Copied' } catch { b.textContent = '⌘C' }
   setTimeout(() => (b.textContent = 'Copy'), 1500)
-}))
+})
 
 /* ---------- features ---------- */
 const FEATURES = [
@@ -195,7 +197,7 @@ function render() {
 ;[mapEl, pathEl, methEl].forEach(e => e.addEventListener('input', render)); render()
 mapEl.addEventListener('input', () => syncTiles(true)); syncTiles(false)
 
-/* ---------- tabs: framework switcher and code examples ---------- */
+/* ---------- tabs: code examples ---------- */
 function tabbed(box) {
   const tabs = $$('[role=tab]', box)
   function pick(i) {
@@ -204,8 +206,41 @@ function tabbed(box) {
   }
   tabs.forEach((t, i) => { t.addEventListener('click', () => pick(i)); t.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); pick((i + d + tabs.length) % tabs.length) } else if (e.key === 'Home') pick(0), e.preventDefault(); else if (e.key === 'End') pick(tabs.length - 1), e.preventDefault() }) })
 }
-tabbed($('#howbox'))
 tabbed($('#codebox'))
+
+/* ---------- one choice of framework + lane language (the docs read the same two keys) ---------- */
+const stored = k => { try { return localStorage.getItem(k) } catch { return null } }
+const choice = { framework: stored('ls-framework'), lane: stored('ls-lane') }
+function show() {
+  const fw = APPS[choice.framework] ? choice.framework : 'laravel'
+  let lane = LANG[choice.lane] ? choice.lane : 'rust'
+  if (fw === 'laravel' && lane === 'php') lane = 'rust' // PHP is the app itself: show Rust, keep what was stored
+  document.documentElement.dataset.framework = fw
+  $(`input[name=fw][value=${fw}]`).checked = $(`input[name=lane][value=${lane}]`).checked = true
+  $('input[name=lane][value=php]').disabled = fw === 'laravel'
+  const [mapFile, map] = routeMap(fw, lane), [file, hl, code] = CODE[fw][lane]
+  const text = { app: APPS[fw], lane: LANG[lane], map: mapFile }
+  $$('[data-t]').forEach(e => (e.textContent = text[e.dataset.t]))
+  $$('[data-only]').forEach(e => (e.hidden = (e.dataset.only === 'laravel') !== (fw === 'laravel')))
+  $$('[data-docs]').forEach(a => (a.href = DOCS[fw]))
+  $('#inst').textContent = INSTALL[fw]
+  $('#needs').textContent = NEEDS[fw][lane]
+  $('#run').innerHTML = steps(fw, lane).map(([title, cmd], i) => `<li><h3>${i + 1}. ${title}</h3><div class="shot"><pre data-hl="${title.startsWith('In ') ? 'php' : 'shell'}"><code id="run${i}">${esc(cmd)}</code></pre><button class="copy" data-copy="#run${i}">Copy</button></div></li>`).join('')
+  $('#demo-cmd').textContent = DEMO[fw][0]
+  $('#demo-note').textContent = `${DEMO[fw][1]} It runs every lane at once.`
+  $('#t0').textContent = mapFile; $('#t1').textContent = file
+  $('#c0 code').textContent = map
+  $('#c0 pre').dataset.hl = fw === 'adonis' ? 'js' : fw === 'rails' ? 'ruby' : 'php'
+  $('#c1 pre').dataset.hl = hl; $('#c1 code').textContent = code
+}
+$('#pick').addEventListener('change', e => {
+  const key = e.target.name === 'fw' ? 'framework' : 'lane'
+  choice[key] = e.target.value
+  try { localStorage.setItem(`ls-${key}`, e.target.value) } catch {}
+  show()
+})
+addEventListener('storage', e => { if (e.key === 'ls-framework' || e.key === 'ls-lane') { choice[e.key.slice(3)] = e.newValue; show() } }) // changed in another tab
+show()
 
 /* ---------- which lane works beside which origin ---------- */
 // One row per origin. When a combination lands, add the lane to its origin's row: 'yes', or what it is limited to.
@@ -233,7 +268,7 @@ if (found) {
 }
 
 /* ---------- command bar ---------- */
-const CMDS = [['Playground', '#playground'], ['How it works', '#how'], ['Code', '#code'], ['Features', '#features'], ['Shadow migration', '#shadow'], ['Numbers', '#bench'], ['Lane comparison', '#lanes'], ['FAQ', '#faq'], ['Docs', '../docs/'], ['Live demo', '../demo/home'], ['GitHub', 'https://github.com/dply-io/laneshift'], ['Toggle theme', null]]
+const CMDS = [['Run it all', '#how'], ['Playground', '#playground'], ['Code', '#code'], ['Features', '#features'], ['Shadow migration', '#shadow'], ['Numbers', '#bench'], ['Lane comparison', '#lanes'], ['FAQ', '#faq'], ['Docs', '../docs/'], ['Live demo', '../demo/home'], ['GitHub', 'https://github.com/dply-io/laneshift'], ['Toggle theme', null]]
 const dlg = $('#palette'), pq = $('#pq'), pl = $('#plist'); let sel = 0, shown = CMDS
 function drawPal() {
   const q = pq.value.toLowerCase(); shown = CMDS.filter(c => c[0].toLowerCase().includes(q)); sel = Math.min(sel, Math.max(0, shown.length - 1))
