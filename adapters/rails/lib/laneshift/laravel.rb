@@ -43,18 +43,20 @@ module Laneshift
       end
       @prefix = @redis_prefix + @cache_prefix
       @redis_url = pick.(config.dig("redis", "url"), "REDIS_URL", "redis://127.0.0.1:6379/0")
+      # REDIS_URL names the server; export-config names the databases (sessions and cache differ by default).
+      @session_db = config.dig("redis", "session_db")
+      @cache_db = config.dig("redis", "cache_db")
       @redis = redis
       @db = db
     end
 
     attr_reader :redis_prefix, :cache_prefix
 
-    def redis
-      @redis ||= begin
-        require "redis"
-        Redis.new(url: @redis_url)
-      end
-    end
+    # The connection sessions live on.
+    def redis = @redis ||= connect(@session_db)
+
+    # Laravel's cache connection, for Laneshift::Cache.
+    def cache_redis = @cache_redis ||= connect(@cache_db)
 
     # nil: no session cookie, one that fails to verify, or no live session. A stored payload that
     # cannot be decoded raises: it is never reported as an empty session.
@@ -95,6 +97,11 @@ module Laneshift
     end
 
     private
+      def connect(db)
+        require "redis"
+        Redis.new(url: @redis_url, **{ db: db }.compact)
+      end
+
       # As Laravel does: the header is not percent-decoded (axios and friends decode it first).
       def xsrf(header) = decrypt_cookie("XSRF-TOKEN", header)
 

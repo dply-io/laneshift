@@ -4,7 +4,7 @@ require_relative "php"
 module Laneshift
   # Laravel's redis cache store: key `<redis prefix><cache prefix><key>`, PHP-serialized values, numbers raw.
   #
-  #   cache = Laneshift::Cache.new(laravel.redis, prefix: laravel.redis_prefix + laravel.cache_prefix)
+  #   cache = Laneshift::Cache.new(laravel.cache_redis, prefix: laravel.redis_prefix + laravel.cache_prefix)
   #   cache.put("greeting", "hi", 300)   # Cache::get("greeting") in PHP reads it, and the other way round
   class Cache
     NUMERIC = /\A-?(\d+(\.\d+)?|\.\d+)([eE][+-]?\d+)?\z/

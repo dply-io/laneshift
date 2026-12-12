@@ -48,6 +48,15 @@ class LaravelTest < Minitest::Test
     end
   end
 
+  # export-config: sessions on the default connection's database, the cache on its own
+  def test_exported_databases_replace_the_redis_urls
+    laravel = Laneshift::Laravel.new({ "app_key" => V["key"], "session" => { "driver" => "redis", "cookie" => NAME },
+                                       "redis" => { "prefix" => "", "session_db" => 2, "cache_db" => 3 }, "cache" => { "prefix" => "" } },
+                                     env: { "REDIS_URL" => "redis://127.0.0.1:6379/0" })
+    assert_equal 2, laravel.redis.connection[:db]
+    assert_equal 3, laravel.cache_redis.connection[:db]
+  end
+
   def test_guests
     c = CASES["redis php"]
     assert_nil lane(c).session(request(nil))
