@@ -60,8 +60,9 @@ type SessionManager struct {
 	// HashKey is APP_KEY as written ("base64:..." included): what password_hash_<guard> is keyed with.
 	HashKey string
 	// ValidateUser, when set, is called for logged-in sessions; return false
-	// to treat the session as a guest. Mirror AuthenticateSession here by
-	// comparing s.PasswordHash with the user's current password hash.
+	// to treat the session as a guest. AuthenticateSession's password check is
+	// built in (Cfg.AuthenticateSession): s.PasswordHash is an HMAC in current
+	// Laravel, not the stored hash, so do not compare the two here.
 	ValidateUser func(s *Session) bool
 	// Now overrides the clock (tests).
 	Now func() time.Time
