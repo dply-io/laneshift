@@ -1,10 +1,31 @@
 # Doctor
 
-<DoctorLab/>
+Run one command to catch setup mistakes before your users do.
 
-```bash
+## Do this
+
+::: code-group
+```bash [PHP]
+# in your terminal
 php artisan laneshift:doctor
 ```
+```rust [Rust]
+// only the health route: GET /__laneshift/health -> {"ok":true,"lane":"rust"}
+```
+```go [Go]
+// only the health route: GET /__laneshift/health -> {"ok":true,"lane":"go"}
+```
+:::
+
+## Check it works
+
+A healthy setup ends with `All good`. Stop a lane and run it again: that lane gets a `✘` and the command exits non-zero.
+
+## Try it
+
+<DoctorLab/>
+
+:::: details How it matches Laravel
 
 Checks:
 
@@ -22,3 +43,5 @@ php artisan laneshift:doctor || exit 1
 ```
 
 See [Troubleshooting](/troubleshooting) for what each failure means.
+
+::::

@@ -1,20 +1,15 @@
 # Shared sessions, auth, CSRF
 
-<SessionCookieLab/>
+Your users log in once in PHP, and your Rust and Go routes know who they are.
 
-Lanes read the Laravel session directly, so there is no second login.
-
-- **Cookie**: Laravel's encrypted cookie (AES-256-CBC or GCM, per `APP_KEY`). The `base64:` prefix is handled and `APP_PREVIOUS_KEYS` are tried. The decrypted value is the `session_id`, including the HMAC cookie-value prefix used by Laravel 11/12 `EncryptCookies`.
-- **Stores**: `redis` and `database` (the `sessions` table).
-- **Payload**: PHP `serialize` (the default). `login_web_<hash>` holds the user id, `_token` the CSRF token.
-- **CSRF**: `X-CSRF-TOKEN` or `X-XSRF-TOKEN` header, or a `_token` form field, compared to the session's `_token`.
-
-Lanes need the same `APP_KEY` (and `APP_PREVIOUS_KEYS`) and the same session connection settings as Laravel.
+## Do this
 
 ::: code-group
 ```php [PHP]
-// Nothing to do in PHP: this is the reference implementation.
-$request->session()->get('_token');
+// config/laneshift.php: add to 'routes', then run `php artisan laneshift:export-config`
+['path' => '/account', 'lane' => 'rust'],   // or 'go'
+
+// Login stays as it is.
 ```
 ```rust [Rust]
 use axum::{extract::State, http::{HeaderMap, StatusCode}, response::{IntoResponse, Response}, Json};
@@ -55,4 +50,38 @@ func update(sessions *laneshift.SessionManager) http.HandlerFunc {
 ```
 :::
 
+Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel. Nothing exports them for you. Sessions must be in `redis` or the `database`.
+
+## Check it works
+
+Log in on a PHP page. Then run this in the browser console on the same site:
+
+```js
+const token = decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)[1])
+await fetch('/account', { method: 'POST', headers: { 'X-XSRF-TOKEN': token } }).then(r => r.text())
+```
+
+You see your user id. Without the header you get `419`. Logged in but still a guest? Check `APP_KEY` and the session cookie name.
+
+## Try it
+
+<SessionCookieLab/>
+
+:::: details How it matches Laravel
+
+Lanes read the Laravel session directly, so there is no second login.
+
+- **Cookie**: Laravel's encrypted cookie (AES-256-CBC or GCM, per `APP_KEY`). The `base64:` prefix is handled and `APP_PREVIOUS_KEYS` are tried. The decrypted value is the `session_id`, including the HMAC cookie-value prefix used by Laravel 11/12 `EncryptCookies`.
+- **Stores**: `redis` and `database` (the `sessions` table).
+- **Payload**: PHP `serialize` (the default). `login_web_<hash>` holds the user id, `_token` the CSRF token.
+- **CSRF**: `X-CSRF-TOKEN` or `X-XSRF-TOKEN` header, or a `_token` form field, compared to the session's `_token`.
+
+Lanes need the same `APP_KEY` (and `APP_PREVIOUS_KEYS`) and the same session connection settings as Laravel.
+
+In PHP there is nothing to do: it is the reference implementation (`$request->session()->get('_token')`).
+
+Cookie name: Go reads `SESSION_COOKIE`, else builds it from `APP_NAME`. The Rust helper `boot()` reads `SESSION_COOKIE` and `SESSION_DRIVER`; with `Config::load` they default to `laravel_session` and come from `config.json`.
+
 See [Compatibility](/compatibility) for formats that are not supported.
+
+::::
