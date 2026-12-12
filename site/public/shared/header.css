@@ -16,8 +16,8 @@
 .lsh-nav a[aria-current]::after{content:'';position:absolute;left:11px;right:11px;bottom:-1px;height:2px;background:var(--signal);box-shadow:0 0 10px var(--signal)}
 .lsh-sp{flex:1}
 /* lane-switch.js adds its control once the proxy answers: hold its width so the tools beside it do not slide */
-.lsh-in>.lsw{width:224px;justify-content:flex-end}
-.lsh-in:not(:has(>.lsw))>.lsh-tools{margin-right:232px}
+.lsh-in>.lsw{width:268px;justify-content:flex-end}
+.lsh-in:not(:has(>.lsw))>.lsh-tools{margin-right:276px}
 @media(max-width:699px){.lsh-in>.lsw{width:46px}.lsh-in:not(:has(>.lsw))>.lsh-tools{margin-right:48px}}
 /* room for what demo-menu.js adds after load, so nothing moves: the Demo chevron, and the 37px breadcrumb on demo and shop pages */
 .lsh-nav a[data-s=demo],.lsh-nav a[data-s=features]{margin-right:15px}

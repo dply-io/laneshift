@@ -13,8 +13,8 @@
 <h2>Push a job</h2>
 <p class="sec-sub">A job “runs in php” when <code>php artisan queue:work</code> handles it, and “runs in rust” or “go” when that lane's worker does.</p>
 <div class="card"><table><tr><th>pushed by ↓ / runs in →</th><th>php</th><th>rust</th><th>go</th></tr>
-@foreach (['php','rust','go'] as $from)<tr><td><span class="badge {{ $from }}">{{ $from }}</span></td>
-@foreach (['php','rust','go'] as $to)<td><button class="alt" data-from="{{ $from }}" data-to="{{ $to }}" aria-label="push from {{ $from }}, run in {{ $to }}">push</button></td>@endforeach</tr>@endforeach</table></div>
+@foreach (\App\Support\Lane::all() as $from)<tr><td><span class="badge {{ $from }}">{{ $from }}</span></td>
+@foreach (\App\Support\Lane::all() as $to)<td><button class="alt" data-from="{{ $from }}" data-to="{{ $to }}" aria-label="push from {{ $from }}, run in {{ $to }}">push</button></td>@endforeach</tr>@endforeach</table></div>
 <x-panel id="push" title="Last push" />
 
 <h2>Jobs that ran <span class="mut" id="stamp" style="font:12px var(--font-mono)"></span></h2>

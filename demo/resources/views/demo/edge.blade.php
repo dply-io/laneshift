@@ -13,7 +13,7 @@
 <h2>1. Server-Sent Events</h2>
 <p class="sec-sub">8 ticks, 500 ms apart. If the proxy held the data back, everything would arrive at once after about 4 seconds. Flushed correctly, the time offsets climb steadily.</p>
 <div class="lanecols">
-@foreach (['php','rust','go'] as $l)
+@foreach (\App\Support\Lane::all() as $l)
 <section class="panel" data-lane="{{ $l }}"><div class="panel-h"><span class="badge {{ $l }}">{{ $l }}</span><span class="t">/lane/{{ $l }}/sse</span><button data-sse="{{ $l }}" style="margin-left:auto">Start</button></div>
 <div class="panel-b"><pre data-hl="log" id="sse-{{ $l }}" style="min-height:11em;margin:0">idle</pre></div></section>
 @endforeach
@@ -22,7 +22,7 @@
 <h2>2. WebSocket</h2>
 <p class="sec-sub">A two-way connection the proxy tunnels to the lane. PHP under <code>artisan serve</code> has no WebSocket server, so there is no PHP panel: that lane honestly stays out.</p>
 <div class="lanecols">
-@foreach (['rust','go'] as $l)
+@foreach (array_slice(\App\Support\Lane::all(), 1) as $l)
 <section class="panel" data-lane="{{ $l }}"><div class="panel-h"><span class="badge {{ $l }}">{{ $l }}</span><span class="t">/lane/{{ $l }}/ws</span><button data-ws="{{ $l }}" style="margin-left:auto">Connect</button></div>
 <div class="panel-b"><div class="row"><input id="wsin-{{ $l }}" value="hello" size="14" aria-label="Message to send"><button data-wssend="{{ $l }}" disabled>Send</button></div>
 <pre data-hl="log" id="ws-{{ $l }}" style="min-height:8em;margin:0">closed</pre></div></section>
@@ -86,7 +86,7 @@ const hex=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(x=>x.toString(16
 $('trace').onclick=async()=>{
   const tid=hex(16), pid=hex(8), tp=`00-${tid}-${pid}-01`, tb=$('ttable');
   tb.innerHTML=tb.rows[0].outerHTML; $('tstat').textContent='sent traceparent '+tp;
-  for(const l of ['php','rust','go']){
+  for(const l of @json(\App\Support\Lane::all())){
     const r=await fetch(`/lane/${l}/ping`,{headers:{traceparent:tp}}), j=await r.json();
     const seen=j.traceparent||'', ok=seen.split('-')[1]===tid;
     tb.insertAdjacentHTML('beforeend',`<tr><td><span class="badge ${l}">${l}</span></td><td><code>${esc(r.headers.get('x-laneshift-request-id')||'')}</code></td><td><code>${esc(r.headers.get('x-laneshift-trace-id')||'')}</code></td><td><code>${esc(seen)}</code></td><td><span class="badge ${ok?'ok':'bad'}">${ok?'same trace, new span':'differs'}</span></td></tr>`);

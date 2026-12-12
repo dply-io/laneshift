@@ -11,8 +11,8 @@
 <li><b>Watch it arrive</b>The frame appears below with a ripple.</li>
 </x-steps>
 
-<div class="row"><label>Sender <select id="sender" aria-label="Lane that signs and sends the event"><option>php</option><option>rust</option><option>go</option></select></label>
- <label>Receiver <select id="receiver" aria-label="Lane whose Pusher-protocol server receives it and holds the WebSocket"><option>rust</option><option>go</option></select></label>
+<div class="row"><label>Sender <select id="sender" aria-label="Lane that signs and sends the event"><option>php</option><option>rust</option><option>go</option>@if(config('laneshift.lanes.node'))<option>node</option>@endif</select></label>
+ <label>Receiver <select id="receiver" aria-label="Lane whose Pusher-protocol server receives it and holds the WebSocket"><option>rust</option><option>go</option>@if(config('laneshift.lanes.node'))<option>node</option>@endif</select></label>
  <span class="mut" id="lanenote"></span></div>
 <p class="mut">PHP has no WebSocket server, so it can only <em>send</em>: it signs a genuine <code>POST /apps/{id}/events</code> and the Rust or Go lane receives it and fans it out. Rust and Go send to their own receiver. All three share one demo secret derived from <code>APP_KEY</code> by HMAC (never the key itself).</p>
 <p class="mut" id="mode">Receiver: this demo has no Reverb configured, so the receiving lane runs a small Pusher-protocol receiver (HTTP API + WebSocket). Set <code>REVERB_APP_ID/KEY/SECRET/HOST/PORT</code> and start <code>php artisan reverb:start</code> to send to the real thing; the request below does not change.</p>

@@ -1,10 +1,8 @@
 # Cache and locks
 
-<CacheLockRace/>
+Share cached values and locks between PHP, Rust and Go.
 
-Lanes use the same Redis keys as Laravel: `<cache_prefix><key>`. Values are PHP-serialized (or raw integers), so PHP can read what a lane wrote and the reverse.
-
-Locks follow Laravel's `RedisLock`: key `<prefix><name>` holding an owner token, acquired with `SET NX PX`, released by a compare-and-delete Lua script so one holder can never release another's lock.
+## Do this
 
 ::: code-group
 ```php [PHP]
@@ -52,4 +50,28 @@ func demo(ctx context.Context, cache *laneshift.Cache) error {
 ```
 :::
 
+Laravel's cache store must be Redis. Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel. Nothing exports them for you. For Redis key names, Rust reads `REDIS_PREFIX` and `CACHE_PREFIX`. Go's cache takes the whole prefix (connection prefix plus cache prefix) in `CACHE_PREFIX`.
+
+## Check it works
+
+Run your lane code, then read the same key from PHP:
+
+```bash
+php artisan tinker --execute="dump(Cache::get('report:42'));"
+```
+
+You see what the lane wrote. `null` usually means the prefixes differ.
+
+## Try it
+
+<CacheLockRace/>
+
+:::: details How it matches Laravel
+
+Lanes use the same Redis keys as Laravel: `<cache_prefix><key>`. Values are PHP-serialized (or raw integers), so PHP can read what a lane wrote and the reverse.
+
+Locks follow Laravel's `RedisLock`: key `<prefix><name>` holding an owner token, acquired with `SET NX PX`, released by a compare-and-delete Lua script so one holder can never release another's lock.
+
 Set the prefix to your Laravel `cache.prefix` value (default is `<app-name>-cache-`).
+
+::::

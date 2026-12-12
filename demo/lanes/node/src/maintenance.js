@@ -34,7 +34,7 @@ export function maintenance({ request, response }) {
   const down = downData()
   if (!down) return false
   const path = request.url().replace(/^\/+|\/+$/g, '') || '/'
-  const except = ['lane/node/maintenance*', 'lane/node/logs', ...(down.except ?? [])]
+  const except = ['lane/node/maintenance*', 'lane/node/features', 'lane/node/flags', 'lane/node/info', 'lane/node/logs', ...(down.except ?? [])]
   if (except.some((p) => glob(String(p).replace(/^\/+|\/+$/g, '') || '/', path))) return false
   if (down.secret && path === down.secret) {
     const expires = Math.floor(Date.now() / 1000) + 12 * 3600

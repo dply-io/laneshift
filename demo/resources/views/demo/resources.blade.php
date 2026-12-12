@@ -16,7 +16,7 @@
  per page <input id="per" type="number" value="4" min="1" max="50" style="width:4.5em" aria-label="Per page">
  <button id="go">Load page 1 from all three</button> <button id="prev" class="alt" disabled>Previous</button> <button id="next" class="alt" disabled>Next</button>
  <span id="same" class="badge"></span></div>
-<div class="lanecols"><div id="rust" class="card out"></div><div id="golane" class="card out"></div><div id="php" class="card out"></div></div>
+<div class="lanecols"><div id="rust" class="card out"></div><div id="golane" class="card out"></div><div id="php" class="card out"></div>@if(config('laneshift.lanes.node'))<div id="nodelane" class="card out"></div>@endif</div>
 <p class="mut">Compared after swapping <code>/lane/rust/</code> and <code>/lane/go/</code> for <code>/lane/php/</code> in the URLs, the only thing that is allowed to differ. Cursors are Laravel's own base64 JSON, so a cursor minted by one lane works in the other.</p>
 <x-what>
 <p><strong>Rust</strong> and <strong>Go</strong> build Laravel&rsquo;s <code>JsonResource::collection($paginator)</code> body by hand; <strong>PHP</strong> returns the real thing from Eloquent. The comparison swaps <code>/lane/rust/</code> for <code>/lane/php/</code> in the links, the only thing allowed to differ.</p>
@@ -29,15 +29,15 @@ let links = {};
 const url = (l, extra) => `/lane/${l}/products/page?kind=${v('kind')}&per_page=${v('per')}${extra || ''}`;
 // Paging follows the links of the lane that rendered this page; the other two get the same page by swapping the lane in the path.
 const here = document.getElementById('sb-lane').textContent.trim();
-const as = (u, l) => u.replace(/\/lane\/(php|rust|go)\//, `/lane/${l}/`);
+const as = (u, l) => u.replace(/\/lane\/(php|rust|go|node)\//, `/lane/${l}/`);
 async function load(hereUrl) {
-  const [r, g, p] = await Promise.all(['rust', 'go', 'php'].map((l) => lane(hereUrl ? as(hereUrl, l) : url(l))));
+  const [r, g, p, n] = await Promise.all({!! json_encode(array_merge(['rust', 'go', 'php'], config('laneshift.lanes.node') ? ['node'] : [])) !!}.map((l) => lane(hereUrl ? as(hereUrl, l) : url(l))));
   const meta = (x) => x.data && x.data.meta ? `<span class="badge ok">${x.data.data.length} rows</span> <span class="mut">${'current_page' in x.data.meta ? 'page ' + x.data.meta.current_page : 'cursor'}${'total' in x.data.meta ? ' of ' + x.data.meta.last_page + ' (' + x.data.meta.total + ' products)' : ''}</span>` : '';
-  show('#rust', r, meta(r)); show('#golane', g, meta(g)); show('#php', p, meta(p));
-  const norm = (x) => JSON.stringify(x.data).replace(/\/lane\/(rust|go)\//g, '/lane/php/');
-  const same = r.ok && g.ok && p.ok && norm(r) === norm(p) && norm(g) === norm(p);
+  show('#rust', r, meta(r)); show('#golane', g, meta(g)); show('#php', p, meta(p)); if (n) show('#nodelane', n, meta(n));
+  const norm = (x) => JSON.stringify(x.data).replace(/\/lane\/(rust|go|node)\//g, '/lane/php/');
+  const same = [r, g, p, n].filter(Boolean).every((x) => x.ok && norm(x) === norm(p));
   const s = document.getElementById('same'); s.className = 'badge ' + (same ? 'ok' : 'bad'); s.textContent = same ? 'identical' : 'different';
-  links = ({rust: r, go: g, php: p}[here].data || {}).links || {};
+  links = ({rust: r, go: g, php: p, node: n}[here].data || {}).links || {};
   document.getElementById('prev').disabled = !links.prev; document.getElementById('next').disabled = !links.next;
 }
 document.getElementById('go').onclick = () => load();

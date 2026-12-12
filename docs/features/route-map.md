@@ -1,8 +1,52 @@
 # Route map
 
+List the routes you want Rust or Go to serve; PHP keeps the rest.
+
+## Do this
+
+::: code-group
+```php [PHP]
+// config/laneshift.php
+return [
+  'lanes' => [
+    'rust' => ['url' => 'http://127.0.0.1:7001'],
+    'go'   => ['url' => 'http://127.0.0.1:7002'],
+  ],
+  'routes' => [
+    ['path' => '/search*',  'lane' => 'rust'],
+    ['path' => '/export/*', 'lane' => 'go', 'methods' => ['GET', 'POST']],
+  ],
+];
+
+// then: php artisan laneshift:export-config
+```
+```rust [Rust]
+let cfg = laneshift::Config::load("storage/laneshift/config.json")?;
+```
+```go [Go]
+cfg, err := laneshift.LoadConfig("storage/laneshift/config.json")
+```
+:::
+
+## Check it works
+
+With `php artisan laneshift:dev` running:
+
+```bash
+curl -s -D - -o /dev/null "http://127.0.0.1:8080/search?q=a"
+```
+
+The response says `X-Laneshift-Lane: rust`.
+
+## Try it
+
 <RouteMapPlayground/>
 
+:::: details How it matches Laravel
+
 One PHP file decides which lane serves each path.
+
+### A fuller config
 
 ```php
 // config/laneshift.php
@@ -30,22 +74,16 @@ return [
 
 First match wins, PHP is the fallback. Put narrow rules above broad ones.
 
-## Export for the lanes
+### Export for the lanes
 
 ```bash
 php artisan laneshift:export-config   # writes storage/laneshift/config.json
 ```
 
-::: code-group
-```php [PHP]
+```php
 use Laneshift\RouteMap;
 
 $map = RouteMap::load(config('laneshift'));   // validates, throws on bad config
 ```
-```rust [Rust]
-let cfg = laneshift::Config::load("storage/laneshift/config.json")?;
-```
-```go [Go]
-cfg, err := laneshift.LoadConfig("storage/laneshift/config.json")
-```
-:::
+
+::::

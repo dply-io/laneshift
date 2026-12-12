@@ -1,6 +1,38 @@
 # Docker compose
 
+Run PHP, your lanes, Redis and the proxy together in Docker, for development.
+
+## Do this
+
+::: code-group
+```bash [PHP]
+# in your terminal
+php artisan laneshift:compose
+docker compose -f docker-compose.laneshift.yml up --build
+```
+```rust [Rust]
+// nothing to add: included when `rust` is in the route map and lanes/rust exists
+```
+```go [Go]
+// nothing to add: included when `go` is in the route map and lanes/go exists
+```
+:::
+
+Run `composer install` on your machine first.
+
+## Check it works
+
+```bash
+curl -i http://localhost:8080/__laneshift/health
+```
+
+You get `200` once every lane is up.
+
+## Try it
+
 <ComposeGenerator/>
+
+:::: details How it matches Laravel
 
 ```bash
 php artisan laneshift:compose            # write the files
@@ -46,3 +78,5 @@ The lane URLs inside the stack are `http://rust:<port>` and `http://go:<port>`, 
 :::
 
 Related: [`laneshift:dev`](/reference/commands#laneshift-dev) runs the same pieces without Docker.
+
+::::

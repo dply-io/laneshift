@@ -1,10 +1,62 @@
 # Inertia protocol
 
+A Rust or Go lane can serve Inertia pages, using the same frontend as your Laravel app. Use it to move a slow page without rewriting the Vue or React side.
+
+## Do this
+
+Render the page from the lane you route it to:
+
+::: code-group
+```php [PHP]
+return Inertia::render('Users/Index', ['users' => $users]);
+```
+```rust [Rust]
+use axum::http::{HeaderMap, Uri};
+use laneshift::inertia::{Inertia, InertiaConfig, InertiaRequest, InertiaResponse, Prop, Props};
+use serde_json::json;
+
+// needs the "axum" feature
+async fn users(uri: Uri, headers: HeaderMap) -> InertiaResponse {
+    let inertia = Inertia::new(InertiaConfig { public_dir: Some("public".into()), ..Default::default() });
+    let req = InertiaRequest::new("GET", uri.path_and_query().unwrap().as_str(), headers);
+    let props = Props::new().set("users", Prop::value(json!([{ "id": 1, "name": "Ann" }])));
+
+    inertia.finish(&req, inertia.render(&req, "Users/Index", props))
+}
+```
+```go [Go]
+in := laneshift.NewInertia(laneshift.InertiaConfig{})
+
+mux.HandleFunc("GET /users", func(w http.ResponseWriter, r *http.Request) {
+	req, _ := in.Request(r)
+	props := laneshift.NewInertiaProps().
+		Set("users", laneshift.InertiaValue([]map[string]any{{"id": 1, "name": "Ann"}}))
+	in.Send(w, req, in.Render(req, "Users/Index", props))
+})
+```
+:::
+
+Run the lane from your Laravel app folder, so it finds `public/build/manifest.json`. For full page loads, add your CSS and JS tags with `root_view` (Rust) or `RootView` (Go). These examples do not read the session: `demo/lanes` in the repository shows logged-in users, flash messages and errors.
+
+## Check it works
+
+```bash
+curl -si http://127.0.0.1:8080/users | grep -iE 'x-laneshift-lane|data-page'
+```
+
+The lane is `rust` or `go`, and the page data is in the HTML. Then click to it in your app: it loads like any other Inertia page.
+
+## Try it
+
 <InertiaProtocol/>
+
+Visit a page, change the asset version, and ask for only some props.
+
+:::: details How it matches Laravel
 
 A Rust or Go lane can serve [Inertia](https://inertiajs.com) pages next to Laravel. It implements the server side of the protocol the way `inertiajs/inertia-laravel` **3.8** (the version in `demo/composer.lock`) does: `Middleware::handle`, `PropsResolver`, `Response::toResponse`. Where 3.8 differs from v1/v2, the installed source wins and the old behaviour is a switch. The lane reads the same Laravel session as PHP, so `errors`, `flash` and `clear history` set by PHP show up in a lane page and the reverse.
 
-## Protocol
+### Protocol
 
 | Header or status | Rule |
 |---|---|
@@ -22,7 +74,7 @@ A Rust or Go lane can serve [Inertia](https://inertiajs.com) pages next to Larav
 
 The page object has this key order: `component, props, url, version`, then the non-empty ones of `sharedProps, mergeProps, prependProps, deepMergeProps, matchPropsOn, deferredProps, rescuedProps, scrollProps, onceProps, liveProps`, then `clearHistory, encryptHistory, flash, preserveFragment`. `url` is path plus query as sent, with the query sorted by key, and a trailing slash before the `?` is kept.
 
-## Props
+### Props
 
 | Kind | Rust | Go | First load | Partial reload |
 |---|---|---|---|---|
@@ -39,7 +91,7 @@ Merge props take `.deep_merge()`, `.prepend()`, `.append(path, match_on)`, `.mat
 
 Partial filtering: a path is kept when it equals or descends from an `only` path, or is an ancestor of one (`a` leads to `a.b`), and dropped when it equals or descends from an `except` path. `always` props and children of an already resolved closure bypass the filter. Page props win over shared props with the same key; shared props always include the `errors` always-prop.
 
-## Version
+### Version
 
 The page `version` and the `X-Inertia-Version` comparison use one string:
 
@@ -47,11 +99,11 @@ The page `version` and the `X-Inertia-Version` comparison use one string:
 - `VersionAlgo::Md5` gives the v1/v2 default. An explicit `version` string or hook in `InertiaConfig` overrides both.
 - Both lanes read the manifest from `InertiaConfig.public_dir`.
 
-## HTML shell
+### HTML shell
 
 3.8 renders `<script data-page="app" type="application/json">PAGE</script><div id="app"></div>`, with `JSON_HEX_TAG` so `<` and `>` become `<` and `>`. `PageMode::Attribute` switches to the v1/v2 `<div id="app" data-page="HTML-ESCAPED PAGE"></div>`. The root id (`root_id`, default `app`) is configurable, and `root_view(page_json_html_safe, &Page)` replaces the whole document. All JSON follows PHP's `json_encode`: `/` becomes `\/` and non-ASCII becomes `\uXXXX` with surrogate pairs.
 
-## Session, flash and errors
+### Session, flash and errors
 
 `SessionState::read` loads the Laravel session through the lane's existing session API, takes `errors`, `_old_input`, `inertia.flash_data`, `inertia.clear_history` and `inertia.preserve_fragment`, ages Laravel's flash data, and writes the payload back when something changed.
 
@@ -60,14 +112,14 @@ The page `version` and the `X-Inertia-Version` comparison use one string:
 - `SessionState::flash` writes `errors`, `_old_input` and `inertia.flash_data` and lists them in `_flash.new`. **Writes need the Redis session driver.** With the database driver reads work and writes return an error.
 - The payload is rewritten with the same single or double serialization it was read with. Objects other than `errors` are not round-tripped (visibility prefixes are stripped on read).
 
-## Examples
+### Full examples
 
 ::: code-group
 ```rust [Rust]
 use laneshift::inertia::{Inertia, InertiaConfig, InertiaRequest, Prop, Props};
 use serde_json::json;
 
-let inertia = Inertia::new(InertiaConfig::default()); // version = xxh128 of public/build/manifest.json
+let inertia = Inertia::new(InertiaConfig { public_dir: Some("public".into()), ..Default::default() }); // version = xxh128 of public/build/manifest.json
 
 async fn users(inertia: &Inertia, req: &InertiaRequest) -> laneshift::inertia::InertiaResponse {
     let props = Props::new()
@@ -82,7 +134,7 @@ async fn users(inertia: &Inertia, req: &InertiaRequest) -> laneshift::inertia::I
 
 // middleware tail (Middleware::handle): Vary, 409 on a stale GET, 302 -> 303, fragment redirects
 let resp = inertia.finish(&req, resp);
-let away = inertia.location("https://example.com/away", &req); // 409 + X-Inertia-Location for Inertia requests
+let away = inertia.location(&req, "https://example.com/away"); // 409 + X-Inertia-Location for Inertia requests
 ```
 ```go [Go]
 in := laneshift.NewInertia(laneshift.InertiaConfig{
@@ -102,20 +154,17 @@ func users(req *laneshift.InertiaRequest) *laneshift.InertiaResponse {
 ```
 :::
 
-These are the names from ARCHITECTURE.md section 32 and may differ in small signature details until the lanes land; the behaviour does not.
+See ARCHITECTURE.md section 32.
 
-## Not implemented
+### Not implemented
 
 Scroll props, live props, `rescue`, `preserveBigIntegers`, SSR, devtools, and the previous-url store (`store_previous_url`). Session writes work only with the Redis driver.
 
-## Tests
+### Tests
 
-`scripts/inertia-fixtures.php` boots the real `inertiajs/inertia-laravel` from `demo/vendor`, runs the cases in `scripts/inertia-fixtures/cases.json`, and writes request plus real response (status, headers, body) to `tests/Fixtures/inertia/*.json`. Rust and Go load the same files and compare JSON (key-order-insensitive), headers, and for HTML the shell with the page JSON parsed back out. The widget above runs a JS port of the same rules, checked against all of those fixtures with `node docs/.vitepress/theme/widgets/kit/inertiaEngine.check.mjs`.
+`scripts/inertia-fixtures.php` boots the real `inertiajs/inertia-laravel` from `demo/vendor`, runs the cases in `scripts/inertia-fixtures/cases.json`, and writes request plus real response (status, headers, body) to `tests/Fixtures/inertia/*.json`. Rust and Go load the same files and compare JSON (key-order-insensitive), headers, and for HTML the shell with the page JSON parsed back out. The widget under Try it runs a JS port of the same rules, checked against all of those fixtures with `node docs/.vitepress/theme/widgets/kit/inertiaEngine.check.mjs`.
 
-::: tip
-:::
-
-## Demo
+### Demo
 
 The same Vue page is served three ways, and a banner names the lane:
 
@@ -124,3 +173,5 @@ The same Vue page is served three ways, and a banner names the lane:
 - `/demo/inertia/go`: the Go lane (`/lane/inertia/go/*`)
 
 Related: [Sessions, auth, CSRF](/features/sessions), [Sanctum token auth](/features/sanctum), [Rust API](/reference/rust), [Go API](/reference/go).
+
+::::

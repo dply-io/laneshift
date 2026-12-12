@@ -17,6 +17,7 @@
     ".": "./index.js",
     "./commands": "./commands/main.js",
     "./laravel": "./laravel.js",
+    "./laravel_formats": "./laravel_formats.js",
     "./request_middleware": "./request_middleware.js"
   },
   "scripts": {

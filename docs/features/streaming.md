@@ -1,6 +1,58 @@
 # SSE and WebSocket passthrough
 
+Live updates (server-sent events) and WebSockets pass through the proxy. Use it when a page should get data the moment it happens.
+
+## Do this
+
+Route the path like any other:
+
+```php
+// config/laneshift.php, in 'routes'
+['path' => '/events*', 'lane' => 'rust'],
+```
+
+Then stream from whichever lane you chose:
+
+::: code-group
+```php [PHP]
+return response()->stream(function () {
+    echo "data: hello\n\n";
+}, 200, ['Content-Type' => 'text/event-stream']);
+```
+```rust [Rust]
+// needs futures-util = "0.3"
+use axum::response::sse::{Event, Sse};
+use futures_util::stream::{self, Stream};
+use std::convert::Infallible;
+
+async fn events() -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    Sse::new(stream::iter([Ok(Event::default().data("hello"))]))
+}
+```
+```go [Go]
+func events(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	fmt.Fprint(w, "data: hello\n\n")
+	w.(http.Flusher).Flush()
+}
+```
+:::
+
+## Check it works
+
+```bash
+curl -N http://127.0.0.1:8080/events
+```
+
+You see `data: hello`.
+
+## Try it
+
 <StreamProxy/>
+
+Watch events and WebSocket frames pass through the proxy.
+
+:::: details How it matches Laravel
 
 The proxy streams. Lanes need no change, and neither does the route map: a route that answers with a stream just works.
 
@@ -19,6 +71,8 @@ There is no server read or write timeout (they are absolute and would cut long s
 | `--stream-idle-timeout` | `5m` | An SSE stream or WebSocket with no bytes either way; it is closed. `0` = never. |
 
 Send a comment line (`: ping`) or a WebSocket ping more often than the idle timeout on quiet streams.
+
+### Full examples
 
 ::: code-group
 ```php [PHP]
@@ -93,7 +147,7 @@ func events(w http.ResponseWriter, r *http.Request) {
 
 The Rust sample needs `axum = { version = "0.8", features = ["ws"] }` and `futures-util = "0.3"`. The Go standard library has no WebSocket server; use a library that does the standard RFC 6455 handshake. `demo/lanes/go/stream.go` is a dependency-free example (text, ping and close frames only).
 
-Route it like any other path:
+Both kinds are routed like any other path:
 
 ```php
 ['path' => '/events*', 'lane' => 'rust'],
@@ -108,3 +162,5 @@ The access log marks these requests with `kind` `sse` or `websocket`, and their 
 - Compression, a CDN or another reverse proxy in front of `laneshift-proxy` can still buffer SSE. `X-Accel-Buffering: no` covers nginx and Caddy; check the others.
 - PHP-FPM holds a worker for as long as a stream stays open. Prefer a lane for long-lived streams.
 :::
+
+::::

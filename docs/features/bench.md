@@ -1,10 +1,33 @@
 # Benchmarks
 
+This measures one endpoint in PHP, Rust and Go on your own machine. Use it to see whether moving a route is worth it.
+
+## Do this
+
+With the proxy and lanes running, and an endpoint at `/lane/{lane}/products` in each lane:
+
+```bash
+cd proxy && go build -o laneshift-bench ./cmd/bench
+./laneshift-bench --base http://127.0.0.1:8080 --out ../docs/bench/results.json
+```
+
+## Check it works
+
+The tool prints one line per measurement (requests per second, p50, p95, p99, errors) and ends with `wrote ../docs/bench/results.json`.
+
+## Try it
+
 <BenchChart/>
 
-`laneshift-bench` measures one endpoint implemented in every lane, through the proxy and (with `--direct`) straight at each lane, and writes `docs/bench/results.json`. The tables below are rendered from that file when the docs are built. Nothing on this page is typed by hand: re-run the tool, rebuild, and the numbers change.
+The chart and the tables below it show the numbers from `docs/bench/results.json`.
 
-## Run it
+<BenchResults />
+
+:::: details How it matches Laravel
+
+`laneshift-bench` measures one endpoint implemented in every lane, through the proxy and (with `--direct`) straight at each lane, and writes `docs/bench/results.json`. The tables above are rendered from that file when the docs are built. Nothing on this page is typed by hand: re-run the tool, rebuild, and the numbers change.
+
+### Full run
 
 You need the proxy, the lanes and one endpoint that exists in each lane. The default path is `/lane/{lane}/products`, where `{lane}` becomes `php`, `rust` and `go`, so the route map must send those paths to the matching lane (the `demo/` app does).
 
@@ -23,4 +46,4 @@ Before measuring, the tool probes each lane and checks the `X-Laneshift-Lane` re
 `results.json` carries the machine, toolchains, commit and methodology next to the numbers. Editing one value breaks that link. The landing page and `/demo/bench` render the same file.
 :::
 
-<BenchResults />
+::::

@@ -1,6 +1,32 @@
 # Storage and Broadcasting
 
-A lane reads and writes the same files Laravel does, and it can push realtime events to the same Reverb or Pusher server. Disks and broadcast settings come from your Laravel config, so you configure them once. You care because uploads, signed download links and "order shipped" pushes can then be served from a Rust or Go lane without a PHP round trip.
+A Rust or Go lane can use the same files as Laravel and send the same live events. Use it for uploads, download links and push updates that should not go through PHP.
+
+## Do this
+
+Run `php artisan laneshift:export-config` so the lanes get your disks and broadcast settings. Then save a file and send an event:
+
+::: code-group
+```php [PHP]
+Storage::disk('uploads')->put('reports/q3.csv', $csv);
+broadcast(new OrderShipped($order));
+```
+```rust [Rust]
+ls.disk("uploads")?.put("reports/q3.csv", csv.as_bytes(), Default::default()).await?;
+ls.broadcast().event(&["orders"], "OrderShipped", &json!({"id": 7}), None).await?;
+```
+```go [Go]
+disk, _ := laneshift.NewStorage(cfg).Disk("uploads")
+disk.Put(ctx, "reports/q3.csv", csv, nil)
+
+bc, _ := laneshift.NewBroadcast(cfg)
+bc.Event(ctx, []string{"orders"}, "OrderShipped", map[string]any{"id": 7}, "")
+```
+:::
+
+## Check it works
+
+`Storage::disk('uploads')->exists('reports/q3.csv')` is `true` in PHP after a lane saved the file. A browser listening with `Echo.channel('orders').listen('.OrderShipped', ...)` receives the lane's event.
 
 ## Try it
 
@@ -8,11 +34,13 @@ A lane reads and writes the same files Laravel does, and it can push realtime ev
 
 Step through an S3 presigned URL and a Pusher auth signature and watch the real HMACs being built.
 
-## Use it
+:::: details How it matches Laravel
+
+A lane reads and writes the same files Laravel does, and it can push realtime events to the same Reverb or Pusher server. Disks and broadcast settings come from your Laravel config, so you configure them once. You care because uploads, signed download links and "order shipped" pushes can then be served from a Rust or Go lane without a PHP round trip.
 
 Both halves are configured by `laneshift:export-config` (it writes `disks` and `broadcast` into the lane config, file mode `0600`, secrets included). In Rust, `ls` below is a connected `Laneshift` handle (`Laneshift::connect(Config::load_from_root(..)?)`). In Go, `cfg` comes from `laneshift.LoadConfig("")`.
 
-## Storage
+### Storage
 
 ### Open a disk and read or write files
 
@@ -94,7 +122,7 @@ Uploads are not trusted:
 * In Go the stored type comes from the extension (or the bytes) and only passive types (images, PDF, plain text, CSV, JSON, archives, audio, video) are kept; anything else, including HTML, SVG and any XML, is stored as `application/octet-stream`.
 * Go limits with `Upload.MaxSize` and `Upload.AllowedExtensions`. Rust has no such options: you bound the body size and check the type yourself (the demo accepts images only).
 
-## Broadcasting
+### Broadcasting
 
 ### Send an event
 
@@ -158,7 +186,7 @@ err = laneshift.VerifyEventRequest(r, body, key, secret, time.Now())
 
 `event` POSTs `{"name", "data", "channel" | "channels", "socket_id"}` to `/apps/{app_id}/events` with `auth_key`, `auth_timestamp`, `auth_version=1.0` and `body_md5` in the query, then `auth_signature = hmac_sha256(secret, "POST\n<path>\n<sorted k=v&...>")`. `data` is a JSON string encoded the way PHP does it (`/` escaped, non-ASCII as `\uXXXX`), so the bytes match what Laravel sends. More than 100 channels are split into several requests. `auth` signs `socket_id:channel` (plus `:channel_data` for presence channels); `user_info` is left out when empty, like pusher-php-server.
 
-## Config
+### Config
 
 | Option | Where | Default | Meaning |
 |---|---|---|---|
@@ -173,7 +201,7 @@ err = laneshift.VerifyEventRequest(r, body, key, secret, time.Now())
 | `APP_URL` | env (Go) | none | Host prepended to local temporary URLs (`Storage.BaseURL`) |
 | `Upload.MaxSize`, `AllowedExtensions`, `MaxMemory` | Go struct fields | unlimited, any, 32 MiB | Upload limits |
 
-## Gotchas
+### Gotchas
 
 * Rust has no static `Storage::disk("s3")`: use `ls.disk("s3")` or `Storage::disk(&config, "s3")`. `temporary_url` takes a unix timestamp, Go takes a `time.Time`.
 * A local disk's signed URL covers the host. In Rust, give the disk an absolute `url` and verify the same URL you signed. In Go the signature covers the path and query, and `APP_URL` (or `Storage.BaseURL`) is only prepended.
@@ -183,8 +211,10 @@ err = laneshift.VerifyEventRequest(r, body, key, secret, time.Now())
 * Not in the wrapped helpers yet (see [helpers](/reference/helpers)), so there is no `[Helpers]` variant.
 * Tested: local URLs, `url()` and path normalisation against real Laravel and Flysystem; S3 presigns against `aws-sdk-php`; event requests and channel auth byte for byte against `pusher-php-server`. S3 operations run against an in-process fake; MinIO and a real Reverb were not used.
 
-## Go deeper
+### Go deeper
 
 * Contract §28 in ARCHITECTURE.md, and [Signed URLs](/features/signed-urls) for the local URL signature.
 * Demos: <a href="/demo/storage" target="_self">/demo/storage</a> (upload through PHP, Rust or Go, list the same disk from all three, open valid, tampered and expired links) and <a href="/demo/broadcast" target="_self">/demo/broadcast</a> (signed request and delivery over WebSocket; the Rust or Go lane hosts a small Pusher-protocol receiver unless `REVERB_*` is set and Reverb is running).
 * [Rust API](/reference/rust) and [Go API](/reference/go).
+
+::::

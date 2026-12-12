@@ -1,18 +1,8 @@
 # API resources and pagination
 
-A lane can answer in the JSON that a Laravel `JsonResource` and the three paginators produce, without Eloquent. You hand over the rows and the total, and get `data`, `links` and `meta` key for key as Laravel 12 sends them, including the `...` page window. You care because a client cannot tell whether Laravel or a lane answered.
+Return lists and pages of results from a Rust or Go lane in the same JSON shape Laravel uses. Use it so your frontend cannot tell which one answered.
 
-## Try it
-
-<ResourcesPagination/>
-
-Page through the products and compare the three paginators.
-
-## Use it
-
-### Wrap and paginate
-
-`make` and `collection` wrap in `{"data": ...}`. `paginate` also needs the total. Pass `query` as the request's query without `page` (Laravel's `withQueryString()`); the page parameter is added last.
+## Do this
 
 ::: code-group
 ```php [PHP]
@@ -36,6 +26,24 @@ laneshift.WriteJSON(w, 200, page)
 // laneshift.ResourceMake(item), laneshift.ResourceCollection(rows) => {"data": ...}
 ```
 :::
+
+## Check it works
+
+Ask PHP and your lane for the same page and compare the answers. `data`, `links` and `meta` match.
+
+## Try it
+
+<ResourcesPagination/>
+
+Page through the products and compare the three paginators.
+
+:::: details How it matches Laravel
+
+A lane can answer in the JSON that a Laravel `JsonResource` and the three paginators produce, without Eloquent. You hand over the rows and the total, and get `data`, `links` and `meta` key for key as Laravel 12 sends them, including the `...` page window. You care because a client cannot tell whether Laravel or a lane answered.
+
+### Wrap and paginate
+
+`make` and `collection` wrap in `{"data": ...}`. `paginate` also needs the total. Pass `query` as the request's query without `page` (Laravel's `withQueryString()`); the page parameter is added last.
 
 ### Simple and cursor pagination
 
@@ -73,7 +81,7 @@ For a `previous` cursor, run the query in the opposite order (`WHERE id < ? ORDE
 
 Each entry of `meta.links` has `url`, `label`, `page` and `active`; the `...` separator has no `page`. Entries for Previous and Next have `"page": null` when there is no such page.
 
-## Config
+### Config
 
 | Option | Where | Default | Meaning |
 |---|---|---|---|
@@ -83,7 +91,7 @@ Each entry of `meta.links` has `url`, `label`, `page` and `active`; the `...` se
 | `query` | argument | none | Extra query pairs kept on every link (`appends`). Rust: `&[(&str, &str)]`; Go: `[]Param` from `QueryParams`. |
 | `columns` / `params` | argument of `cursor_paginate` | none | Order-by columns stored in the cursor. |
 
-## Gotchas
+### Gotchas
 
 - The cursor is URL-safe base64 of JSON, so a cursor from Laravel decodes in a lane (`Cursor::decode`, `DecodeCursor`) and the other way around.
 - The two lanes order the cursor arguments differently: Rust is `(rows, per_page, cursor, columns, path, query)`, Go is `(rows, perPage, path, query, cursor, params)`.
@@ -93,8 +101,10 @@ Each entry of `meta.links` has `url`, `label`, `page` and `active`; the `...` se
 - Rust exports `Resource` at the crate root, but the paginators live in `laneshift::resource` (`laneshift::resource::paginate`).
 - No helpers wrapper exists yet for resources: use these functions directly.
 
-## Go deeper
+### Go deeper
 
 - Contract §27 in [ARCHITECTURE.md](https://github.com/dply-io/laneshift/blob/main/ARCHITECTURE.md).
 - Demo: <a href="/demo/resources" target="_self">/demo/resources</a> pages through the products API in PHP, Rust and Go and checks the three bodies match.
 - [Rust API](/reference/rust) and [Go API](/reference/go).
+
+::::

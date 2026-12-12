@@ -1,10 +1,52 @@
 # Feature flags and maintenance mode
 
+Take the app down or turn a feature on from PHP, and your Rust and Go routes follow.
+
+## Do this
+
+::: code-group
+```php [PHP]
+// in your terminal:
+//   php artisan down --retry=60          (php artisan up to bring it back)
+//   php artisan laneshift:flags set new-checkout 25
+
+// or in code
+app(\Laneshift\Flags::class)->enabled('new-checkout', user: $request->user()?->id);
+```
+```rust [Rust]
+// in a `make:lane` project: `artisan down` already works, and flags are one call ("" = guest)
+let on = laneshift::flag_enabled(&cfg, "new-checkout", "42").unwrap_or(false);
+```
+```go [Go]
+m := &laneshift.Maintenance{File: "/var/www/app/storage/framework/down", Except: []string{"/__laneshift/*"}}
+handler := m.Middleware(mux)
+
+features := laneshift.NewFeatures(cache, "go")
+on := features.Enabled(r.Context(), "new-checkout", laneshift.Who{UserID: "42"})
+```
+:::
+
+Flags need a Redis cache store. For Redis key names, Rust reads `REDIS_PREFIX` and `CACHE_PREFIX`. Go's cache takes the whole prefix (connection prefix plus cache prefix) in `CACHE_PREFIX`.
+
+In Rust, do not use the `laneshift` crate's `flags()` yet: it does not see flags set from PHP.
+
+## Check it works
+
+```bash
+php artisan down
+curl -i http://127.0.0.1:8080/search   # a lane route: 503
+php artisan up
+```
+
+## Try it
+
 <FlagsMaintenance/>
+
+:::: details How it matches Laravel
 
 Two pieces of state that Laravel owns and every lane honours.
 
-## Maintenance mode
+### Maintenance mode
 
 `php artisan down` already decides when the app is down. Lanes read the same state, so a Rust or Go route is down exactly when PHP is.
 
@@ -20,13 +62,11 @@ Lanes answer the way `PreventRequestsDuringMaintenance` does:
 3. Otherwise: `redirect`, the pre-rendered `template`, or `503` with `Retry-After` and `Refresh` from `--retry` and `--refresh`.
 4. An unreadable payload **fails closed** (503). The Rust `decide` and the scaffolded lanes always let `/__laneshift/health` through, with `"maintenance": true|false`; the Go middleware does not, so add `/__laneshift/*` to `Except` or mount `MountHealth` outside it, or the proxy and `laneshift:doctor` will see a down lane.
 
-::: code-group
-```php [PHP]
-// Unchanged. The reference implementation of the rules is Laneshift\Maintenance::decide().
-//   php artisan down --retry=60 --refresh=15 --secret=letmein
-//   php artisan up
-```
-```rust [Rust]
+### Maintenance in your own server
+
+The reference implementation of the rules is `Laneshift\Maintenance::decide()`. `php artisan down` also takes `--refresh=15` and `--secret=letmein`.
+
+```rust
 use axum::{middleware, routing::get, Router};
 use laneshift::Laneshift;
 
@@ -37,7 +77,8 @@ fn guarded(ls: Laneshift) -> Router {
         .layer(middleware::from_fn_with_state(ls, laneshift::axum_support::maintenance_layer))
 }
 ```
-```go [Go]
+
+```go
 import (
 	"net/http"
 
@@ -53,11 +94,10 @@ func guarded(cache *laneshift.Cache, mux *http.ServeMux) http.Handler {
 	return m.Middleware(mux)
 }
 ```
-:::
 
-Rust config (`config.json`): `"maintenance": {"driver": "file", "file": "/abs/storage/framework/down"}` or `"driver": "cache"`; `LANESHIFT_DOWN_FILE` overrides the file path. The `secret` bypass is **off by default in the Rust crate** (`"bypass": true` turns it on); the Go middleware has it always on. The Rust 503 body is JSON `{"message":"Service Unavailable"}` for `Accept: ...json`. Scaffolded lanes read the down file (`LANESHIFT_DOWN_FILE`) and, with `APP_MAINTENANCE_DRIVER=cache`, the cache key; they have no secret bypass.
+Rust config (`config.json`): `"maintenance": {"driver": "file", "file": "/abs/storage/framework/down"}` or `"driver": "cache"`; `LANESHIFT_DOWN_FILE` overrides the file path. The `secret` bypass is **off by default in the Rust crate** (`"bypass": true` turns it on); the Go middleware has it always on. The Rust 503 body is JSON `{"message":"Service Unavailable"}` for `Accept: ...json`. Scaffolded lanes read the down file (`LANESHIFT_DOWN_FILE`) and, with `APP_MAINTENANCE_DRIVER=cache`, the cache key; they have no secret bypass. `laneshift:export-config` rewrites `config.json`, so a `maintenance` block you add by hand is lost on the next export; `LANESHIFT_DOWN_FILE` is not.
 
-## Feature flags
+### Feature flags
 
 One flag, one cache entry that PHP and the lanes all read and write:
 
@@ -87,8 +127,9 @@ php artisan laneshift:flags forget new-checkout
 
 `value` is `on`, `off` or a percentage. Flags live in the Laravel cache store named by `laneshift.flags.store` (default store when unset); it **must be Redis** for lanes to see them.
 
-::: code-group
-```php [PHP]
+### Flags in code
+
+```php
 use Laneshift\Flags;
 
 $flags = app(Flags::class);
@@ -96,11 +137,8 @@ $flags->set('new-checkout', ['percentage' => 25, 'users' => ['1', '2'], 'lanes' 
 
 if ($flags->enabled('new-checkout', user: $request->user()?->id)) { /* ... */ }   // lane defaults to 'php'
 ```
-```rust [Rust]
-// The scaffolded lane (src/laneshift.rs) reads the cache entry directly: ("" = guest)
-let on = laneshift::flag_enabled(&cfg, "new-checkout", "42").unwrap_or(false);
-```
-```go [Go]
+
+```go
 import (
 	"net/http"
 
@@ -122,7 +160,6 @@ func checkout(cache *laneshift.Cache) http.Handler {
 	return features.Require("new-checkout", who)(next) // 404 while the flag is off for this caller
 }
 ```
-:::
 
 ::: warning The `laneshift` Rust crate reads a different store today
 `Laneshift::flags()` in the crate reads a Redis **hash** (`<redis.prefix>laneshift:flags`, one JSON value per field). That is not what `laneshift:flags`, `Laneshift\Flags` or the Go package write, so it will not see flags you set from PHP. Until the crate follows the contract above, use the scaffolded `flag_enabled` (copy `src/laneshift.rs` from a [`make:lane`](/features/make-lane) project), or read the entry yourself with `ls.cache()?.get("laneshift:feature:<name>")`.
@@ -134,3 +171,5 @@ func checkout(cache *laneshift.Cache) http.Handler {
 - `laneshift:flags` keeps an index of names in the cache so it can list them (`laneshift:feature-index`); lanes never read it. Flags written by hand are valid but do not show in `list`.
 - Go's `Require` answers `404`, not `403`, so an unreleased route looks like it does not exist.
 :::
+
+::::
