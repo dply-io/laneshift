@@ -47,6 +47,12 @@ it('asks lanes to check the password hash where a route uses AuthenticateSession
         ->toHaveKey('users', ['table' => 'users', 'id' => 'id', 'password' => 'password']);
 });
 
+// artisan alone never builds the HTTP kernel, which is what hands groups and aliases to the router
+it('sees authenticateSessions() and the auth.session alias from a console boot', function (string $mode) {
+    $out = shell_exec(PHP_BINARY.' '.escapeshellarg(__DIR__.'/Fixtures/console_export.php').' '.$mode.' '.escapeshellarg($this->tmp.'/console-app'));
+    expect($out)->toBe($mode === 'none' ? 'false' : 'true');
+})->with(['none', 'group', 'alias']);
+
 it('sees AuthenticateSession added to the web group', function () {
     Route::pushMiddlewareToGroup('web', AuthenticateSession::class);
     expect(ExportExtras::all()['session']['authenticate_session'])->toBeTrue();
@@ -64,6 +70,7 @@ it('keeps the password_hash_web vector the lanes test against in step with real 
     app('auth')->forgetGuards();
     Auth::guard('web')->login(new Illuminate\Auth\GenericUser(['id' => $v['user_id'], 'password' => $v['password']]));
 
-    // an older Laravel stored the raw hash; lanes accept either, as AuthenticateSession does
-    expect(session('password_hash_web'))->toBeIn([$v['password_hash_web'], $v['password']]);
+    // Laravel before the HMAC stored the raw hash, which the lanes also accept
+    $hmac = method_exists(Auth::guard('web'), 'hashPasswordForCookie');
+    expect(session('password_hash_web'))->toBe($hmac ? $v['password_hash_web'] : $v['password']);
 });

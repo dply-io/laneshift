@@ -94,6 +94,13 @@ class LaravelTest < Minitest::Test
     assert_raises(Laneshift::Error) { lane(broken).session(request(c["cookie"])) }
   end
 
+  def test_redis_prefix_goes_before_the_cache_prefix
+    c = CASES["redis php"]
+    prefixed = c.merge("redis" => c["redis"].transform_keys { |k| "rp:#{k}" })
+    assert_equal 7, lane(prefixed, redis: { "prefix" => "rp:" }).session(request(c["cookie"]))&.user_id
+    assert_nil lane(prefixed).session(request(c["cookie"])), "without it nothing is found"
+  end
+
   # AuthenticateSession: the origin stored the HMAC of the password 'x' (app.php), real Laravel's own
   def test_a_changed_password_ends_the_login
     checking = { "session" => { "driver" => "redis", "cookie" => NAME, "authenticate_session" => true,

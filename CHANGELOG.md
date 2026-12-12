@@ -12,7 +12,9 @@ If you put Laravel's Redis prefix (`database.redis.options.prefix`) into `CACHE_
 writes `redis.prefix` and `cache.prefix`, and the proxy and lanes join them themselves. Left as it was, the prefix is
 applied twice: visitors read as guests, and cache, flags, canary state and rate-limit counters stop matching.
 
-- `CACHE_PREFIX` is Laravel's `cache.prefix` only. `REDIS_PREFIX`, if set for the proxy or a lane, is the Redis prefix.
+- `CACHE_PREFIX` is Laravel's `cache.prefix` only; `REDIS_PREFIX` is the Redis prefix. In the proxy and in
+  `make:lane` scaffolds those variables win over the export; in the Go and Rust libraries the exported value wins
+  (an exported `""` included) and they are read only when the export has no prefix.
 - Go sessions, cache, locks and response-cache tags now include the Redis prefix. A Go lane run without an export and
   without `REDIS_PREFIX` assumes Laravel's default (`<app>-database-`); set `REDIS_PREFIX=` if yours is empty.
 - `laneshift.NewCache` and `NewResponseCache` still take the whole key prefix (Redis prefix + cache prefix).

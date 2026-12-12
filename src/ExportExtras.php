@@ -2,6 +2,7 @@
 
 namespace Laneshift;
 
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Contracts\Session\Middleware\AuthenticatesSessions;
 use Illuminate\Support\ConfigurationUrlParser;
 
@@ -88,9 +89,13 @@ class ExportExtras
 
     private static function authenticatesSessions(): bool
     {
-        $router = app('router');
         try {
-            $used = $router->resolveMiddleware(array_keys($router->getMiddlewareGroups()));
+            // Groups and aliases (`web`, `auth.session`) reach the router only once the HTTP kernel is built, which
+            // artisan does not do by itself. Building it replaces the groups, so read what providers added first.
+            $router = app('router');
+            $added = array_merge([], ...array_values($router->getMiddlewareGroups()));
+            app(HttpKernel::class);
+            $used = $router->resolveMiddleware([...array_keys($router->getMiddlewareGroups()), ...$added]);
             foreach ($router->getRoutes() as $route) {
                 array_push($used, ...array_values($router->gatherRouteMiddleware($route)));
             }
