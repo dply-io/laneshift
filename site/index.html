@@ -38,7 +38,7 @@
     <p class="lede">A proxy sits in front of your app. The routes you pick go to <span data-t="lane">Rust</span>. <span data-t="app">Laravel</span> serves the rest. One domain, no rewrite.</p>
     <div class="install"><pre><code id="inst">composer config repositories.laneshift git https://github.com/dply-io/laneshift
 composer require dply-io/laneshift:dev-main</code></pre><button class="copy" data-copy="#inst">Copy</button></div>
-    <div class="cta"><a class="btn" href="#how">Run it all</a><a class="btn ghost" data-docs href="../docs/quick-start"><span data-t="app">Laravel</span> docs</a><a class="btn ghost" href="../docs/send-work">Send work between languages</a><a class="btn ghost" href="https://github.com/dply-io/laneshift">GitHub</a></div>
+    <div class="cta"><a class="btn" href="#how">Run it all</a><a class="btn ghost" data-docs href="../docs/frameworks/laravel"><span data-t="app">Laravel</span> docs</a><a class="btn ghost" href="../docs/send-work">Send work between languages</a><a class="btn ghost" href="https://github.com/dply-io/laneshift">GitHub</a></div>
     <p class="hint">press <kbd>/</kbd> or <kbd>⌘K</kbd> to jump anywhere</p>
   </div>
   <div class="frame router glow" id="router" aria-label="Animated routing diagram">
@@ -50,7 +50,7 @@ composer require dply-io/laneshift:dev-main</code></pre><button class="copy" dat
 </div></section>
 
 <section id="how"><div class="wrap">
-  <div class="head"><p class="eyebrow"><b>01</b> · run it all</p><h2><span data-t="app">Laravel</span> + <span data-t="lane">Rust</span>, from an empty folder</h2><p>Needs <span id="needs">PHP 8.2+, Composer, Go, Rust</span>. <a data-docs href="../docs/quick-start"><span data-t="app">Laravel</span> docs</a></p></div>
+  <div class="head"><p class="eyebrow"><b>01</b> · run it all</p><h2><span data-t="app">Laravel</span> + <span data-t="lane">Rust</span>, from an empty folder</h2><p>Needs <span id="needs">PHP 8.2+, Composer, Go, Rust</span>. <a data-docs href="../docs/frameworks/laravel"><span data-t="app">Laravel</span> docs</a></p></div>
   <ol class="run" id="run"></ol>
   <details class="demo"><summary>Or just run our <span data-t="app">Laravel</span> demo</summary><div class="shot"><pre data-hl="shell"><code id="demo-cmd"></code></pre><button class="copy" data-copy="#demo-cmd">Copy</button></div><p id="demo-note"></p></details>
   <h3 class="beside-h reveal">Which lane works beside which origin</h3>
@@ -100,7 +100,7 @@ X-Forwarded-*: client address, host, proto
     </div>
     <div class="pane" role="tabpanel" id="c0" aria-labelledby="t0"><pre data-hl="php"><code></code></pre></div>
     <div class="pane" role="tabpanel" id="c1" aria-labelledby="t1" hidden><pre data-hl="rust"><code></code></pre></div>
-    <div class="foot"><span>part of a lane, not a whole program</span><a data-docs href="../docs/quick-start"><span data-t="app">Laravel</span> docs →</a></div>
+    <div class="foot"><span>part of a lane, not a whole program</span><a data-docs href="../docs/frameworks/laravel"><span data-t="app">Laravel</span> docs →</a></div>
   </div>
 </div></section>
 
