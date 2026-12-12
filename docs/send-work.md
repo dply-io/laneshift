@@ -821,7 +821,7 @@ ok, err := cache.Get(r.Context(), "from-adonis", &value)
 ```
 
 ```php [PHP]
-// composer require predis/predis   (put() fails with a plain phpredis client)
+// composer require predis/predis    (or pass a phpredis \Redis client)
 require __DIR__.'/vendor/autoload.php';
 $cache = new Laneshift\Adonis\Cache(new Predis\Client('tcp://127.0.0.1:6379'), '');
 $cache->put('from-php', 'hello from php', 600);
