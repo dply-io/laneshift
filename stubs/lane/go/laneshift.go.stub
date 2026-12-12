@@ -25,8 +25,9 @@ type config struct {
 		URL string `json:"url"`
 	} `json:"lanes"`
 	Redis struct {
-		URL    string `json:"url"`
-		Prefix string `json:"prefix"`
+		URL     string `json:"url"`
+		Prefix  string `json:"prefix"`
+		CacheDB *int   `json:"cache_db"`
 	} `json:"redis"`
 	Cache struct {
 		Prefix string `json:"prefix"`
@@ -47,6 +48,11 @@ func loadConfig() config {
 		json.Unmarshal(raw, &c)
 	}
 	c.Redis.URL = env("REDIS_URL", env("LANESHIFT_REDIS_URL", c.Redis.URL))
+	// REDIS_URL names the server; export-config names the database of Laravel's cache (1 by default), where flags live
+	if u, err := url.Parse(c.Redis.URL); err == nil && u.Host != "" && c.Redis.CacheDB != nil {
+		u.Path = "/" + strconv.Itoa(*c.Redis.CacheDB)
+		c.Redis.URL = u.String()
+	}
 	c.Redis.Prefix = env("REDIS_PREFIX", c.Redis.Prefix)
 	if c.Cache.Prefix = env("CACHE_PREFIX", c.Cache.Prefix); c.Cache.Prefix == "" { // Laravel default: slug(APP_NAME)-cache-
 		c.Cache.Prefix = strings.Trim(regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(strings.ToLower(env("APP_NAME", "Laravel")), "-"), "-") + "-cache-"

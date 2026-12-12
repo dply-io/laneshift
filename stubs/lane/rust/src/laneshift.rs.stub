@@ -28,7 +28,7 @@ impl Config {
         let file_port = lane_url.rsplit(':').next().unwrap_or("").trim_matches('/').to_string();
         Config {
             port: env("PORT").or(Some(file_port).filter(|p| p.parse::<u16>().is_ok())).unwrap_or("7001".into()),
-            redis_url: env("REDIS_URL").or(env("LANESHIFT_REDIS_URL")).unwrap_or(j["redis"]["url"].as_str().unwrap_or("").into()),
+            redis_url: on_db(env("REDIS_URL").or(env("LANESHIFT_REDIS_URL")).unwrap_or(j["redis"]["url"].as_str().unwrap_or("").into()), j["redis"]["cache_db"].as_i64()),
             redis_prefix: env("REDIS_PREFIX").unwrap_or(j["redis"]["prefix"].as_str().unwrap_or("").into()),
             // Laravel default when unset: slug(APP_NAME)-cache-
             cache_prefix: env("CACHE_PREFIX").or(j["cache"]["prefix"].as_str().filter(|p| !p.is_empty()).map(String::from)).unwrap_or_else(|| {
@@ -41,6 +41,14 @@ impl Config {
 
     pub fn listen_addr(&self) -> String {
         format!("{}:{}", env("HOST").unwrap_or("127.0.0.1".into()), self.port)
+    }
+}
+
+/// REDIS_URL names the server; export-config names the database of Laravel's cache (1 by default), where flags live.
+fn on_db(url: String, db: Option<i64>) -> String {
+    match (url.split_once("://"), db) {
+        (Some((scheme, rest)), Some(n)) => format!("{scheme}://{}/{n}", rest.split('/').next().unwrap_or(rest)),
+        _ => url,
     }
 }
 
