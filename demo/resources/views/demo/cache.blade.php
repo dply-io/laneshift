@@ -13,18 +13,18 @@
 <h2>Remember across lanes</h2>
 <p class="sec-sub">The first lane to miss computes the value (a pretend 400 ms job). Everyone after that hits the cache.</p>
 <div class="row"><button id="flush" class="alt">Forget the key (via PHP)</button>
-@foreach (['php','rust','go'] as $l)<button data-rem="{{ $l }}">Remember via {{ $l }}</button>@endforeach</div>
-<div class="lanecols">@foreach (['php','rust','go'] as $l)<x-panel id="rem-{{ $l }}" title="{{ $l }} lane" hint="{{ $l }}: not called yet" />@endforeach</div>
+@foreach (\App\Support\Lane::all() as $l)<button data-rem="{{ $l }}">Remember via {{ $l }}</button>@endforeach</div>
+<div class="lanecols">@foreach (\App\Support\Lane::all() as $l)<x-panel id="rem-{{ $l }}" title="{{ $l }} lane" hint="{{ $l }}: not called yet" />@endforeach</div>
 
 <h2>Write in one lane, read in another</h2>
 <p class="sec-sub">Proof the lanes share one store: whatever the writer saves, the reader returns.</p>
-<div class="row"><input id="val" value="hello from the browser" aria-label="Value"> writer: <select id="w" aria-label="Writer lane"><option>php</option><option>rust</option><option>go</option></select> reader: <select id="r" aria-label="Reader lane"><option>go</option><option>rust</option><option>php</option></select> <button id="wr">Write then read</button></div>
+<div class="row"><input id="val" value="hello from the browser" aria-label="Value"> writer: <select id="w" aria-label="Writer lane"><option>php</option><option>rust</option><option>go</option>@if(config('laneshift.lanes.node'))<option>node</option>@endif</select> reader: <select id="r" aria-label="Reader lane"><option>go</option><option>rust</option><option>php</option>@if(config('laneshift.lanes.node'))<option>node</option>@endif</select> <button id="wr">Write then read</button></div>
 <div class="lanecols"><x-panel id="wout" title="Write" /><x-panel id="rout" title="Read back" /></div>
 <p id="rdiff" class="mut" aria-live="polite"></p>
 
 <h2>Lock contention</h2>
 <p class="sec-sub">A lock lets one lane work while the others back off. Choose who holds it.</p>
-<div class="row">holder: <select id="holder" aria-label="Lock holder"><option>php</option><option>rust</option><option>go</option></select> <button id="lk">Hold the lock 3 s and let the others try</button></div>
+<div class="row">holder: <select id="holder" aria-label="Lock holder"><option>php</option><option>rust</option><option>go</option>@if(config('laneshift.lanes.node'))<option>node</option>@endif</select> <button id="lk">Hold the lock 3 s and let the others try</button></div>
 <div class="lanecols"><x-panel id="lk-php" title="php" /><x-panel id="lk-rust" title="rust" /><x-panel id="lk-go" title="go" /></div>
 
 <x-what>

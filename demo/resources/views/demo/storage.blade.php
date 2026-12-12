@@ -11,7 +11,7 @@
 <li><b>Tamper</b>Open the signed link, then open it with a changed signature.</li>
 </x-steps>
 
-<div class="row"><label>Lane <select id="lane" aria-label="Lane that handles the actions below"><option>php</option><option>rust</option><option>go</option></select></label> <span class="mut">upload, delete, signed links and presign go through this lane; the proxy's <code>X-Laneshift-Lane</code> header says who really answered.</span></div>
+<div class="row"><label>Lane <select id="lane" aria-label="Lane that handles the actions below"><option>php</option><option>rust</option><option>go</option>@if(config('laneshift.lanes.node'))<option>node</option>@endif</select></label> <span class="mut">upload, delete, signed links and presign go through this lane; the proxy's <code>X-Laneshift-Lane</code> header says who really answered.</span></div>
 
 <h2>1. Upload an image</h2>
 <div class="row"><input id="file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" aria-label="Image"> <button id="up">Upload</button></div>
@@ -20,7 +20,7 @@
 <h2>2. The same disk, seen by all three lanes</h2>
 <div class="row"><button id="refresh" class="alt">Refresh the lists</button></div>
 <div class="lanecols">
-  @foreach (['php' => "Storage::disk('public')->files('uploads')", 'rust' => "Disk::list(\"uploads\")", 'go' => "disk.List(\"uploads\")"] as $l => $code)
+  @foreach (['php' => "Storage::disk('public')->files('uploads')", 'rust' => "Disk::list(\"uploads\")", 'go' => "disk.List(\"uploads\")"] + (config('laneshift.lanes.node') ? ['node' => "readdirSync('storage/app/public/uploads')"] : []) as $l => $code)
   <div class="card"><span class="badge {{ $l }}">listed by {{ $l }}</span> <code>{{ $code }}</code><div id="list-{{ $l }}" class="out"><span class="mut">loading…</span></div></div>
   @endforeach
 </div>
@@ -45,7 +45,7 @@ document.getElementById('lane').value = document.getElementById('sb-lane').textC
 const card = f => `<div>${f.image && f.signed_url ? `<img src="${esc(rel(f.signed_url))}" alt="" width="64" height="64" style="object-fit:cover;vertical-align:middle;border-radius:4px"> ` : ''}<code>${esc(f.path)}</code> <span class="mut">${f.bytes} B</span> <button class="alt del" data-p="${esc(f.path)}">delete</button></div>`;
 async function lists() {
   const ttl = document.getElementById('ttl').value;
-  for (const l of ['php', 'rust', 'go']) {
+  for (const l of @json(\App\Support\Lane::all())) {
     const r = await lane(`/lane/${l}/uploads?ttl=${ttl}`); const fs = (r.data && r.data.files) || [];
     if (l === L()) links = fs;
     document.getElementById('list-' + l).innerHTML = fs.length ? fs.map(card).join('') + `<div class="mut">${r.ms.toFixed(1)} ms, answered by <span class="badge ${esc(r.lane)}">${esc(r.lane)}</span></div>` : `<span class="mut">no files yet</span> <span class="mut">(answered by ${esc(r.lane)})</span>`;

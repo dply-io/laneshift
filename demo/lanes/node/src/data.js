@@ -88,7 +88,6 @@ export function productsPage({ request, response }) {
       data: rows.map(toApi),
       links: { first: null, last: null, prev: prev && url(prev), next: next && url(next) },
       meta: { path, per_page: per, next_cursor: next, prev_cursor: prev },
-      lane: LANE,
     })
   }
 
@@ -117,7 +116,7 @@ export function productsPage({ request, response }) {
       path, per_page: per, to, total,
     }
   }
-  return response.header('x-served-by', LANE).send({ data, links, meta, lane: LANE })
+  return response.header('x-served-by', LANE).send({ data, links, meta })
 }
 
 // ---- proxy response cache ----------------------------------------------------------------------
