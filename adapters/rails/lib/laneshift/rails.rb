@@ -6,6 +6,10 @@ require "fileutils"
 module Laneshift
   Error = Class.new(StandardError)
 
+  # Controllers that log someone in or out, register them or change their password: Rails' own authentication and Devise.
+  # No lane may serve their routes. The proxy has the conventional paths built in; the export adds this app's URIs.
+  AUTH_CONTROLLERS = %r{\Adevise[/_]|(\A|/)(sessions|passwords|registrations|confirmations|unlocks|omniauth_callbacks)\z}
+
   class Config
     ROUTE_OPTIONS = %i[methods shadow shadow_lane rate_limit canary cache].freeze
     # Only Rails can serve these, whatever a wider rule says.
@@ -92,7 +96,15 @@ module Laneshift
   module Export
     class << self
       def call(app = ::Rails.application)
-        Laneshift.config.proxy_config.merge("rails" => rails_section(app))
+        app.reload_routes_unless_loaded if app.respond_to?(:reload_routes_unless_loaded)
+        config = Laneshift.config.proxy_config
+        config.merge("pins" => config["pins"] + auth_pins(app), "rails" => rails_section(app))
+      end
+
+      # No "methods": sign-out and password changes arrive as POST with `_method`.
+      def auth_pins(app)
+        app.routes.routes.select { |r| r.defaults[:controller].to_s.match?(AUTH_CONTROLLERS) }.flat_map { |r| globs(r.path.spec.to_s) }
+          .uniq.sort.map { |path| { "path" => path, "reason" => "auth" } }
       end
 
       def write(path, app = ::Rails.application)
@@ -105,6 +117,15 @@ module Laneshift
       end
 
       private
+        # "(/:locale)/passwords/:token(.:format)" -> "/passwords/*" and "/*/passwords/*"
+        def globs(spec)
+          spec = spec.delete_suffix("(.:format)")
+          without, with = spec.dup, spec.dup
+          nil while without.gsub!(/\([^()]*\)/, "")
+          nil while with.gsub!(/\(([^()]*)\)/, '\1')
+          [ without, with ].map { |p| "/#{p.gsub(/[:*]\w+/, '*')}".squeeze("/") }
+        end
+
         def rails_section(app)
           check_cookies(app)
           store = session_store(app)

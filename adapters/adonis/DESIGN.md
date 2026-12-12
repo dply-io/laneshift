@@ -75,8 +75,8 @@ its own copy after a lane writes, because lanes do not publish on bentocache's b
 ## Proxy
 
 The export names AdonisJS as the proxy's `origin`, under the lane name `node` unless `origin`
-says otherwise, so it serves every unmatched route. Declare `pins` for what only it can serve
-(login, logout): pinned paths never move.
+says otherwise, so it serves every unmatched route. The export pins the conventional login, logout,
+registration and password paths; declare `pins` for anything else only it can serve. Pinned paths never move.
 
 A route moves when the lane implements the same path: change `routes`, export, and the proxy
 reloads. `canary` and `shadow_lane` work between any two lanes (the proxy recognises

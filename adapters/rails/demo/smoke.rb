@@ -123,9 +123,16 @@ ensure
   File.write(CONFIG, original)
 end
 
+res = browser.get("/session/new")
+check "/session/new is pinned to Rails as an auth route", res["x-laneshift-lane"] == ORIGIN && res["x-laneshift-pinned"] == "auth", res["x-laneshift-pinned"]
+
 stolen = browser.cookies.dup
 res = browser.post("/session", form: { _method: "delete", authenticity_token: form_token(home.body, "/session") })
 check "rails: sign out", res.code == "303", res.code
+LANES.each do |lane|
+  res = browser.get("/#{lane}/whoami")
+  check "#{lane}: a guest after sign-out", res.code == "401", res.code
+end
 thief = Browser.new
 thief.cookies = stolen
 LANES.each do |lane|

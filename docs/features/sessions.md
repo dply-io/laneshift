@@ -63,6 +63,18 @@ await fetch('/account', { method: 'POST', headers: { 'X-XSRF-TOKEN': token } }).
 
 You see your user id. Without the header you get `419`. Still a guest, or a `500`? Check `APP_KEY`, the key prefixes, and that you ran `export-config` since changing the session settings.
 
+## Login and logout stay on the origin
+
+Lanes read sessions. They never log anyone in or out, and never change a password: that is your framework's code (hooks, listeners, 2FA, lockout), and a lane would skip it. So login, logout, registration and password routes always go to the origin, even if a route rule, the fallback lane, a canary or `X-Laneshift-Force-Lane` says otherwise. The proxy answers them with `X-Laneshift-Pinned: auth`.
+
+- The usual paths of Laravel, Rails, Devise and AdonisJS are built into the proxy.
+- The export adds your app's own: in Laravel by route name (`login`, `logout`, `register`, `password.*`, ...) or auth controller, in Rails by auth controller.
+- Anything else, list in `pins` with `'reason' => 'auth'` (`config/laneshift.php`).
+
+The Caddy, nginx and Traefik snippets from `laneshift:proxy` keep these paths on PHP too (other pins work only in `laneshift-proxy`).
+
+A logout ends the session in every lane, and a copy of the old cookie is a guest, wherever the session is stored on the server (Laravel `redis` or `database`; Rails authentication; AdonisJS `redis` or `database`). With AdonisJS's `cookie` session store, or Devise on Rails' cookie store, nothing can revoke a copied cookie, on any server.
+
 ## Try it
 
 <SessionCookieLab/>

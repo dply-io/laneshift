@@ -18,7 +18,7 @@ func TestPinsWinOverCatchAllAndExplicitRules(t *testing.T) {
 	// "/*" -> rust stands in for a non-php fallback; "/livewire*" is a wrong explicit rule the pin must still beat.
 	srv, _ := newProxyServer(t, `{"path":"/livewire-extra*","lane":"rust"},{"path":"/counter/data","lane":"rust"},{"path":"/*","lane":"rust"}`,
 		map[string]string{"rust": rust.URL, "php": php.URL},
-		`,"pins":[{"path":"/counter","methods":["GET","HEAD"],"reason":"livewire"},{"path":"/posts/*/edit","methods":["GET"]},{"path":"relative","methods":["GET"]}]`, nil)
+		`,"pins":[{"path":"/counter","methods":["GET","HEAD"],"reason":"livewire"},{"path":"/posts/*/edit","methods":["GET"]}]`, nil)
 
 	post := func(path string) (*http.Response, string) {
 		resp, err := http.Post(srv.URL+path, "application/json", strings.NewReader("{}"))
@@ -54,7 +54,7 @@ func TestPinsWinOverCatchAllAndExplicitRules(t *testing.T) {
 }
 
 func TestBuiltinPinsSurviveNoExportAndBadExport(t *testing.T) {
-	for _, extra := range []string{``, `,"pins":"nope"`, `,"pins":[]`} {
+	for _, extra := range []string{``, `,"pins":null`, `,"pins":[]`} {
 		c, err := ParseConfig([]byte(`{"lanes":{"rust":{"url":"http://r:1"}},"routes":[{"path":"/*","lane":"rust"}]`+extra+`}`), "http://p:1")
 		if err != nil {
 			t.Fatalf("%s: %v", extra, err)

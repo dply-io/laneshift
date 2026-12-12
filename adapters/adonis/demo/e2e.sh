@@ -83,7 +83,10 @@ for driver in cookie redis database; do
   for lane in node $LANES; do
     cookie=(-H "cookie: laneshift_lane=$lane")
     check "switcher cookie moves /whoami to $lane" "$lane" "$(served_by "${cookie[@]}" $PROXY/whoami)"
-    check "with cookie=$lane, /login stays on the origin" 'node' "$(served_by "${cookie[@]}" $PROXY/login)"
+    for path in /login /logout; do
+      check "with cookie=$lane, $path stays on the origin" 'node' "$(served_by "${cookie[@]}" $PROXY$path)"
+      [ $lane = node ] || check "forced $lane, $path stays on the origin" 'node' "$(served_by -X POST -H "X-Laneshift-Force-Lane: $lane" $PROXY$path)"
+    done
     page=$(as $lane $PROXY/console)
     check "$lane renders the console" "data-lane=\"$lane\"" "$page"
     check "$lane console shows the user" 'id="email">demo@example.com</dd>' "$page"
@@ -155,11 +158,21 @@ for driver in cookie redis database; do
   for lane in $LANES; do
     check "$lane sees the logout" '[401]' "$(as $lane $PROXY/whoami)"
   done
-  # A stateful store forgets the old id; the cookie store cannot revoke a copied cookie.
+  check "node sees the logout" '"userId":null' "$(req $PROXY/whoami)"
+  # A stateful store forgets the old id. The cookie store keeps the whole session in the cookie, so nothing (AdonisJS
+  # included) can revoke a copied one: assert that, rather than skip it, so the limit stays visible.
+  replay() { curl -sS -m 5 -b "$WORK/before-logout" -w ' [%{http_code}]' -H "X-Laneshift-Force-Lane: $1" $PROXY/whoami; }
+  for lane in $LANES; do
+    if [ "$driver" != cookie ]; then
+      check "old cookie is dead in $lane" '[401]' "$(replay $lane)"
+    else
+      check "cookie store CANNOT revoke: a replayed old cookie is still logged in ($lane)" '"userId":"1"' "$(replay $lane)"
+    fi
+  done
   if [ "$driver" != cookie ]; then
-    for lane in $LANES; do
-      check "old cookie is dead in $lane" '[401]' "$(curl -sS -m 5 -b "$WORK/before-logout" -w ' [%{http_code}]' -H "X-Laneshift-Force-Lane: $lane" $PROXY/whoami)"
-    done
+    check "old cookie is a guest in node" '"userId":null' "$(replay node)"
+  else
+    check "cookie store CANNOT revoke: a replayed old cookie is still logged in (node)" '"userId":1' "$(replay node)"
   fi
   stop
 done

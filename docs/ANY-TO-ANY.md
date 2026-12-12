@@ -124,4 +124,5 @@ or `*-session` if sticky canary matters (there is no setting for other names yet
 | Framework equivalents (Hotwire/Turbo server rendering, Edge templates) | same: pinned to the origin unless reimplemented |
 | Third-party packages' own routes (admin panels, OAuth servers) | no handler exists elsewhere |
 
-Login, logout, CSRF minting and flash are movable only once `session-write`/`csrf-mint` exist and pass vectors.
+CSRF minting and flash are movable only once `session-write`/`csrf-mint` exist and pass vectors. Login, logout,
+registration and password routes are not movable: the proxy pins them to the origin.
