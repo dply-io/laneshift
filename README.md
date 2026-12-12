@@ -204,7 +204,7 @@ Verified from a clean clone on macOS 27 (arm64) with PHP 8.5, Go 1.26.4, Rust 1.
 **Needs:** Laravel 11, 12 or 13. On a new Laravel 13 app, lanes that read sessions need [two settings changed](docs/compatibility.md#sessions-on-a-new-laravel-13-app). The package is not on Packagist, so point Composer at this repository:
 
 ```bash
-composer config repositories.laneshift vcs https://github.com/dply-io/laneshift
+composer config repositories.laneshift git https://github.com/dply-io/laneshift
 composer require dply-io/laneshift:dev-main
 php artisan laneshift:install        # config/laneshift.php, lanes/rust, lanes/go
 (cd vendor/dply-io/laneshift/proxy && go build -o ~/.local/bin/laneshift-proxy .)   # any directory on your PATH
@@ -239,7 +239,7 @@ Early. The only release is `v0.1.0`, nothing is published to Packagist or crates
 - **Livewire** components always run on PHP.
 - **Inertia:** no scroll or live props, `rescue` or SSR; session writes need the Redis driver.
 - **Storage and broadcasting:** S3 is tested against an in-process fake and event signing against `pusher-php-server`; not tried against MinIO or a real Reverb.
-- **Demo and site:** the demo serves PHP with `artisan serve` and has a switch that makes a lane fail on purpose to show rollback. The route animation on the marketing site is simulated, and its `composer require` line will not work until the package is published.
+- **Demo and site:** the demo serves PHP with `artisan serve` and has a switch that makes a lane fail on purpose to show rollback. The route animation on the marketing site is simulated.
 - **Benchmarks** in [`docs/bench/results.json`](docs/bench/results.json) come from one machine running PHP's development server. Do not read them as production numbers.
 - **License:** MIT, see [LICENSE](LICENSE).
 

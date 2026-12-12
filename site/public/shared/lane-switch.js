@@ -76,6 +76,8 @@
     document.cookie = `${state.cookie}=${lane}; Path=/; Max-Age=${lane ? 31536000 : 0}; SameSite=Lax`
     state.lane = lane || state.configured
     state.source = lane ? 'cookie' : 'config'
+    // rust/go also pick the language the site and docs are written for (php/node/rails here are servers, not that choice)
+    if (lane === 'rust' || lane === 'go') try { localStorage.setItem('ls-lane', lane) } catch {}
     paint()
   }
   select.addEventListener('change', () => {

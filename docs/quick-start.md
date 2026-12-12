@@ -8,7 +8,7 @@ and a Rust toolchain if you use a Rust lane.
 The package is not on Packagist yet, so point Composer at the repository:
 
 ```bash
-composer config repositories.laneshift vcs https://github.com/dply-io/laneshift
+composer config repositories.laneshift git https://github.com/dply-io/laneshift
 composer require dply-io/laneshift:dev-main
 php artisan laneshift:install
 (cd vendor/dply-io/laneshift/proxy && go build -o ~/.local/bin/laneshift-proxy .)   # any directory on your PATH
