@@ -7,7 +7,7 @@ import { sessionOf, userOf } from './laravel.js'
 import { escape } from './html.js'
 
 let manifest, mtime
-function load() {
+export function load() {
   const file = path.join(PAGES_DIR, 'manifest.json')
   try {
     const at = statSync(file).mtimeMs // re-read when `demo:export-pages` runs again
@@ -49,6 +49,15 @@ export async function boot({ request, response }) {
   return true
 }
 
+/** An exported page with the request's CSRF token, user and lane filled in. */
+export async function fill(request, set) {
+  const session = await sessionOf(request)
+  const user = userOf(session)
+  const values = { __LS_CSRF__: escape(session?.csrfToken ?? ''), __LS_EMAIL__: escape(user?.email ?? ''), __LS_UID__: user ? String(user.id) : '', __LS_LANE__: LANE }
+  const html = readFileSync(path.join(PAGES_DIR, user ? set.user : set.guest), 'utf8')
+  return html.replace(/__LS_(CSRF|EMAIL|UID|LANE)__/g, (name) => values[name])
+}
+
 /** 503, never 404: the proxy retries a failed fallback GET on PHP, which has the real answer. */
 const notMine = (response, why) => response.status(503).send({ lane: LANE, error: why })
 
@@ -68,12 +77,8 @@ export async function serve(ctx) {
   const set = Object.hasOwn(m.pages, url) && m.pages[url]
   if (set) {
     if (await boot(ctx)) return
-    const session = await sessionOf(request)
-    const user = userOf(session)
-    const values = { __LS_CSRF__: escape(session?.csrfToken ?? ''), __LS_EMAIL__: escape(user?.email ?? ''), __LS_UID__: user ? String(user.id) : '', __LS_LANE__: LANE }
-    const html = readFileSync(path.join(PAGES_DIR, user ? set.user : set.guest), 'utf8')
     response.header('content-type', 'text/html; charset=UTF-8').header('cache-control', 'no-cache, private')
-    return response.send(html.replace(/__LS_(CSRF|EMAIL|UID|LANE)__/g, (name) => values[name]))
+    return response.send(await fill(request, set))
   }
   for (const rule of m.static) {
     if (rule.exact && rule.exact === url && isFile(rule.file)) return sendFile(response, url, rule.file)
