@@ -14,7 +14,7 @@ Take the app down or turn a feature on from PHP, and your Rust and Go routes fol
 app(\Laneshift\Flags::class)->enabled('new-checkout', user: $request->user()?->id);
 ```
 ```rust [Rust]
-// in a `make:lane` project: `artisan down` already works, and flags are one call ("" = guest)
+// in a `make:lane` project: flags are one call ("" = guest)
 let on = laneshift::flag_enabled(&cfg, "new-checkout", "42").unwrap_or(false);
 ```
 ```go [Go]
@@ -26,7 +26,7 @@ on := features.Enabled(r.Context(), "new-checkout", laneshift.Who{UserID: "42"})
 ```
 :::
 
-Flags need a Redis cache store, and `REDIS_URL` on its database (`REDIS_CACHE_DB`). For Redis key names, Rust reads `REDIS_PREFIX` and `CACHE_PREFIX`. Go's cache takes the whole prefix (connection prefix plus cache prefix) in `CACHE_PREFIX`.
+Flags need a Redis cache store on the same database as `REDIS_URL` (`REDIS_CACHE_DB`). For Redis key names, Rust reads `REDIS_PREFIX` and `CACHE_PREFIX`. Go's cache takes the whole prefix (connection prefix plus cache prefix) in `CACHE_PREFIX`.
 
 In Rust, do not use the `laneshift` crate's `flags()` yet: it reads a flag set from PHP as on, even when it is off.
 
