@@ -110,15 +110,19 @@ bin/rails generate laneshift:install
 bin/rails laneshift:export
 
 # the proxy, built from a clone
-git clone https://github.com/dply-io/laneshift ../laneshift
+# (put it on your PATH)
+git clone \
+  https://github.com/dply-io/laneshift \
+  ../laneshift
 (cd ../laneshift/proxy &amp;&amp; go build \
-  -o ~/.local/bin/laneshift-proxy .)  # on your PATH</code></pre></li>
+  -o ~/.local/bin/laneshift-proxy .)</code></pre></li>
         <li><span class="n">STEP 02</span><h3>Start the lanes and the proxy</h3><p>One terminal each. No lanes are scaffolded here: <code>lanes/rust</code> and <code>lanes/go</code> are your own programs, listening on the ports in the config.</p><pre data-hl="shell"><code>bin/rails server -p 3000      # Rails :3000
 (cd lanes/rust &amp;&amp; cargo run)  # Rust  :7001
 (cd lanes/go &amp;&amp; go run .)     # Go    :7002
 laneshift-proxy --listen 127.0.0.1:8080 \
   --config storage/laneshift/config.json</code></pre></li>
-        <li><span class="n">STEP 03</span><h3>Check, then cut over</h3><p>Ask the proxy for every lane's health, and see which lane answered. From a clone, <code>adapters/rails/demo/run.sh</code> runs a whole demo with both lanes.</p><pre data-hl="shell"><code>curl http://127.0.0.1:8080/__laneshift/health
+        <li><span class="n">STEP 03</span><h3>Check, then cut over</h3><p>Ask the proxy for every lane's health, and see which lane answered. From a clone, <code>adapters/rails/demo/run.sh</code> runs a whole demo with both lanes.</p><pre data-hl="shell"><code>curl \
+  http://127.0.0.1:8080/__laneshift/health
 curl -i http://127.0.0.1:8080/search
 # X-Laneshift-Lane: rust</code></pre></li>
       </ol>
@@ -141,9 +145,11 @@ export default defineConfig({
   ],
 })</code></pre>
       <ol class="steps">
-        <li><span class="n">STEP 01</span><h3>Describe the lanes</h3><p>AdonisJS 7. Install the package from a clone, configure it, export the map as JSON.</p><pre data-hl="shell"><code>git clone https://github.com/dply-io/laneshift ../laneshift
+        <li><span class="n">STEP 01</span><h3>Describe the lanes</h3><p>AdonisJS 7. From a clone, build the proxy (onto your PATH) and install the package. Configure, export the map as JSON.</p><pre data-hl="shell"><code>git clone \
+  https://github.com/dply-io/laneshift \
+  ../laneshift
 (cd ../laneshift/proxy &amp;&amp; go build \
-  -o ~/.local/bin/laneshift-proxy .)  # on your PATH
+  -o ~/.local/bin/laneshift-proxy .)
 npm install --install-links \
   file:../laneshift/adapters/adonis/package
 node ace configure laneshift-adonis
@@ -154,7 +160,8 @@ node ace laneshift:export-config</code></pre></li>
 (cd lanes/go &amp;&amp; go run .)     # Go       :7002
 laneshift-proxy --listen 127.0.0.1:8080 \
   --config tmp/laneshift/config.json</code></pre></li>
-        <li><span class="n">STEP 03</span><h3>Check, then cut over</h3><p>Ask the proxy for every lane's health, and see which lane answered. From a clone, <code>adapters/adonis/demo/run.sh</code> runs a whole demo with both lanes.</p><pre data-hl="shell"><code>curl http://127.0.0.1:8080/__laneshift/health
+        <li><span class="n">STEP 03</span><h3>Check, then cut over</h3><p>Ask the proxy for every lane's health, and see which lane answered. From a clone, <code>adapters/adonis/demo/run.sh</code> runs a whole demo with both lanes.</p><pre data-hl="shell"><code>curl \
+  http://127.0.0.1:8080/__laneshift/health
 curl -i http://127.0.0.1:8080/search
 # X-Laneshift-Lane: rust</code></pre></li>
       </ol>

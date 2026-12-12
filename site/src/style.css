@@ -208,7 +208,7 @@ section{padding:72px 0;border-top:1px solid var(--border)}
 .code .pane[hidden]{display:none}
 .code .steps{border:0;border-top:1px solid var(--border);border-radius:0}
 .code .steps{grid-template-columns:minmax(0,1fr)}
-.code .steps>li+li{border-left:0;border-top:1px solid var(--border)}
+@media(min-width:860px){.code .steps{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .code .steps pre{padding:10px 12px;font-size:12px}
 .beside-h{margin:28px 0 12px;font-size:1.15rem;letter-spacing:-.03em}
 tbody tr:last-child th{border-bottom:0}
