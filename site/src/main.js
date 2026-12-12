@@ -213,7 +213,7 @@ const READ = 'read-only session, CSRF check'
 const BESIDE = {
   Laravel: { Rust: 'yes', Go: 'yes', Rails: READ, AdonisJS: READ },
   Rails: { Rust: 'yes', Go: 'yes', Laravel: READ, AdonisJS: READ },
-  AdonisJS: { Rust: 'yes', Go: 'yes' },
+  AdonisJS: { Rust: 'yes', Go: 'yes', Laravel: READ, Rails: READ },
 }
 const LANES = ['Rust', 'Go', 'Laravel', 'Rails', 'AdonisJS']
 $('#beside').innerHTML = `<thead><tr><th scope="col">origin \\ lane</th>${LANES.map(l => `<th scope="col">${l}</th>`).join('')}</tr></thead><tbody>${Object.entries(BESIDE).map(([origin, can]) => `<tr><th scope="row">${origin}</th>${LANES.map(l => `<td>${can[l] || (l === origin ? '—' : 'not yet')}</td>`).join('')}</tr>`).join('')}</tbody>`
