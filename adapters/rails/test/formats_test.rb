@@ -20,6 +20,11 @@ class FormatsTest < Minitest::Test
     assert_equal SERIALIZED.b, Laneshift::PHP.serialize(value).b
   end
 
+  def test_exact_unserialize_refuses_enums
+    assert_equal "A:b", Laneshift::PHP.unserialize('E:3:"A:b";')
+    assert_raises(Laneshift::Error) { Laneshift::PHP.unserialize('E:3:"A:b";', exact: true) }
+  end
+
   def test_exact_unserialize_round_trips_objects
     [ SERIALIZED, ERROR_BAG ].each do |raw|
       assert_equal raw.b, Laneshift::PHP.serialize(Laneshift::PHP.unserialize(raw, exact: true)).b

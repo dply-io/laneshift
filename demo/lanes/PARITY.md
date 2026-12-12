@@ -32,7 +32,8 @@ outside `/lane/*` are pinned to PHP.
 
 Limits: the Rails socket only receives what Rails itself broadcasts (nothing sent from PHP, Rust or Go). The
 `signature_verified` in a broadcast reply is the sender re-computing its own HMAC, as on the PHP side: no separate
-receiver checks it. The Rust and Go queue endpoints accept `rails` even when the lane was skipped; such a job waits.
+receiver checks it. A session holding a PHP enum cannot be rewritten by Rails (the Inertia page would 500; the demo
+stores none). The Rust and Go queue endpoints accept `rails` even when the lane was skipped; such a job waits.
 
 ## Go lane (ws15-parity-go)
 
