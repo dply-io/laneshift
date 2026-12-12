@@ -69,15 +69,120 @@
 </div></section>
 
 <section id="how"><div class="wrap">
-  <div class="head reveal"><p class="eyebrow"><b>02</b> · how it works</p><h2>One domain, three lanes</h2><p>Every request hits the proxy first. The route map decides which lane answers. Lanes are plain HTTP servers on localhost; they read the same Laravel session and Redis keys as PHP.</p></div>
-  <ol class="steps reveal">
-    <li><span class="n">STEP 01</span><h3>Describe the lanes</h3><p>One PHP config assigns paths and methods to lanes. Rust and Go read the same map, exported as JSON.</p><pre data-hl="shell"><code>php artisan laneshift:install
+  <div class="head reveal"><p class="eyebrow"><b>02</b> · how it works</p><h2>One domain, three lanes</h2><p>Every request hits the proxy first. The route map decides which lane answers. Lanes are plain HTTP servers on localhost; they read your app's session and cache. Pick your framework.</p></div>
+  <div class="frame code reveal" id="howbox">
+    <div class="tabs" role="tablist" aria-label="Framework">
+      <button role="tab" id="h0" aria-selected="true" aria-controls="w0">Laravel</button>
+      <button role="tab" id="h1" aria-selected="false" aria-controls="w1" tabindex="-1">Rails</button>
+      <button role="tab" id="h2" aria-selected="false" aria-controls="w2" tabindex="-1">AdonisJS</button>
+    </div>
+    <div class="pane" role="tabpanel" id="w0" aria-labelledby="h0">
+      <div class="bar">config/laneshift.php<span class="sp">route map</span></div>
+<pre data-hl="php"><code>return [
+  'lanes' =&gt; [
+    'rust' =&gt; ['url' =&gt; 'http://127.0.0.1:7001'],
+    'go'   =&gt; ['url' =&gt; 'http://127.0.0.1:7002'],
+  ],
+  // first match wins; PHP is the fallback
+  'routes' =&gt; [
+    ['path' =&gt; '/search*',  'lane' =&gt; 'rust'],
+    ['path' =&gt; '/export/*', 'lane' =&gt; 'go', 'methods' =&gt; ['GET', 'POST']],
+  ],
+];</code></pre>
+      <ol class="steps">
+        <li><span class="n">STEP 01</span><h3>Describe the lanes</h3><p>Install writes the config and two starter lanes. Export it as JSON for the proxy and the lanes.</p><pre data-hl="shell"><code>composer config repositories.laneshift \
+  vcs https://github.com/dply-io/laneshift
+composer require dply-io/laneshift:dev-main
+php artisan laneshift:install
+(cd vendor/dply-io/laneshift/proxy &amp;&amp; go build \
+  -o ~/.local/bin/laneshift-proxy .)  # on your PATH
+# add your routes to the config, then:
 php artisan laneshift:export-config</code></pre></li>
-    <li><span class="n">STEP 02</span><h3>Put the proxy in front</h3><p>Run the small Go proxy, or generate Caddy, Nginx or Traefik rules from the same map.</p><pre data-hl="shell"><code>laneshift-proxy --listen :8080 \
+        <li><span class="n">STEP 02</span><h3>Start the lanes and the proxy</h3><p>One terminal each, or <code>php artisan laneshift:dev</code> for all of them. Caddy, Nginx or Traefik rules can replace the proxy.</p><pre data-hl="shell"><code>php artisan serve             # PHP  :8000
+(cd lanes/rust &amp;&amp; cargo run)  # Rust :7001
+(cd lanes/go &amp;&amp; go run .)     # Go   :7002
+laneshift-proxy --listen 127.0.0.1:8080 \
   --config storage/laneshift/config.json \
   --php http://127.0.0.1:8000</code></pre></li>
-    <li><span class="n">STEP 03</span><h3>Check, then cut over</h3><p>Doctor audits config, session driver, tables, lane health and proxy rules. Shadow mode diffs before users see anything.</p><pre data-hl="shell"><code>php artisan laneshift:doctor</code></pre></li>
-  </ol>
+        <li><span class="n">STEP 03</span><h3>Check, then cut over</h3><p>Doctor audits config, session driver, tables, lane health and proxy rules. Shadow mode diffs before users see anything.</p><pre data-hl="shell"><code>php artisan laneshift:doctor</code></pre></li>
+      </ol>
+    </div>
+    <div class="pane" role="tabpanel" id="w1" aria-labelledby="h1" hidden>
+      <div class="bar">config/initializers/laneshift.rb<span class="sp">route map</span></div>
+<pre data-hl="php"><code>Laneshift.configure do |c|
+  c.rails_url = ENV.fetch("LANESHIFT_RAILS_URL", "http://127.0.0.1:3000")
+  c.lane :rust, "http://127.0.0.1:7001"
+  c.lane :go,   "http://127.0.0.1:7002"
+  # first match wins; Rails is the fallback
+  c.route "/search*", :rust
+  c.route "/export/*", :go, methods: %w[GET POST]
+end</code></pre>
+      <ol class="steps">
+        <li><span class="n">STEP 01</span><h3>Describe the lanes</h3><p>Add the gem, generate the initializer, export it as JSON. The file holds cookie keys: keep it out of git.</p><pre data-hl="shell"><code># Gemfile
+gem "laneshift-rails",
+  git: "https://github.com/dply-io/laneshift",
+  glob: "adapters/rails/*.gemspec"
+
+# terminal
+bundle install
+bin/rails generate laneshift:install
+# add your lanes and routes, then:
+bin/rails laneshift:export
+
+# the proxy, built from a clone
+git clone https://github.com/dply-io/laneshift ../laneshift
+(cd ../laneshift/proxy &amp;&amp; go build \
+  -o ~/.local/bin/laneshift-proxy .)  # on your PATH</code></pre></li>
+        <li><span class="n">STEP 02</span><h3>Start the lanes and the proxy</h3><p>One terminal each. No lanes are scaffolded here: <code>lanes/rust</code> and <code>lanes/go</code> are your own programs, listening on the ports in the config.</p><pre data-hl="shell"><code>bin/rails server -p 3000      # Rails :3000
+(cd lanes/rust &amp;&amp; cargo run)  # Rust  :7001
+(cd lanes/go &amp;&amp; go run .)     # Go    :7002
+laneshift-proxy --listen 127.0.0.1:8080 \
+  --config storage/laneshift/config.json</code></pre></li>
+        <li><span class="n">STEP 03</span><h3>Check, then cut over</h3><p>Ask the proxy for every lane's health, and see which lane answered. From a clone, <code>adapters/rails/demo/run.sh</code> runs a whole demo with both lanes.</p><pre data-hl="shell"><code>curl http://127.0.0.1:8080/__laneshift/health
+curl -i http://127.0.0.1:8080/search
+# X-Laneshift-Lane: rust</code></pre></li>
+      </ol>
+    </div>
+    <div class="pane" role="tabpanel" id="w2" aria-labelledby="h2" hidden>
+      <div class="bar">config/laneshift.ts<span class="sp">route map</span></div>
+<pre data-hl="php"><code>import env from '#start/env'
+import { defineConfig } from 'laneshift-adonis'
+
+export default defineConfig({
+  app_url: env.get('APP_URL'),
+  lanes: {
+    rust: { url: 'http://127.0.0.1:7001' },
+    go: { url: 'http://127.0.0.1:7002' },
+  },
+  // first match wins; AdonisJS is the fallback
+  routes: [
+    { path: '/search*', lane: 'rust' },
+    { path: '/export/*', lane: 'go', methods: ['GET', 'POST'] },
+  ],
+})</code></pre>
+      <ol class="steps">
+        <li><span class="n">STEP 01</span><h3>Describe the lanes</h3><p>AdonisJS 7. Install the package from a clone, configure it, export the map as JSON.</p><pre data-hl="shell"><code>git clone https://github.com/dply-io/laneshift ../laneshift
+(cd ../laneshift/proxy &amp;&amp; go build \
+  -o ~/.local/bin/laneshift-proxy .)  # on your PATH
+npm install --install-links \
+  file:../laneshift/adapters/adonis/package
+node ace configure laneshift-adonis
+# add your routes to the config, then:
+node ace laneshift:export-config</code></pre></li>
+        <li><span class="n">STEP 02</span><h3>Start the lanes and the proxy</h3><p>One terminal each, AdonisJS first: the proxy will not start while it is down. No lanes are scaffolded here: <code>lanes/rust</code> and <code>lanes/go</code> are your own programs, listening on the ports in the config.</p><pre data-hl="shell"><code>npm run dev                   # AdonisJS :3333
+(cd lanes/rust &amp;&amp; cargo run)  # Rust     :7001
+(cd lanes/go &amp;&amp; go run .)     # Go       :7002
+laneshift-proxy --listen 127.0.0.1:8080 \
+  --config tmp/laneshift/config.json</code></pre></li>
+        <li><span class="n">STEP 03</span><h3>Check, then cut over</h3><p>Ask the proxy for every lane's health, and see which lane answered. From a clone, <code>adapters/adonis/demo/run.sh</code> runs a whole demo with both lanes.</p><pre data-hl="shell"><code>curl http://127.0.0.1:8080/__laneshift/health
+curl -i http://127.0.0.1:8080/search
+# X-Laneshift-Lane: rust</code></pre></li>
+      </ol>
+    </div>
+  </div>
+  <h3 class="beside-h reveal">Which lane works beside which origin</h3>
+  <div class="tablewrap reveal"><table id="beside"></table></div>
+  <p class="subnote reveal">The origin is your app, the one that answers everything you have not moved. Only the origin can log a user in or write the session. One exception: beside Laravel, Rust and Go Inertia lanes can write flash data (Redis sessions only).</p>
   <div class="hdrs reveal">
     <div class="frame"><div class="bar">proxy → lane · headers added</div><pre class="jl" data-hl="http">X-Laneshift-Lane: rust
 X-Laneshift-Request-Id: &lt;id&gt;

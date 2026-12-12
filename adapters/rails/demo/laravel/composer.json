@@ -1,0 +1,8 @@
+{
+    "require": {
+        "laravel/framework": "^12.0",
+        "dply-io/laneshift-rails": "*@dev"
+    },
+    "repositories": [{ "type": "path", "url": "../../php" }],
+    "config": { "sort-packages": true }
+}

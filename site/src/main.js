@@ -195,14 +195,28 @@ function render() {
 ;[mapEl, pathEl, methEl].forEach(e => e.addEventListener('input', render)); render()
 mapEl.addEventListener('input', () => syncTiles(true)); syncTiles(false)
 
-/* ---------- code tabs ---------- */
-const tabs = $$('[role=tab]', $('#codebox'))
-function pick(i) {
-  tabs.forEach((t, j) => { t.setAttribute('aria-selected', i === j); t.tabIndex = i === j ? 0 : -1; $('#' + t.getAttribute('aria-controls')).hidden = i !== j })
-  tabs[i].focus()
+/* ---------- tabs: framework switcher and code examples ---------- */
+function tabbed(box) {
+  const tabs = $$('[role=tab]', box)
+  function pick(i) {
+    tabs.forEach((t, j) => { t.setAttribute('aria-selected', i === j); t.tabIndex = i === j ? 0 : -1; $('#' + t.getAttribute('aria-controls')).hidden = i !== j })
+    tabs[i].focus()
+  }
+  tabs.forEach((t, i) => { t.addEventListener('click', () => pick(i)); t.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); pick((i + d + tabs.length) % tabs.length) } else if (e.key === 'Home') pick(0), e.preventDefault(); else if (e.key === 'End') pick(tabs.length - 1), e.preventDefault() }) })
 }
-tabs.forEach((t, i) => { t.addEventListener('click', () => pick(i)); t.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); pick((i + d + tabs.length) % tabs.length) } else if (e.key === 'Home') pick(0), e.preventDefault(); else if (e.key === 'End') pick(tabs.length - 1), e.preventDefault() }) })
-$$('.pane', $('#codebox')).forEach((p, i) => { if (i) p.hidden = true })
+tabbed($('#howbox'))
+tabbed($('#codebox'))
+
+/* ---------- which lane works beside which origin ---------- */
+// One row per origin. When a combination lands, add the lane to its origin's row: 'yes', or what it is limited to.
+const READ = 'read-only session, CSRF check'
+const BESIDE = {
+  Laravel: { Rust: 'yes', Go: 'yes', Rails: READ, AdonisJS: READ },
+  Rails: { Rust: 'yes', Go: 'yes', Laravel: READ, AdonisJS: READ },
+  AdonisJS: { Rust: 'yes', Go: 'yes' },
+}
+const LANES = ['Rust', 'Go', 'Laravel', 'Rails', 'AdonisJS']
+$('#beside').innerHTML = `<thead><tr><th scope="col">origin \\ lane</th>${LANES.map(l => `<th scope="col">${l}</th>`).join('')}</tr></thead><tbody>${Object.entries(BESIDE).map(([origin, can]) => `<tr><th scope="row">${origin}</th>${LANES.map(l => `<td>${can[l] || (l === origin ? '—' : 'not yet')}</td>`).join('')}</tr>`).join('')}</tbody>`
 
 /* ---------- bench: show real results if the harness wrote them, else the measure-it-yourself block ---------- */
 const found = Object.values(import.meta.glob('../../docs/bench/results.json', { eager: true, import: 'default' }))[0]

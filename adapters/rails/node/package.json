@@ -1,0 +1,12 @@
+{
+  "name": "laneshift-rails-node",
+  "version": "0.1.0",
+  "description": "A Node (AdonisJS) lane behind a Rails origin: Rails sessions, CSRF tokens and Rails.cache",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "files": ["index.js", "index.d.ts"],
+  "exports": "./index.js",
+  "types": "./index.d.ts",
+  "scripts": { "test": "node test.js" }
+}
