@@ -52,19 +52,26 @@ impl Session {
     }
 }
 
-/// Unserialize a session body; Laravel's cache-backed stores serialize it a second time.
-fn decode_payload(raw: &[u8]) -> Result<Value> {
-    let mut v = php::unserialize(raw)?;
-    if let Value::Str(inner) = v {
-        v = php::unserialize(&inner)?;
+/// A session body is PHP `serialize` or, with `'serialization' => 'json'` (a fresh Laravel 13 app), JSON.
+/// Laravel's cache-backed stores serialize that string a second time. Returns `(data, wrapped, json)`, so a
+/// writer can put it back the way it came.
+pub(crate) fn decode_payload(raw: &[u8]) -> Result<(Value, bool, bool)> {
+    let json = |b: &[u8]| -> Result<Value> { Ok((&serde_json::from_slice::<serde_json::Value>(b)?).into()) };
+    // no PHP serialized value starts with `{`
+    if raw.starts_with(b"{") {
+        return Ok((json(raw)?, false, true));
     }
-    Ok(v)
+    Ok(match php::unserialize(raw)? {
+        Value::Str(inner) if inner.starts_with(b"{") => (json(&inner)?, true, true),
+        Value::Str(inner) => (php::unserialize(&inner)?, true, false),
+        v => (v, false, false),
+    })
 }
 
 async fn redis_payload(ls: &Laneshift, id: &str) -> Result<Option<Value>> {
-    let mut c = ls.redis()?;
+    let mut c = ls.session_redis()?;
     let raw: Option<Vec<u8>> = redis::cmd("GET").arg(ls.config().cache_key(id)).query_async(&mut c).await?;
-    raw.map(|r| decode_payload(&r)).transpose()
+    raw.map(|r| decode_payload(&r).map(|d| d.0)).transpose()
 }
 
 async fn db_payload(ls: &Laneshift, id: &str) -> Result<Option<Value>> {
@@ -81,7 +88,7 @@ async fn db_payload(ls: &Laneshift, id: &str) -> Result<Option<Value>> {
     }
     let payload: String = row.try_get(0)?;
     let body = B64.decode(payload.trim()).map_err(|e| Error::Php(format!("session payload base64: {e}")))?;
-    Ok(Some(decode_payload(&body)?))
+    Ok(Some(decode_payload(&body)?.0))
 }
 
 fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {

@@ -8,9 +8,9 @@ module Lane
 
   FLAGS = %w[new-checkout dark-banner lane-banner].freeze
 
-  def self.redis = laravel.redis
+  def self.redis = laravel.cache_redis # cache, canary and tags
   def self.cache = @cache ||= Laneshift::Cache.new(redis, prefix: laravel.redis_prefix + laravel.cache_prefix)
-  def self.queue = @queue ||= Laneshift::Queue.new(redis, prefix: laravel.redis_prefix, lane: NAME)
+  def self.queue = @queue ||= Laneshift::Queue.new(laravel.redis, prefix: laravel.redis_prefix, lane: NAME)
 
   # config.json, as laneshift:export-config wrote it.
   def self.config

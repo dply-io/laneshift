@@ -12,7 +12,7 @@ pub struct Cache {
 
 impl Cache {
     pub(crate) fn new(ls: &Laneshift) -> Result<Self> {
-        Ok(Self { conn: ls.redis()?, ls: ls.clone() })
+        Ok(Self { conn: ls.cache_redis()?, ls: ls.clone() })
     }
     fn key(&self, k: &str) -> String {
         self.ls.config().cache_key(k)
@@ -100,15 +100,17 @@ impl Lock {
     pub async fn acquire(cache: &Cache, name: &str, ttl: Duration) -> Result<Option<Guard>> {
         let owner: String = rand::thread_rng().sample_iter(Alphanumeric).take(16).map(char::from).collect();
         let key = cache.key(name);
+        // Laravel's `lock_connection`, which a stock app sets to `default` rather than the cache's
+        let mut conn = cache.ls.lock_redis()?;
         let ok: Option<String> = redis::cmd("SET")
             .arg(&key)
             .arg(&owner)
             .arg("NX")
             .arg("PX")
             .arg(ttl.as_millis().max(1) as u64)
-            .query_async(&mut cache.conn.clone())
+            .query_async(&mut conn)
             .await?;
-        Ok(ok.map(|_| Guard { conn: cache.conn.clone(), key, owner }))
+        Ok(ok.map(|_| Guard { conn, key, owner }))
     }
 }
 

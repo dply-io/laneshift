@@ -212,7 +212,8 @@ Give the lane Laravel's **effective** values. A stock app derives `SESSION_COOKI
 `REDIS_PREFIX` (`<app>_database_`) and `CACHE_PREFIX` (`<app>_cache_`) from `APP_NAME`; the lane does not
 guess them and refuses to start without the cookie name and, for Redis, both prefixes (empty is allowed).
 Redis sessions live on `SESSION_CONNECTION`, by default the `default` connection (`REDIS_DB`, 0), not the
-cache database, so point `REDIS_URL` there.
+cache database. `export-config` writes both database numbers and they replace the one in `REDIS_URL`:
+`laravel.redis` is the session connection, `laravel.cache_redis` the cache's.
 
 - Cookie: base64 JSON `{iv, value, mac, tag}`; AES-256-CBC with HMAC-SHA256 over the base64 `iv + value`, or
   AES-256-GCM (16-byte tag required). Plaintext is `HMAC-SHA1(key, "<cookie name>v2")|<session id>`.

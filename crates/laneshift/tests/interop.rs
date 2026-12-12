@@ -93,6 +93,48 @@ async fn database_session() {
     let _ = std::fs::remove_file(path);
 }
 
+/// Laravel 13 ships `'serialization' => 'json'`.
+#[tokio::test]
+async fn json_serialized_sessions() {
+    let l = ls(json!({"session": {"driver": "redis"}})).await;
+    let id = "jsonjsonjs9876543210jsonjsonjs9876543210";
+    let cookie = php("session_redis", json!({"key": KEY, "cache_prefix": l.config().cache.prefix, "id": id, "csrf": "j", "user": 42, "serialization": "json"}));
+    let s = Session::load(&l, &headers(&[("cookie", &format!("laravel_session={}", cookie.as_str().unwrap()))])).await.unwrap();
+    assert_eq!((s.user_id, s.csrf_token.as_deref()), (Some(42), Some("j")));
+    assert_eq!(s.get("flash").unwrap().to_json(), json!({"a": 1, "b": [true, null, 1.5]}));
+    l.cache().unwrap().forget(id).await.unwrap();
+
+    let path = std::env::temp_dir().join(format!("laneshift-{}.sqlite", rid()));
+    std::fs::File::create(&path).unwrap();
+    let l = ls(json!({"session": {"driver": "database"}, "database": {"url": format!("sqlite://{}", path.display())}})).await;
+    sqlx::query("CREATE TABLE sessions (id VARCHAR PRIMARY KEY, user_id INTEGER NULL, ip_address VARCHAR NULL, user_agent TEXT NULL, payload TEXT NOT NULL, last_activity INTEGER NOT NULL)")
+        .execute(l.db().unwrap()).await.unwrap();
+    let cookie = php("session_db", json!({"key": KEY, "db": path, "id": SID, "csrf": "j-db", "user": 9, "serialization": "json"}));
+    let s = Session::load(&l, &headers(&[("cookie", &format!("laravel_session={}", cookie.as_str().unwrap()))])).await.unwrap();
+    assert_eq!((s.user_id, s.csrf_token.as_deref()), (Some(9), Some("j-db")));
+    let _ = std::fs::remove_file(path);
+}
+
+/// `export-config` says which database holds what; `REDIS_URL` only names the server.
+#[tokio::test]
+async fn exported_databases_split_sessions_cache_and_locks() {
+    let db = |n: u8| format!("{}/{n}", redis_url().rsplit_once('/').unwrap().0);
+    let l = ls(json!({"redis": {"url": db(15), "default_db": 13, "session_db": 12, "cache_db": 14, "lock_db": 11}, "session": {"driver": "redis"}})).await;
+    let prefix = l.config().cache.prefix.clone();
+    let id = "splitsplit9876543210splitsplit9876543210";
+    let cookie = php("session_redis", json!({"redis": db(12), "key": KEY, "cache_prefix": prefix, "id": id, "csrf": "t", "user": 3}));
+    let s = Session::load(&l, &headers(&[("cookie", &format!("laravel_session={}", cookie.as_str().unwrap()))])).await.unwrap();
+    assert_eq!(s.user_id, Some(3));
+
+    php("cache_put", json!({"redis": db(14), "cache_prefix": prefix, "k": "from-php", "v": "hi"}));
+    let c = l.cache().unwrap();
+    assert_eq!(c.get("from-php").await.unwrap().and_then(|v| v.as_str().map(String::from)), Some("hi".into()));
+
+    // locks have their own connection (`lock_connection`), not necessarily the cache's
+    assert!(php("lock_acquire", json!({"redis": db(11), "cache_prefix": prefix, "name": "job"})).is_string());
+    assert!(Lock::acquire(&c, "job", Duration::from_secs(5)).await.unwrap().is_none(), "PHP holds it");
+}
+
 #[tokio::test]
 async fn cache_shares_keys_and_encoding() {
     let l = ls(json!({"redis": {"url": redis_url(), "prefix": "pfx:"}})).await;

@@ -50,7 +50,7 @@ func update(sessions *laneshift.SessionManager) http.HandlerFunc {
 ```
 :::
 
-Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel. Nothing exports them for you. Sessions must be in `redis` or the `database` (the latter also needs `DATABASE_URL`).
+Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel, and Laravel's key prefixes (`REDIS_PREFIX`, `CACHE_PREFIX`; Go takes the two joined, in `CACHE_PREFIX`). Then run `php artisan laneshift:export-config`: it writes the cookie name and the Redis databases. Sessions must be in `redis` or the `database` (the latter also needs `DATABASE_URL`).
 
 ## Check it works
 
@@ -61,7 +61,7 @@ const token = decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)[1])
 await fetch('/account', { method: 'POST', headers: { 'X-XSRF-TOKEN': token } }).then(r => r.text())
 ```
 
-You see your user id. Without the header you get `419`. Still a guest, or a `500`? Check `APP_KEY`, the session cookie name and `'serialization' => 'php'`.
+You see your user id. Without the header you get `419`. Still a guest, or a `500`? Check `APP_KEY`, the key prefixes, and that you ran `export-config` since changing the session settings.
 
 ## Try it
 
@@ -73,14 +73,14 @@ Lanes read the Laravel session directly, so there is no second login.
 
 - **Cookie**: Laravel's encrypted cookie (AES-256-CBC or GCM, per `APP_KEY`). The `base64:` prefix is handled and `APP_PREVIOUS_KEYS` are tried. The decrypted value is the `session_id`, including the HMAC cookie-value prefix used by Laravel 11/12 `EncryptCookies`.
 - **Stores**: `redis` and `database` (the `sessions` table).
-- **Payload**: PHP `serialize`. `login_web_<hash>` holds the user id, `_token` the CSRF token.
+- **Payload**: PHP `serialize` or JSON (`'serialization' => 'json'`, the Laravel 13 default). `login_web_<hash>` holds the user id, `_token` the CSRF token.
 - **CSRF**: `X-CSRF-TOKEN` or `X-XSRF-TOKEN` header, or a `_token` form field, compared to the session's `_token`.
 
 Lanes need the same `APP_KEY` (and `APP_PREVIOUS_KEYS`) and the same session connection settings as Laravel.
 
 In PHP there is nothing to do: it is the reference implementation (`$request->session()->get('_token')`).
 
-Cookie name: Go reads `SESSION_COOKIE`, else builds it from `APP_NAME`. The Rust helper `boot()` reads `SESSION_COOKIE` and `SESSION_DRIVER`. With `Config::load` they default to `laravel_session` and `redis`, and `export-config` writes neither: set `cfg.session.cookie` and `cfg.session.driver` in code.
+Cookie name, driver, table, lifetime and serialization come from the exported `session` section. Without it (no export), Go reads `SESSION_COOKIE` or builds `<app>_session`, and Rust defaults to `laravel_session` and `redis`. `export-config` writes which Redis database holds what (by default sessions, locks and queues on 0, the cache on 1), so `REDIS_URL` only has to name the server. Re-run it after changing `REDIS_DB`, `REDIS_CACHE_DB` or a connection.
 
 See [Compatibility](/compatibility) for formats that are not supported.
 

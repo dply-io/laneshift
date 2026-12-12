@@ -1,5 +1,7 @@
 <?php
 
+use Laneshift\Commands\ExportConfigCommand;
+use Laneshift\RouteMap;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Laneshift\Flags;
@@ -93,7 +95,7 @@ it('scaffolded lane honors artisan down and shared flags', function (string $kin
     if (! ($addr = redisAddr())) {
         $this->markTestSkipped('no redis (set LANESHIFT_TEST_REDIS)');
     }
-    config(['database.redis.default' => ['host' => $addr[0], 'port' => $addr[1], 'database' => 5], 'database.redis.cache' => ['host' => $addr[0], 'port' => $addr[1], 'database' => 5],
+    config(['database.redis.default' => ['host' => $addr[0], 'port' => $addr[1], 'database' => 5], 'database.redis.cache' => ['host' => $addr[0], 'port' => $addr[1], 'database' => 6],
         'database.redis.options.prefix' => 'lstest_', 'database.redis.client' => 'phpredis',
         'cache.default' => 'redis', 'cache.prefix' => 'lscache-', 'cache.stores.redis.connection' => 'cache']);
     $this->app->forgetInstance(Flags::class);
@@ -113,9 +115,11 @@ it('scaffolded lane honors artisan down and shared flags', function (string $kin
     $sock = stream_socket_server('tcp://127.0.0.1:0');
     $port = (int) explode(':', stream_socket_get_name($sock, false))[1];
     fclose($sock);
+    // a default app keeps the cache on its own database: the lane learns which from the export
+    ExportConfigCommand::write(app(RouteMap::class), $config = $this->tmp.'/lane-config.json');
     $proc = proc_open([$bin], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, $dir, [
         'PORT' => (string) $port, 'REDIS_URL' => "redis://$addr[0]:$addr[1]/5", 'REDIS_PREFIX' => 'lstest_', 'CACHE_PREFIX' => 'lscache-',
-        'LANESHIFT_DOWN_FILE' => Maintenance::file(), 'APP_MAINTENANCE_DRIVER' => 'cache', 'LANESHIFT_CONFIG' => '/nonexistent',
+        'LANESHIFT_DOWN_FILE' => Maintenance::file(), 'APP_MAINTENANCE_DRIVER' => 'cache', 'LANESHIFT_CONFIG' => $config,
     ]);
     try {
         $base = "http://127.0.0.1:$port";

@@ -132,7 +132,7 @@ Keys: `<prefix>laneshift:rcache:<sha1(method|host|path|sorted query|vary values|
 - A cacheable PHP route must not start a session, or Laravel sets a cookie and nothing is cached. Keep it out of the `web` session middleware (the demo uses `withoutMiddleware`).
 - `X-Forwarded-Host` and `-Proto` from a loopback peer are part of the key. A HIT does not touch the lane.
 - Redis down: the request goes to the lane as if the route had no cache.
-- The cache store must be Redis, on the same database as the proxy's `REDIS_URL` (`REDIS_CACHE_DB`). `--all` uses `KEYS` and is not for request paths.
+- The cache store must be Redis, and the proxy uses the database of it that `export-config` wrote (`rate_limit.redis`, used without `REDIS_URL`, keeps its own). `--all` uses `KEYS` and is not for request paths.
 - `export-config` writes only `ttl`, `vary` and `tags`, and PHP does not validate `stale`. Add it to `config.json` by hand, and it is lost on the next export.
 - Prefix mismatch: Go and PHP use the cache prefix (Laravel's cache store prefix). Rust's `forget_tag` builds its key from `redis.prefix` only, not `cache.prefix`, so with a non-empty `cache.prefix` it does not find the proxy's tag sets. Until that is fixed, use PHP or Go for invalidation, or run with an empty cache prefix.
 - If you set `database.redis.options.prefix`, the proxy's stored members have no such prefix. `forgetAll` accounts for it, `forgetTag` expects it to be empty.

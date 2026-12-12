@@ -57,7 +57,7 @@ func main() {
 	cfgPath := flag.String("config", "storage/laneshift/config.json", "path to exported route map")
 	php := flag.String("php", "http://127.0.0.1:8000", "origin app URL (used if the config has no lane for the origin)")
 	every := flag.Duration("reload-interval", time.Second, "config change poll interval")
-	redisURL := flag.String("redis", os.Getenv("REDIS_URL"), "Redis URL for the edge rate limit (default $REDIS_URL, else rate_limit.redis in the config)")
+	redisURL := flag.String("redis", os.Getenv("REDIS_URL"), "Redis URL for the edge rate limit (default $REDIS_URL, on the exported cache database; else rate_limit.redis in the config)")
 	prefix := flag.String("cache-prefix", "", "Laravel CACHE_PREFIX used for rate limit keys (default $CACHE_PREFIX, else rate_limit.prefix)")
 	consoleToken := flag.String("console-token", os.Getenv("LANESHIFT_CONSOLE_TOKEN"), "bearer token for /__laneshift/console (default $LANESHIFT_CONSOLE_TOKEN, else console.token in the config; empty = loopback only)")
 	accessLog := flag.String("access-log", "-", `JSON access log: "-" stdout, "off", or a file path`)

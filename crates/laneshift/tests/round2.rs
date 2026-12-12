@@ -322,15 +322,21 @@ async fn maintenance_cache_driver_reads_what_php_stores() {
 async fn feature_flags_read_the_shared_cache_entries() {
     let l = ls(json!({"redis": {"url": redis_url(), "prefix": format!("fl{}:", rid())}})).await;
     php("flags_set", json!({"redis": redis_url(), "redis_prefix": l.config().redis.prefix, "cache_prefix": l.config().cache.prefix, "flags": {
-        "on": true, "off": false, "pct": 25, "zero": 0, "beta": "variant-b", "empty": "", "obj": {"users": [1, 2]}, "nul": null}}));
+        "on": true, "off": false, "pct": 25, "zero": 0, "beta": "variant-b", "empty": "", "obj": {"users": [1, 2]}, "nul": null,
+        // what Laneshift\Flags::set() stores
+        "set_on": {"enabled": true, "percentage": 100, "users": [], "lanes": []},
+        "set_off": {"enabled": false, "percentage": 100, "users": [], "lanes": []},
+        "half": {"enabled": true, "percentage": 50, "users": [], "lanes": []},
+        "php_only": {"enabled": true, "percentage": 100, "users": [], "lanes": ["php"]}}}));
     let f = l.flags().unwrap();
-    for (name, want) in [("on", true), ("off", false), ("pct", true), ("zero", false), ("beta", true), ("empty", false), ("obj", true), ("nul", false), ("missing", false)] {
+    for (name, want) in [("on", true), ("off", false), ("pct", true), ("zero", false), ("beta", true), ("empty", false), ("obj", false), ("nul", false), ("missing", false),
+        ("set_on", true), ("set_off", false), ("half", false), ("php_only", false)] {
         assert_eq!(f.active(name).await.unwrap(), want, "{name}");
     }
     assert_eq!(f.value("beta").await.unwrap(), Some(json!("variant-b")));
     assert_eq!(f.value("obj").await.unwrap(), Some(json!({"users": [1, 2]})));
     assert_eq!(f.value("missing").await.unwrap(), None);
-    assert_eq!(f.all().await.unwrap().len(), 8);
+    assert_eq!(f.all().await.unwrap().len(), 12);
 }
 
 // ---------------------------------------------------------------- (13) tracing

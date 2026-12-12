@@ -38,7 +38,7 @@ The [Quick start](/quick-start) has the requirements and how to check that it wo
 
 - It is early: nothing is published to Packagist or crates.io. Test it yourself before production traffic.
 - Laravel middleware does not run on lane routes. Auth, throttling, policies and logging have to be done in the lane.
-- Lanes read sessions from `redis` or `database` only, with PHP serialization. See [Compatibility](/compatibility).
+- Lanes read sessions from `redis` or `database` only. See [Compatibility](/compatibility).
 
 ## Where to go next
 

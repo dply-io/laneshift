@@ -20,7 +20,7 @@ let ls = laneshift::Laneshift::connect(cfg).await?;              // Redis and th
 
 | Item | Description |
 |---|---|
-| `Laneshift::connect(config)` | Async. Connects Redis (`redis.url`, `REDIS_URL`) and the database (`database.url`, `DATABASE_URL`) when set. |
+| `Laneshift::connect(config)` | Async. Connects Redis (`redis.url`, `REDIS_URL`, on the databases `export-config` wrote) and the database (`database.url`, `DATABASE_URL`) when set. |
 | `.config()`, `.encrypter()`, `.db()` | Config, the Laravel-compatible `Encrypter` (AES-256-CBC or GCM, `APP_PREVIOUS_KEYS`), the `sqlx::AnyPool`. |
 | `.cache()`, `.queue()`, `.rate_limiter()`, `.flags()` | Sub-handles, each `Result`. |
 | `.authenticate(&headers)` | Sanctum guard: session cookie first, then bearer token. Returns `Auth`. |
@@ -81,7 +81,7 @@ Read-only: there is no `create_token` or `revoke`. Config section `sanctum`: `ex
 |---|---|
 | `axum_support::maintenance_layer` | `from_fn_with_state(ls, maintenance_layer)`. |
 | `maintenance::{load, decide, check, Decision}` | The rules without axum. Config `maintenance.driver` is `file` (default `storage/framework/down`) or `cache`; `maintenance.bypass` turns on the `secret` cookie. |
-| `Flags::{value, active, all}` | Reads the Redis **hash** `<redis.prefix>laneshift:flags`. This is not the store PHP writes; see the warning on the [flags page](/features/flags-maintenance#feature-flags). |
+| `Flags::{value, active, all}` | Reads the flags PHP writes. `active` answers for a guest in this lane; see [flags](/features/flags-maintenance#feature-flags). |
 
 ## axum helpers
 

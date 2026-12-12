@@ -110,7 +110,7 @@ The page `version` and the `X-Inertia-Version` comparison use one string:
 - `errors` is a PHP `ViewErrorBag`. The shared prop is `{}` when absent. The `default` bag becomes `field: first message` (arrays with `with_all_errors`). With `X-Inertia-Error-Bag: createUser` and a `default` bag it is `{createUser: {...}}`. With only named bags it is a `{bag: {...}}` map of all of them.
 - `flash` and `clearHistory` are pulled from the session when a page is rendered. Redirects, location responses and a version-mismatch `409` put them back, so the next page still shows them.
 - `SessionState::flash` writes `errors`, `_old_input` and `inertia.flash_data` and lists them in `_flash.new`. **Writes need the Redis session driver.** With the database driver reads work and writes return an error.
-- The payload is rewritten with the same single or double serialization it was read with. Objects other than `errors` are not round-tripped (visibility prefixes are stripped on read).
+- The payload is rewritten in the format it was read in (PHP or JSON, wrapped or not). In a JSON session the Go lane cannot write `errors`. Objects other than `errors` are not round-tripped (visibility prefixes are stripped on read).
 
 ### Full examples
 

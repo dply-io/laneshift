@@ -2,18 +2,16 @@
 
 ## Sessions
 - Supported stores: `redis`, `database`. `file`, `cookie`, `array`, `dynamodb` and `memcached` are not.
-- Payload must be PHP `serialize`. If you set `SESSION_SERIALIZATION=json`, lanes cannot decode it.
+- Payload: PHP `serialize` or JSON. A Go lane cannot flash validation errors into a JSON session (it returns an error).
 - The lane needs the same `APP_KEY` and any `APP_PREVIOUS_KEYS`; rotating keys in only one place logs everyone out of the lane.
-- Session cookie names and prefixes must match (`SESSION_COOKIE`, `SESSION_PATH`, `SESSION_DOMAIN`).
+- `SESSION_PATH` and `SESSION_DOMAIN` must cover the lane routes. The cookie name comes from `laneshift:export-config`.
 - Lanes read sessions; let PHP write them (login, logout, flash data) to avoid format drift.
 
-### Sessions on a new Laravel 13 app
-The Laravel 13 app skeleton differs from what the lanes expect. Before a lane reads a session:
-- In `config/session.php`, set `'serialization' => 'php'` (the skeleton hard-codes `json`; the Rust crate cannot decode it). This signs out existing sessions.
-- Set `SESSION_COOKIE` in `.env`, in the environment of the lanes too. The skeleton names the cookie `<app>-session`, while the Go helper assumes `<app>_session`.
+### A new Laravel 13 app
+It names the cookie `<app>-session`, serializes sessions as `json` and keeps the cache on Redis database 1. Lanes handle all three once you have run `laneshift:export-config`. The key prefixes still come from the lane's environment.
 
 ## Cache
-- Use the same `CACHE_PREFIX` and Redis connection/database number as Laravel.
+- Use the same `CACHE_PREFIX` as Laravel. The Redis database comes from `export-config`.
 - Values are PHP-serialized. Caching a PHP object that a lane cannot decode is an error; cache scalars and arrays when sharing.
 
 ## Queue and `failed_jobs`

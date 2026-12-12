@@ -25,7 +25,9 @@ class Generator
             $files["docker/$kind.Dockerfile"] = $kind === 'rust' ? self::rust($l['dir'], (string) $l['bin']) : self::go($l['dir']);
             $urls[] = '      LANESHIFT_'.strtoupper($kind)."_URL: http://$kind:$port";
             $svc .= "  $kind:\n    build: {context: ., dockerfile: docker/$kind.Dockerfile}\n    environment:\n      PORT: \"$port\"\n$env"
-                ."    volumes: [\"./storage:/laravel/storage:ro\"]\n    depends_on: [redis]\n    restart: on-failure\n";
+                ."    volumes: [\"./storage:/laravel/storage:ro\"]\n"
+                // config.json (cookie, Redis databases) is read once at boot, so wait for php to have written it
+                ."    depends_on: {redis: {condition: service_started}, php: {condition: service_healthy}}\n    restart: on-failure\n";
         }
         $urls = implode("\n", $urls)."\n";
         $files[self::COMPOSE] = <<<YML
@@ -40,12 +42,18 @@ services:
     environment:
       REDIS_HOST: redis
       LANESHIFT_LISTEN: "$listen"
-$urls    command: sh -c "php artisan laneshift:export-config && php artisan serve --host=0.0.0.0 --port=8000"
+$urls    command: sh -c "php artisan laneshift:export-config && php artisan serve --host=0.0.0.0 --port=8000 --no-reload"
     depends_on: [redis]
+    healthcheck:   # up once config.json is exported and artisan serves
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 8000) ? 0 : 1);"]
+      interval: 2s
+      retries: 60
 $svc  proxy:
     build: {context: ., dockerfile: docker/proxy.Dockerfile}
     command: ["-config", "/laravel/storage/laneshift/config.json", "-listen", "$listen", "-php", "http://php:8000"]
     ports: ["8080:8080"]
+    environment:
+      REDIS_URL: redis://redis:6379/0
     volumes: ["./storage:/laravel/storage:ro"]
     depends_on: [php]
     restart: on-failure   # config.json is written by the php service on first boot

@@ -47,16 +47,21 @@ case 'decrypt_cookie': // PHP decrypting a cookie produced by Rust
     break;
 case 'session_redis': // write a session exactly as Laravel's redis session driver does
     $h = new CacheBasedSessionHandler(cache_repo($a), 120);
-    $s = new Store('laravel_session', $h, $a['id']);
+    $s = new Store('laravel_session', $h, $a['id'], $a['serialization'] ?? 'php');
     $s->start(); $s->put('_token', $a['csrf']); $s->put('flash', ['a' => 1, 'b' => [true, null, 1.5]]);
     if (!empty($a['user'])) $s->put(login_key(), $a['user']);
     $s->save();
     out(rawurlencode($enc->encrypt(CookieValuePrefix::create('laravel_session', $key).$s->getId(), false)));
     break;
+case 'session_read': // start() as a request would: decodes, and rebuilds the ViewErrorBag from JSON
+    $s = new Store('laravel_session', new CacheBasedSessionHandler(cache_repo($a), 120), $a['id'], $a['serialization']);
+    $s->start();
+    out(['errors' => $s->get('errors')?->getBag('default')->messages(), 'old' => $s->get('_old_input'), 'flash' => $s->get('inertia.flash_data'), '_flash' => $s->get('_flash')]);
+    break;
 case 'session_db':
     $db = new DB; $db->addConnection(['driver' => 'sqlite', 'database' => $a['db']]); $db->setAsGlobal();
     $h = new DatabaseSessionHandler($db->getConnection(), 'sessions', 120, new Container);
-    $s = new Store('laravel_session', $h, $a['id']);
+    $s = new Store('laravel_session', $h, $a['id'], $a['serialization'] ?? 'php');
     $s->start(); $s->put('_token', $a['csrf']);
     if (!empty($a['user'])) $s->put(login_key(), $a['user']);
     $s->save();

@@ -1,7 +1,8 @@
 //! Shared feature flags (ARCHITECTURE.md §18): flag `<name>` is the cache entry `<cache_prefix>laneshift:feature:<name>`
 //! (PHP-serialized `['enabled', 'percentage', 'users', 'lanes']`, or a bare bool), names listed in `laneshift:feature-index`.
 //! PHP writes (`Laneshift\Flags`, `artisan laneshift:flags`); lanes only read.
-//! Truthy: `true`, a non-zero number, a non-empty string, an array/object. Missing, `false`, `0`, `""`, `null`: off.
+//! `active` is the §18 rules for a guest in this lane. A value that is not a flag object is plain truthiness:
+//! `true`, a non-zero number, a non-empty string, an array/object. Missing, `false`, `0`, `""`, `null`: off.
 use crate::{cache::Cache, Laneshift, Result};
 use serde_json::Value;
 
@@ -34,7 +35,7 @@ impl Flags {
     }
 
     pub async fn active(&self, name: &str) -> Result<bool> {
-        Ok(self.value(name).await?.is_some_and(|v| truthy(&v)))
+        Ok(self.value(name).await?.is_some_and(|v| crate::helpers::flags::evaluate(name, &v, None)))
     }
 
     /// Every flag in the index, sorted by name.

@@ -37,6 +37,9 @@ type rawConfig struct {
 		Sample *float64 `json:"sample"`
 		Report string   `json:"report"`
 	} `json:"shadow"`
+	Redis *struct {
+		CacheDB *int `json:"cache_db"`
+	} `json:"redis"`
 	RateLimit *struct {
 		Redis   string     `json:"redis"`
 		Prefix  *string    `json:"prefix"`
@@ -76,7 +79,9 @@ type Config struct {
 	ShadowReport   string
 	// Edge rate limit (ARCHITECTURE.md §11). Redis/Prefix may also come from
 	// --redis/--cache-prefix (or REDIS_URL/CACHE_PREFIX), which win over the file.
-	RateLimitRedis   string
+	RateLimitRedis string
+	// CacheDB is the Redis database of Laravel's cache (export-config); it replaces the one in --redis/REDIS_URL.
+	CacheDB          *int
 	RateLimitPrefix  *string
 	RateLimitDefault *RateLimit
 	AllowForceLane   bool   // §31: honour X-Laneshift-Force-Lane from loopback peers (dev/test only)
@@ -196,6 +201,9 @@ func ParseConfig(data []byte, originURL string) (*Config, error) {
 			return nil, fmt.Errorf("rate_limit.default needs max > 0 and window > 0")
 		}
 		c.RateLimitRedis, c.RateLimitPrefix, c.RateLimitDefault = rl.Redis, rl.Prefix, rl.Default
+	}
+	if rc.Redis != nil {
+		c.CacheDB = rc.Redis.CacheDB
 	}
 	c.AllowForceLane = rc.AllowForceLane
 	if rc.Console != nil {

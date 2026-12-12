@@ -35,7 +35,9 @@ pub fn php(cmd: &str, mut args: J) -> J {
             assert!(ok.success(), "composer install failed");
         }
     });
-    args["redis"] = redis_url().into();
+    if args.get("redis").is_none() {
+        args["redis"] = redis_url().into();
+    }
     let out = Command::new("php").arg(format!("{}/laravel.php", dir())).arg(cmd).arg(args.to_string()).output().expect("php");
     assert!(out.status.success(), "php {cmd} failed: {}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("php {cmd} bad json {e}: {}", String::from_utf8_lossy(&out.stdout)))

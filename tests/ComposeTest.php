@@ -24,7 +24,14 @@ it('generates compose and Dockerfiles for the lanes that exist', function () {
         ->and($y['services']['php']['environment']['LANESHIFT_RUST_URL'])->toBe('http://rust:7001')
         ->and($y['services']['rust']['environment']['LANESHIFT_DOWN_FILE'])->toBe('/laravel/storage/framework/down')
         ->and($y['services']['proxy']['command'])->toContain('/laravel/storage/laneshift/config.json')
-        ->and($y['services']['proxy']['ports'])->toBe(['8080:8080']);
+        ->and($y['services']['proxy']['ports'])->toBe(['8080:8080'])
+        // without it the proxy has no canary or live fallback switch
+        ->and($y['services']['proxy']['environment']['REDIS_URL'])->toBe('redis://redis:6379/0')
+        // lanes read config.json at boot, so they wait until the php service has exported it
+        ->and($y['services']['rust']['depends_on']['php']['condition'])->toBe('service_healthy')
+        ->and($y['services']['php']['healthcheck']['test'])->toContain('CMD')
+        // with a .env, `artisan serve` drops the container's REDIS_HOST unless it does not reload
+        ->and($y['services']['php']['command'])->toContain('--no-reload');
     expect(file_get_contents(base_path('docker/rust.Dockerfile')))->toContain('COPY lanes/reports .', '/out/bin/reports')
         ->and(file_get_contents(base_path('docker/proxy.Dockerfile')))->toContain('go install github.com/dply-io/laneshift/proxy@latest')
         ->and(file_get_contents(base_path('docker/php.Dockerfile')))->toContain('install-php-extensions redis')
