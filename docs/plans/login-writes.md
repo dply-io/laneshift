@@ -42,7 +42,7 @@ pick one (Laravel resets).
 | **Password hash** | bcrypt or argon2id; Go/Rust verify both | bcrypt; Devise appends a pepper no lane has | scrypt by default: **Go/Rust `Hash` cannot verify it** |
 | **Rehash** | on login (`BCRYPT_ROUNDS`); lanes read `HASH_COST`, so a mismatch flips the hash back and forth | app or Devise | app code |
 | **Throttling** | app code (starter kits); the demo login has none. Go/Rust have `RateLimiter` helpers | app code, Devise `lockable`. Not shared | app code. Not shared |
-| **Other devices** | `AuthenticateSession` compares `password_hash_web`; `logoutOtherDevices` rehashes | Devise compares a password salt; built-in: delete the rows | nothing built in: a password change ends no session |
+| **Other devices** | `AuthenticateSession` compares `password_hash_web`; `logoutOtherDevices` rehashes | Devise compares a password salt; built-in: delete the rows | not automatic: the guard tags nothing; an app may tag sessions per user (redis, database) to destroy them, and a lane login would have to tag too |
 | **Skipped by a lane** | `Attempting`, `Failed`, `Login`, `Logout`, device-logout events; guard timebox (200 ms, anti-enumeration); custom guards/providers | Warden hooks: confirmable, lockable, trackable, timeoutable; model callbacks | `session_auth:*` events; model hooks |
 
 **Cookie flags.** None are exported (`ExportExtras::session()` omits path, domain, secure, same_site, http_only,
@@ -53,8 +53,8 @@ partitioned, expire_on_close). Any lane that sets a session cookie needs them, a
 `->block()`; a lane writing such a session must take the same lock. A request still in flight at logout can save the
 destroyed Redis session again (Laravel and AdonisJS behaviour already; lanes' `XX` does not). Cookie stores replace
 the whole cookie, so a slow parallel response can undo a logout. The proxy retries only GET/HEAD, so a login is never
-replayed. Do not canary auth writes with `sticky: session`: the proxy hashes the raw cookie value, which Laravel
-re-encrypts on every response; use `ip`.
+replayed. With a Laravel origin, canary with `sticky: ip`: `session` hashes the raw cookie value, which
+Laravel re-encrypts on every response.
 
 ## Unsafe or not worth doing
 
@@ -75,7 +75,8 @@ re-encrypts on every response; use `ip`.
    from the cache prefix alone, ignoring `database.redis.options.prefix` (the demo sets it empty, which hides this):
    with a non-empty one, every visitor reads as a guest.
 4. **Lane reads outlive "log out other devices".** Rust has no check, nor do the Ruby and Node readers of Laravel
-   sessions, and Go's `ValidateUser` is opt-in.
+   sessions, and Go's `ValidateUser` is opt-in,
+   with a doc comment describing a raw-hash compare; 12.x stores an HMAC, which a fresh session would fail.
 
 ## Smallest first slice
 
