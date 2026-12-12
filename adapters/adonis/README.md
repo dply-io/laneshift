@@ -20,7 +20,7 @@ shared cache from one runtime and watch every one read it, or post without a CSR
 see it refused. Ctrl-C stops everything.
 
 It needs Node 24+, Go, Cargo, curl and redis. The Laravel lane joins if PHP 8.2+ and composer
-are there, the Rails lane if Ruby 3.2+ is. The first run installs packages and compiles
+are there, the Rails lane if Ruby 3.3+ is. The first run installs packages and compiles
 (a few minutes). It uses ports 18620-18626 (`PORT_BASE` moves them) and only redis db 14 under `ls-adonis-demo:`.
 `SESSION_DRIVER=cookie|database ./adapters/adonis/demo/run.sh` shows the other session stores.
 
@@ -154,7 +154,7 @@ A logged-in session is not a CSRF check: call `verify_csrf` on every unsafe requ
 (cd adapters/adonis/go && go test ./...)
 (cd adapters/adonis/rust && cargo test)
 php adapters/adonis/php/test.php
-ruby adapters/adonis/ruby/test.rb      # Ruby 3.2+
+ruby adapters/adonis/ruby/test.rb      # Ruby 3.2+, standard library only
 ./adapters/adonis/demo/e2e.sh        # through the real proxy, once per session driver; needs PHP and Ruby
 ./adapters/adonis/demo/e2e-laravel.sh  # AdonisJS as a lane; also needs PHP 8.2+ and composer
 ```

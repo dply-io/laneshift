@@ -22,9 +22,9 @@ listening() { (exec 3<>"/dev/tcp/$1/$2") 2>/dev/null; }
 if command -v composer >/dev/null && php -r 'exit(PHP_VERSION_ID < 80200 ? 1 : 0);' 2>/dev/null; then
   export PHP_PORT=$((PORT_BASE + 5))
 fi
-# Rails 8.1 needs Ruby >= 3.2. If the one on PATH is older (macOS, an old rvm), try Homebrew's.
+# The Rails lane's gems (Gemfile.lock) need Ruby >= 3.3. If the one on PATH is older (macOS, an old rvm), try Homebrew's.
 RUBY=(env BUNDLE_PATH=vendor/bundle)
-new_enough() { "${RUBY[@]}" ruby -e 'exit(Gem::Version.new(RUBY_VERSION) >= Gem::Version.new("3.2"))' 2>/dev/null; }
+new_enough() { "${RUBY[@]}" ruby -e 'exit(Gem::Version.new(RUBY_VERSION) >= Gem::Version.new("3.3"))' 2>/dev/null; }
 if ! new_enough; then
   for dir in /opt/homebrew/opt/ruby/bin /usr/local/opt/ruby/bin; do
     [ -x "$dir/ruby" ] || continue
@@ -62,7 +62,7 @@ prepare() {
     echo "Installing the Rails lane's gems (the first time takes a minute)..."
     (cd lanes/rails && "${RUBY[@]}" bundle install --quiet)
   else
-    echo "No Rails lane: it needs Ruby 3.2+."
+    echo "No Rails lane: it needs Ruby 3.3+."
   fi
   mkdir -p tmp
 }

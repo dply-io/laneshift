@@ -164,4 +164,5 @@ AdonisJS next to Laravel:
 
 Other pairings:
 
-- AdonisJS as a lane next to a Rails, Django or other origin: only the Laravel formats are read.
+- AdonisJS as a lane: this package reads only the Laravel formats. Next to a Rails origin use
+  [`../rails/node`](../rails/DESIGN.md); Django and other origins are not read.

@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 . ./stack.sh
 fails=0
 
-[ -n "${PHP_PORT:-}" ] && [ -n "${RAILS_PORT:-}" ] || die "the e2e needs PHP 8.2+ with composer and Ruby 3.2+"
+[ -n "${PHP_PORT:-}" ] && [ -n "${RAILS_PORT:-}" ] || die "the e2e needs PHP 8.2+ with composer and Ruby 3.3+"
 LANES="rust go php rails"
 port_of() { case $1 in rust) echo $RUST_PORT ;; go) echo $GO_PORT ;; php) echo $PHP_PORT ;; rails) echo $RAILS_PORT ;; esac; }
 prepare
