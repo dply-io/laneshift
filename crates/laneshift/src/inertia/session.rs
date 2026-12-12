@@ -2,7 +2,7 @@
 //! `inertia.clear_history`, `inertia.preserve_fragment` (note the dot keys are nested arrays in the payload,
 //! exactly as `Arr::set` stores them), and Laravel's flash aging (`_flash.old` / `_flash.new`).
 use super::InertiaResponse;
-use crate::{php, Error, Laneshift, Result, Session, Value};
+use crate::{php, session::decode_payload, Error, Laneshift, Result, Session, Value};
 use http::HeaderMap;
 use serde_json::{Map, Value as J};
 
@@ -96,17 +96,20 @@ impl SessionState {
         if !s.exists {
             return st;
         }
-        if let Some(Value::Object { props, .. }) = s.get("errors") {
-            if let Some((_, Value::Array(bags))) = props.iter().find(|(k, _)| k == "bags") {
-                for (name, bag) in bags {
-                    let mut fields = Vec::new();
-                    if let Some(Value::Array(msgs)) = bag.get("messages") {
-                        for (f, m) in msgs {
-                            fields.push((key_str(f), str_list(Some(m))));
-                        }
+        // a ViewErrorBag object, or `{bag: {format, messages}}` in a JSON session
+        let bags = match s.get("errors") {
+            Some(Value::Object { props, .. }) => props.iter().find(|(k, _)| k == "bags").map(|(_, v)| v),
+            v => v,
+        };
+        if let Some(Value::Array(bags)) = bags {
+            for (name, bag) in bags {
+                let mut fields = Vec::new();
+                if let Some(Value::Array(msgs)) = bag.get("messages") {
+                    for (f, m) in msgs {
+                        fields.push((key_str(f), str_list(Some(m))));
                     }
-                    st.errors.push((key_str(name), fields));
                 }
+                st.errors.push((key_str(name), fields));
             }
         }
         st.old = json_obj(s.get("_old_input"));
@@ -227,7 +230,19 @@ fn view_error_bag(e: &ErrorBags) -> Value {
     Value::Object { class: "Illuminate\\Support\\ViewErrorBag".into(), props: vec![("\0*\0bags".into(), Value::Array(bags))] }
 }
 
-/// Read-modify-write of the Redis session payload, keeping Laravel's single/double serialization.
+/// A `ViewErrorBag` as Laravel writes it into a JSON session (`Store::prepareErrorBagForSerialization`).
+fn plain(v: &Value) -> Value {
+    match v {
+        Value::Object { class, props } if class.ends_with("ViewErrorBag") => props.first().map_or(Value::Null, |(_, bags)| plain(bags)),
+        Value::Object { props, .. } => {
+            Value::Array(props.iter().map(|(k, v)| (Value::str(k.rsplit('\0').next().unwrap_or(k)), plain(v))).collect())
+        }
+        Value::Array(kv) => Value::Array(kv.iter().map(|(k, v)| (k.clone(), plain(v))).collect()),
+        v => v.clone(),
+    }
+}
+
+/// Read-modify-write of the Redis session payload, keeping Laravel's serialization and wrapping.
 async fn update(ls: &Laneshift, id: &str, f: impl FnOnce(&mut Arr) -> bool) -> Result<()> {
     let cfg = ls.config();
     if !matches!(cfg.session.driver.as_str(), "redis" | "cache") {
@@ -237,16 +252,13 @@ async fn update(ls: &Laneshift, id: &str, f: impl FnOnce(&mut Arr) -> bool) -> R
     let key = cfg.cache_key(id);
     let raw: Option<Vec<u8>> = redis::cmd("GET").arg(&key).query_async(&mut c).await?;
     let Some(raw) = raw else { return Err(Error::Config("session not found in redis".into())) };
-    let mut v = php::unserialize(&raw)?;
-    let double = matches!(v, Value::Str(_));
-    if let Value::Str(inner) = v {
-        v = php::unserialize(&inner)?;
-    }
+    let (v, double, json) = decode_payload(&raw)?;
     let Value::Array(mut a) = v else { return Err(Error::Php("session payload is not an array".into())) };
     if !f(&mut a) {
         return Ok(());
     }
-    let mut out = php::serialize(&Value::Array(a));
+    let data = Value::Array(a);
+    let mut out = if json { serde_json::to_vec(&plain(&data).to_json())? } else { php::serialize(&data) };
     if double {
         out = php::serialize(&Value::Str(out));
     }

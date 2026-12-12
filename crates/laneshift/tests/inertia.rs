@@ -199,6 +199,33 @@ fn attribute_mode_is_the_v2_shell() {
 
 const SID: &str = "inertiasession0123456789inertiasession01";
 
+/// The same round trip for `'serialization' => 'json'`, where errors are plain arrays.
+#[tokio::test]
+async fn json_session_flash_roundtrip_with_php() {
+    let l = ls(json!({})).await;
+    let id = "inertiajson0123456789inertiajson01234567";
+    let args = json!({"key": KEY, "cache_prefix": l.config().cache.prefix, "id": id, "csrf": "t", "serialization": "json"});
+    let cookie = php("session_redis", args.clone());
+    let h = headers(&[("cookie", &format!("laravel_session={}", cookie.as_str().unwrap()))]);
+
+    let mut want = SessionState::default();
+    want.errors.push(("default".into(), vec![("name".to_string(), vec!["Required.".to_string()])]));
+    want.old = json!({"name": "", "n": 2}).as_object().unwrap().clone();
+    want.flash = json!({"toast": "Saved"}).as_object().unwrap().clone();
+    want.write_flash(&l, id).await.unwrap();
+
+    let php_view = php("session_read", args);
+    assert_eq!(php_view["errors"], json!({"name": ["Required."]}));
+    assert_eq!(php_view["flash"], json!({"toast": "Saved"}));
+    assert_eq!(php_view["_flash"]["old"], json!(["errors", "_old_input", "inertia.flash_data"]));
+
+    let (_, st) = SessionState::read(&l, &h).await.unwrap();
+    assert_eq!(st, want);
+    let (_, st) = SessionState::read(&l, &h).await.unwrap();
+    assert_eq!(st, SessionState::default(), "flash data lives for one request");
+    l.cache().unwrap().forget(id).await.unwrap();
+}
+
 /// Real Laravel writes the session; the lane reads errors/flash, ages them, and writes a ViewErrorBag PHP can use.
 #[tokio::test]
 async fn session_flash_roundtrip_with_php() {

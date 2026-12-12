@@ -93,6 +93,28 @@ async fn database_session() {
     let _ = std::fs::remove_file(path);
 }
 
+/// Laravel 13 ships `'serialization' => 'json'`.
+#[tokio::test]
+async fn json_serialized_sessions() {
+    let l = ls(json!({"session": {"driver": "redis"}})).await;
+    let id = "jsonjsonjs9876543210jsonjsonjs9876543210";
+    let cookie = php("session_redis", json!({"key": KEY, "cache_prefix": l.config().cache.prefix, "id": id, "csrf": "j", "user": 42, "serialization": "json"}));
+    let s = Session::load(&l, &headers(&[("cookie", &format!("laravel_session={}", cookie.as_str().unwrap()))])).await.unwrap();
+    assert_eq!((s.user_id, s.csrf_token.as_deref()), (Some(42), Some("j")));
+    assert_eq!(s.get("flash").unwrap().to_json(), json!({"a": 1, "b": [true, null, 1.5]}));
+    l.cache().unwrap().forget(id).await.unwrap();
+
+    let path = std::env::temp_dir().join(format!("laneshift-{}.sqlite", rid()));
+    std::fs::File::create(&path).unwrap();
+    let l = ls(json!({"session": {"driver": "database"}, "database": {"url": format!("sqlite://{}", path.display())}})).await;
+    sqlx::query("CREATE TABLE sessions (id VARCHAR PRIMARY KEY, user_id INTEGER NULL, ip_address VARCHAR NULL, user_agent TEXT NULL, payload TEXT NOT NULL, last_activity INTEGER NOT NULL)")
+        .execute(l.db().unwrap()).await.unwrap();
+    let cookie = php("session_db", json!({"key": KEY, "db": path, "id": SID, "csrf": "j-db", "user": 9, "serialization": "json"}));
+    let s = Session::load(&l, &headers(&[("cookie", &format!("laravel_session={}", cookie.as_str().unwrap()))])).await.unwrap();
+    assert_eq!((s.user_id, s.csrf_token.as_deref()), (Some(9), Some("j-db")));
+    let _ = std::fs::remove_file(path);
+}
+
 #[tokio::test]
 async fn cache_shares_keys_and_encoding() {
     let l = ls(json!({"redis": {"url": redis_url(), "prefix": "pfx:"}})).await;
