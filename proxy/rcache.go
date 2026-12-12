@@ -57,18 +57,17 @@ type cacheEntry struct {
 
 // cacheKey is `<prefix>laneshift:rcache:<sha1(method|host|path|sorted query|vary values)>`.
 func cacheKey(prefix string, r *http.Request, vary []string) string {
-	q := r.URL.Query()
-	keys := make([]string, 0, len(q))
-	for k := range q {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	var qs []string
-	for _, k := range keys {
-		for _, v := range q[k] {
-			qs = append(qs, url.QueryEscape(k)+"="+url.QueryEscape(v))
+	// Pairs stay as sent (the lane sees them that way); only their order is normalised, by
+	// decoded name, keeping the order of repeats.
+	qs := strings.Split(r.URL.RawQuery, "&")
+	name := func(pair string) string {
+		k, _, _ := strings.Cut(pair, "=")
+		if d, err := url.QueryUnescape(k); err == nil {
+			return d
 		}
+		return k
 	}
+	sort.SliceStable(qs, func(i, j int) bool { return name(qs[i]) < name(qs[j]) })
 	names := make([]string, 0, len(vary))
 	for _, v := range vary {
 		names = append(names, strings.ToLower(strings.TrimSpace(v)))

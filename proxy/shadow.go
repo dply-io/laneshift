@@ -203,7 +203,6 @@ func buildShadowRequest(in *http.Request, target *url.URL, lane string, hdr http
 	if base := strings.TrimRight(target.Path, "/"); base != "" {
 		out.URL.Path = base + in.URL.Path
 	}
-	out.URL.RawQuery = in.URL.RawQuery
 	out.Host = in.Host
 	setForwarded(pr)
 	out.Header.Set("X-Laneshift-Lane", lane)
@@ -232,10 +231,15 @@ func redactQuery(raw string) string {
 	return vals.Encode()
 }
 
-// setForwarded discards client-supplied forwarding headers (we are the edge)
-// and sets X-Forwarded-For/Host/Proto from the real connection. Used by both
-// the primary and shadow paths so they stay identical.
+// setForwarded prepares what every outbound path (primary, failover, websocket,
+// shadow) shares, so they stay identical: the client's query string exactly as
+// sent, and X-Forwarded-For/Host/Proto from the real connection (client-supplied
+// forwarding headers are discarded, we are the edge).
 func setForwarded(pr *httputil.ProxyRequest) {
+	// ReverseProxy re-encodes the query before Rewrite (%20 becomes +, pairs are reordered or
+	// dropped), which breaks signed URLs. That guards proxies which decide on query values;
+	// the only such use here is the cache key, built from the raw query.
+	pr.Out.URL.RawQuery, pr.Out.URL.ForceQuery = pr.In.URL.RawQuery, pr.In.URL.ForceQuery
 	proto, host := pr.In.Header.Get("X-Forwarded-Proto"), pr.In.Header.Get("X-Forwarded-Host")
 	pr.Out.Header.Del("X-Forwarded-For")
 	pr.Out.Header.Del("Forwarded")
