@@ -1,17 +1,8 @@
 # Shared rate limiting
 
-<RateLimitLab/>
+Count requests in one place, so a client cannot get a fresh limit by hitting a Rust or Go route.
 
-PHP, the lanes and the proxy can throttle the **same counter**. They use the keys and values of `Illuminate\Cache\RateLimiter`, so a client who spends its quota on a PHP route has spent it in Rust and Go too.
-
-| Piece | Key in Redis | Value |
-|---|---|---|
-| Counter | `<cache_prefix><clean(key)>` | raw integer, TTL = decay |
-| Timer | `<cache_prefix><clean(key)>:timer` | raw unix timestamp of the reset |
-
-`clean(key)` is `preg_replace('/&([a-z])[a-z]+;/i', '$1', htmlentities(key))`. `throttle:api` (a named limiter) hashes the key as `md5("api" . limitKey)`. A plain `throttle:60,1` uses `sha1(user id)` or, for guests, `sha1(domain|ip)`.
-
-Responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`; a blocked one gets `429` plus `Retry-After` and `X-RateLimit-Reset`.
+## Do this
 
 ::: code-group
 ```php [PHP]
@@ -19,6 +10,9 @@ Responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`; a blocked one g
 RateLimiter::for('api', fn (Request $r) => Limit::perMinute(60)->by($r->ip()));
 
 Route::middleware('throttle:api')->get('/api/v2/products', ProductIndex::class);
+
+// config/laneshift.php: add to 'routes', then run `php artisan laneshift:export-config`
+['path' => '/api/v2/*', 'lane' => 'rust'],   // or 'go'
 ```
 ```rust [Rust]
 use axum::{extract::State, http::{HeaderMap, HeaderName, HeaderValue, StatusCode}, response::{IntoResponse, Response}, Json};
@@ -60,13 +54,40 @@ func limited(mux *http.ServeMux, cache *laneshift.Cache, products http.Handler) 
 ```
 :::
 
+Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel. Nothing exports them for you. For Redis key names, Rust reads `REDIS_PREFIX` and `CACHE_PREFIX`. Go's cache takes the whole prefix (connection prefix plus cache prefix) in `CACHE_PREFIX`. If the prefixes differ, each side counts alone.
+
+## Check it works
+
+```bash
+for i in $(seq 61); do curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/api/v2/products; done | sort | uniq -c
+```
+
+With a fresh counter you see 60 × `200` and 1 × `429`.
+
+## Try it
+
+<RateLimitLab/>
+
+:::: details How it matches Laravel
+
+PHP, the lanes and the proxy can throttle the **same counter**. They use the keys and values of `Illuminate\Cache\RateLimiter`, so a client who spends its quota on a PHP route has spent it in Rust and Go too.
+
+| Piece | Key in Redis | Value |
+|---|---|---|
+| Counter | `<cache_prefix><clean(key)>` | raw integer, TTL = decay |
+| Timer | `<cache_prefix><clean(key)>:timer` | raw unix timestamp of the reset |
+
+`clean(key)` is `preg_replace('/&([a-z])[a-z]+;/i', '$1', htmlentities(key))`. `throttle:api` (a named limiter) hashes the key as `md5("api" . limitKey)`. A plain `throttle:60,1` uses `sha1(user id)` or, for guests, `sha1(domain|ip)`.
+
+Responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`; a blocked one gets `429` plus `Retry-After` and `X-RateLimit-Reset`.
+
 `RateLimiter` methods exist in both libraries: `hit`, `attempts`, `too_many_attempts`, `remaining`, `available_in`, `clear` (Go also `Attempt`, `Increment`, `Decrement`). Rust has `throttle` for one `ThrottleRequests` step; Go's `Throttle` is the whole middleware.
 
-## Client IP
+### Client IP
 
 Go's `ClientIP(r)` reads `X-Forwarded-For` only when the peer is a trusted proxy (default: loopback, which is where `laneshift-proxy` runs) and takes the right-most hop that is not itself trusted, so a client cannot choose its own key. Change the list at startup with `laneshift.SetTrustedProxies("10.0.0.0/8")`. The Rust crate does no IP handling; read the header yourself as above.
 
-## At the edge, in the proxy
+### At the edge, in the proxy
 
 The proxy can refuse requests before any lane runs. It is optional and off until you add `rate_limit` to the route map. `window` is in seconds.
 
@@ -95,3 +116,5 @@ With `name`, the key is `md5(name + ip)` like a named limiter; without it, `sha1
 :::
 
 Related: [Proxy flags](/reference/commands#laneshift-proxy), [Tracing](/features/tracing) (`rate_limited` in the access log).
+
+::::

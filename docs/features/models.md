@@ -1,10 +1,33 @@
 # Model import
 
-<ModelImport/>
+Generate Rust and Go structs from your Eloquent models, so you do not type them twice.
 
-```bash
+## Do this
+
+::: code-group
+```bash [PHP]
+# in your terminal; your models stay as they are
 php artisan laneshift:models
 ```
+```rust [Rust]
+// uses the generated lanes/rust/src/models.rs
+let posts = sqlx::query_as::<_, Post>("select * from posts where published").fetch_all(&pool).await?;
+```
+```go [Go]
+// generated: lanes/go/models/models.go
+var post models.Post
+```
+:::
+
+## Check it works
+
+The command prints `Wrote ...` for each file. Open them: there is one struct per model.
+
+## Try it
+
+<ModelImport/>
+
+:::: details How it matches Laravel
 
 Reads your Eloquent models and database schema and writes typed structs for the lanes:
 
@@ -21,8 +44,10 @@ Reads your Eloquent models and database schema and writes typed structs for the 
 
 Decimals are strings on purpose, to avoid float rounding.
 
+### Example output
+
 ::: code-group
-```php [PHP model]
+```php [PHP]
 class Post extends Model {
     protected $casts = ['published' => 'boolean', 'meta' => 'array', 'price' => 'decimal:2'];
 }
@@ -50,3 +75,5 @@ type Post struct {
 :::
 
 Generated files are overwritten on each run. Do not edit them.
+
+::::

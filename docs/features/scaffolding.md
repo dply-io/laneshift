@@ -1,5 +1,31 @@
 # Lane scaffolding
 
+Get a starter Rust and Go server inside your app with one command.
+
+## Do this
+
+::: code-group
+```bash [PHP]
+# in your terminal
+php artisan laneshift:install
+```
+```bash [Rust]
+cd lanes/rust && cargo run
+```
+```bash [Go]
+cd lanes/go && go run .
+```
+:::
+
+## Check it works
+
+```bash
+curl http://127.0.0.1:7001/   # Hello from Rust! path=/
+curl http://127.0.0.1:7002/   # Hello from Go! path=/
+```
+
+:::: details How it matches Laravel
+
 `php artisan laneshift:install` creates a runnable starting point for each lane.
 
 ```bash
@@ -17,12 +43,12 @@ storage/laneshift/                         (empty; run laneshift:export-config t
 
 These are deliberately dependency-free. Add a route, then move to the helper libraries when the handler needs shared state. To start a lane that already has a health route, maintenance mode, a feature flag and your models, use [`laneshift:make:lane`](/features/make-lane) instead.
 
-## Next step: share the user's session
+### Next step: share the user's session
 
 Once a handler needs the Laravel session, depend on the `laneshift` crate (with `axum`) or the Go module.
 
 ::: code-group
-```rust [Rust lane]
+```rust [Rust]
 use axum::{extract::State, http::HeaderMap, Json};
 use laneshift::{Laneshift, Session};
 use serde_json::json;
@@ -33,7 +59,7 @@ async fn whoami(State(ls): State<Laneshift>, headers: HeaderMap) -> Json<serde_j
     Json(json!({ "user_id": user_id }))
 }
 ```
-```go [Go lane]
+```go [Go]
 import (
 	"encoding/json"
 	"net/http"
@@ -51,8 +77,10 @@ func whoami(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{"user_id": s.UserID})
 }
 ```
-```php [PHP side]
+```php [PHP]
 // nothing to write: PHP keeps serving unclaimed routes.
 // Declare the route in config/laneshift.php, then re-export.
 ```
 :::
+
+::::

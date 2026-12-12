@@ -1,21 +1,15 @@
 # Sanctum token auth
 
-<SanctumTokenLab/>
+Your API clients keep their Sanctum tokens when you move a route to Rust or Go.
 
-Lanes accept `Authorization: Bearer <id>|<secret>` and check it against Laravel's `personal_access_tokens` table, the way `Laravel\Sanctum\PersonalAccessToken::findToken()` does. A token minted by PHP works in a lane and the reverse.
-
-| Step | Rule |
-|---|---|
-| Parse | The last case-insensitive `Bearer ` in the header, cut at `,`. |
-| Look up | `id\|secret`: row `id`, then `hash_equals(token, sha256(secret))`. A bare token without `\|` is looked up by `sha256(token)`. |
-| Reject | `expires_at` in the past, `created_at` older than `sanctum.expiration` minutes, non-numeric id, empty secret. |
-| Provider check | A token yields a user only when `tokenable_type` equals the configured user model (default `App\Models\User`). |
-| On success | `last_used_at` is written (Rust: unless `track_last_used_at` is `false`). |
-| Abilities | The JSON array in `abilities`; `*` means all. |
+## Do this
 
 ::: code-group
 ```php [PHP]
-// Laravel side: nothing laneshift-specific. Mint and guard as usual.
+// config/laneshift.php: add to 'routes' ('rust' or 'go'), then run `php artisan laneshift:export-config`
+['path' => '/export/*', 'lane' => 'rust'],
+
+// Mint and guard tokens as usual. Nothing laneshift-specific.
 $plain = $request->user()->createToken('cli', ['export'])->plainTextToken;   // "7|Zk3..."
 
 Route::middleware(['auth:sanctum', 'abilities:export'])->get('/export/orders', ExportOrders::class);
@@ -58,7 +52,36 @@ func exportRoutes(mux *http.ServeMux, db *sql.DB) {
 ```
 :::
 
-## Configuration
+If you set `sanctum.expiration`, set it in the lane too. It is not exported for you.
+
+## Check it works
+
+Mint a token with the `export` ability, then call the route through the proxy:
+
+```bash
+curl -i -H "Authorization: Bearer 7|Zk3..." http://127.0.0.1:8080/export/orders
+```
+
+You get `200`, and `X-Laneshift-Lane` names your lane. Without the header you get `401`. A token without `export` gets `403`.
+
+## Try it
+
+<SanctumTokenLab/>
+
+:::: details How it matches Laravel
+
+Lanes accept `Authorization: Bearer <id>|<secret>` and check it against Laravel's `personal_access_tokens` table, the way `Laravel\Sanctum\PersonalAccessToken::findToken()` does. A token minted by PHP works in a lane and the reverse.
+
+| Step | Rule |
+|---|---|
+| Parse | The last case-insensitive `Bearer ` in the header, cut at `,`. |
+| Look up | `id\|secret`: row `id`, then `hash_equals(token, sha256(secret))`. A bare token without `\|` is looked up by `sha256(token)`. |
+| Reject | `expires_at` in the past, `created_at` older than `sanctum.expiration` minutes, non-numeric id, empty secret. |
+| Provider check | A token yields a user only when `tokenable_type` equals the configured user model (default `App\Models\User`). |
+| On success | `last_used_at` is written (Rust: unless `track_last_used_at` is `false`). |
+| Abilities | The JSON array in `abilities`; `*` means all. |
+
+### Configuration
 
 ::: code-group
 ```json [Rust: config.json]
@@ -74,9 +97,9 @@ s.Placeholder = laneshift.PgPlaceholder   // PostgreSQL ($1, $2, ...)
 ```
 :::
 
-The exporter does not write a `sanctum` section yet, so the Rust crate takes it from whatever you put in `config.json` and otherwise uses the defaults above. `expiration` is in minutes, `null` means never.
+The exporter does not write a `sanctum` section yet, so the Rust crate takes it from whatever you put in `config.json` and otherwise uses the defaults above. `expiration` is in minutes, `null` means never. `laneshift:export-config` (and `laneshift:dev`) rewrite `config.json`, and `laneshift:doctor` flags a hand-edited one, so it is safer to set it in code: `cfg.sanctum.expiration = Some(1440);` before `Laneshift::connect(cfg)`.
 
-## Minting from a lane
+### Minting from a lane
 
 Go can issue tokens. The plain text is `<id>|<40 random characters + crc32b hex>`, stored as sha256, so `auth:sanctum` in Laravel accepts it.
 
@@ -87,7 +110,7 @@ plain, token, err := s.CreateToken(ctx, `App\Models\User`, "42", "from-go", []st
 
 The Rust crate only reads tokens (`authenticate`, `Auth::can`, `AccessToken`); it has no `create_token` or `revoke`.
 
-## Sessions and tokens together
+### Sessions and tokens together
 
 - **Rust**: `authenticate()` loads the session cookie first, then the bearer token, like Sanctum's guard order. `Auth::Session` can do everything; `Auth::Token` only its abilities.
 - **Go**: the session fallback is **off** until you set `s.Sessions` (a `*SessionManager`) and `s.StatefulDomains` (Sanctum's `stateful` list). Then a logged-in session counts only when `Origin`/`Referer` matches a stateful domain, and unsafe methods also need a valid CSRF token.
@@ -100,3 +123,5 @@ The Rust crate only reads tokens (`authenticate`, `Auth::can`, `AccessToken`); i
 :::
 
 Related: [Sessions, auth, CSRF](/features/sessions), [Rust API](/reference/rust), [Go API](/reference/go).
+
+::::
