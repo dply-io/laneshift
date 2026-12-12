@@ -13,7 +13,7 @@
 
 <h2>Pick the lane that answers</h2>
 <p class="sec-sub">PHP, Rust and Go each tag their own cacheable answer; the proxy caches all three the same way, and each lane forgets its own tag with its own library.</p>
-<div class="row"><label for="rl">Lane</label><select id="rl" aria-label="Lane"><option value="php">php</option><option value="rust">rust</option><option value="go">go</option></select></div>
+<div class="row"><label for="rl">Lane</label><select id="rl" aria-label="Lane"><option value="php">php</option><option value="rust">rust</option><option value="go">go</option>@foreach (array_slice(\App\Support\Lane::all(), 3) as $l)<option value="{{ $l }}">{{ $l }}</option>@endforeach</select></div>
 
 <h2>Ask for the catalog</h2>
 <p class="sec-sub">The card below flips with every answer, and the bar counts down the 60 seconds a saved copy lives.</p>
@@ -35,7 +35,7 @@
 </x-pb.page>
 @endsection
 @push('scripts')<script>
-const LN={php:{get:'/demo/rcache/catalog',forget:'/demo/rcache/product',tag:'products'},rust:{get:'/lane/rust/tagged',forget:'/lane/rust/tagged/forget',tag:'demo-tagged-rust'},go:{get:'/lane/go/tagged',forget:'/lane/go/tagged/forget',tag:'demo-tagged'}};
+const LN={php:{get:'/demo/rcache/catalog',forget:'/demo/rcache/product',tag:'products'},rust:{get:'/lane/rust/tagged',forget:'/lane/rust/tagged/forget',tag:'demo-tagged-rust'},go:{get:'/lane/go/tagged',forget:'/lane/go/tagged/forget',tag:'demo-tagged'},rails:{get:'/lane/rails/tagged',forget:'/lane/rails/tagged/forget',tag:'demo-tagged'}};
 const cur=()=>LN[rl.value];
 const q=new URLSearchParams(location.search).get('lane');if(LN[q])rl.value=q;
 rl.onchange=()=>{history.replaceState(null,'','?lane='+rl.value);cat.innerHTML='<span class="mut">GET '+cur().get+': not fetched yet</span>';upd.textContent=rl.value==='php'?'Update a product price (PHP calls forgetTag)':'Forget tag '+cur().tag;};

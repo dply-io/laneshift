@@ -42,6 +42,8 @@ return [
         // Same for the Rust lane (parity): /lane/rust/tagged is tagged demo-tagged, /lane/rust/rcache/catalog is tagged products.
         ['path' => '/lane/php/tagged', 'lane' => 'php', 'methods' => ['GET'], 'cache' => ['ttl' => 60]],
         ['path' => '/lane/go/*', 'lane' => 'go', 'methods' => ['GET', 'HEAD', 'POST']],
+        ...($rails ? [['path' => '/lane/rails/tagged', 'lane' => 'rails', 'methods' => ['GET'], 'cache' => ['ttl' => 60]]] : []),
+        ...($rails ? [['path' => '/lane/rails/rcache/catalog', 'lane' => 'rails', 'methods' => ['GET'], 'cache' => ['ttl' => 60, 'tags' => ['products']]]] : []),
         ...($rails ? [['path' => '/lane/rails/*', 'lane' => 'rails', 'methods' => ['GET', 'HEAD', 'POST', 'DELETE']]] : []),
         // Shadowed: Rust answers, the proxy replays to PHP and diffs.
         ['path' => '/api/v2/*', 'lane' => 'rust', 'shadow' => true],

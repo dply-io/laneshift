@@ -67,6 +67,23 @@ module Laneshift
       Session.new(id: id, user_id: login&.last, csrf_token: data["_token"], data: data)
     end
 
+    # Change a live session in place (flash data, errors). The block gets the attributes exactly as stored
+    # (PHP.unserialize exact: true, or parsed JSON). Keeps the TTL; never creates a session. Redis driver only.
+    def update_session(id)
+      raise Error, "writing a session needs the redis session driver" unless @driver == "redis"
+
+      raw = redis.get("#{@prefix}#{id}") or return false
+      body = PHP.unserialize(raw)
+      json = body.start_with?("{")
+      data = json ? JSON.parse(body) : PHP.unserialize(body, exact: true)
+      yield data, json
+      stored = PHP.serialize(json ? JSON.generate(data) : PHP.serialize(data))
+      stored.b == raw.b || !!redis.set("#{@prefix}#{id}", stored, xx: true, keepttl: true) # untouched: no write
+    end
+
+    # A request cookie Laravel encrypted, in plain text. nil if absent or forged.
+    def cookie(request, name) = decrypt_cookie(name, request.cookies[name])
+
     # The same three places Laravel looks, in its order: _token, X-CSRF-TOKEN, X-XSRF-TOKEN.
     def valid_csrf?(request, session = session(request), token: nil)
       expected = session&.csrf_token

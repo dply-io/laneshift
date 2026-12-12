@@ -3,6 +3,7 @@
 class ShopController < ActionController::Base
   PER_PAGE = 12
   layout "shop"
+  before_action { request.format = :html } # like PHP, the page whatever Accept asks for
   before_action :boot, :visitor
   after_action :finish
   helper_method :lane_prefix, :canon, :switch_path

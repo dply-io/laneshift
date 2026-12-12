@@ -26,14 +26,16 @@ module Laneshift
     # PHP casts a canonical integer string key to an int.
     def self.array_key(k) = k.to_s.match?(/\A(0|-?[1-9]\d{0,17})\z/) ? k.to_s.to_i : k.to_s
 
-    def self.unserialize(string)
-      parser = new(string)
+    # exact: keep what re-serializing needs (objects as Obj with their mangled prop names, arrays as Hashes).
+    def self.unserialize(string, exact: false)
+      parser = new(string, exact: exact)
       value = parser.value
       parser.done!
       value
     end
 
-    def initialize(string)
+    def initialize(string, exact: false)
+      @exact = exact
       @s = string.b
       @i = 0
       @depth = 0
@@ -109,6 +111,8 @@ module Laneshift
 
       def array
         hash = pairs
+        return hash if @exact
+
         hash.keys.each_with_index.all? { |k, i| k == i } ? hash.values : hash
       end
 
@@ -117,6 +121,8 @@ module Laneshift
         expect('"')
         name = take(length).force_encoding(Encoding::UTF_8)
         expect('":')
+        return Obj.new(name, pairs) if @exact
+
         # private/protected props are "\0Class\0name" / "\0*\0name"
         pairs.to_h { |k, v| [ k.to_s.split("\0").last.to_s, v ] }.merge("__class" => name)
       end

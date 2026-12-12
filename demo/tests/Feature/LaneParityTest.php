@@ -55,7 +55,7 @@ class LaneParityTest extends TestCase
 
         $check = function (string $page) use ($jar) {
             $out = [];
-            foreach (['php', 'rust', 'go'] as $l) {
+            foreach ($this->lanes() as $l) {
                 $r = $this->fetch($jar, "/lane/$l$page");
                 $this->assertSame(200, $r->status(), "$l $page");
                 $this->assertSame($l, $r->header('X-Served-By'), "$l $page served by");
@@ -63,8 +63,9 @@ class LaneParityTest extends TestCase
                 $this->assertStringContainsString('no-store', $r->header('Cache-Control'), "$l $page cache");
                 $out[$l] = self::normalize($r->body());
             }
-            $this->assertSame($out['php'], $out['rust'], "rust differs from php on $page");
-            $this->assertSame($out['php'], $out['go'], "go differs from php on $page");
+            foreach ($out as $l => $body) {
+                $this->assertSame($out['php'], $body, "$l differs from php on $page");
+            }
         };
         foreach ($pages as $p) {
             $check($p);
@@ -82,7 +83,7 @@ class LaneParityTest extends TestCase
     public function test_canary_state_is_the_same_in_every_lane(): void
     {
         $path = '/demo/canary-live/hit';
-        $lanes = ['php', 'rust', 'go'];
+        $lanes = $this->lanes();
         $state = function (string $l) use ($path) {
             $r = Http::get($this->base."/lane/$l/canary/state", ['path' => $path]);
             $this->assertSame(200, $r->status(), "$l state");
@@ -98,9 +99,10 @@ class LaneParityTest extends TestCase
                 $r = $act($writer, $action, $body);
                 $this->assertSame(200, $r->status(), "$writer $action");
                 $this->assertSame($want, $r->json('effective'), "$writer $action");
-                [$php, $rust, $go] = array_map($state, $lanes);
-                $this->assertEquals($php, $rust, "rust differs after $writer $action");
-                $this->assertEquals($php, $go, "go differs after $writer $action");
+                $php = $state('php');
+                foreach ($lanes as $l) {
+                    $this->assertEquals($php, $state($l), "$l differs after $writer $action");
+                }
                 $this->assertSame($action === 'rollback' ? 'manual' : null, $php['live']['reason']);
             }
             $this->assertSame(422, $act($writer, 'set', ['percent' => 101])->status(), "$writer range");
@@ -116,12 +118,20 @@ class LaneParityTest extends TestCase
         $set = fn (bool $on) => Http::withHeaders(['X-Laneshift-Demo' => '1'])->post($this->base.'/lane/php/features', ['name' => 'dark-banner', 'enabled' => $on, 'percentage' => 100])->throw();
         foreach ([false, true] as $on) {
             $set($on);
-            foreach (['php', 'rust', 'go'] as $l) {
+            foreach ($this->lanes() as $l) {
                 $flag = collect(Http::get($this->base."/lane/$l/features")->json('flags'))->firstWhere('name', 'dark-banner');
                 $this->assertSame($on, $flag['enabled'], "$l enabled");
             }
             $row = collect(Http::get($this->base.'/lane/rust/flags')->json('flags'))->firstWhere('name', 'dark-banner');
             $this->assertSame($on, $row['active'], 'rust /flags active');
         }
+    }
+
+    /** The Rails lane is optional: compare it when the running stack has it. */
+    private function lanes(): array
+    {
+        $rails = in_array('rails', (array) Http::get($this->base.'/__laneshift/fallback')->json('lanes'), true);
+
+        return ['php', 'rust', 'go', ...($rails ? ['rails'] : [])];
     }
 }

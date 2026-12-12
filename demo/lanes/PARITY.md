@@ -8,12 +8,27 @@ Code: `demo/lanes/rails` (a small Rails 8.1 app) on the Laravel formats in `adap
 | health, `/__laneshift/health` | ok |
 | exported demo pages, `/build`, `/shared`, `/demo/*.css\|js`, site, docs | ok (same bytes as PHP, `ServeAllParityTest`) |
 | `/shop`, `/shop/{slug}`, `/cart`, `/checkout`, `/order/{id}` | rendered by Rails (`LaneParityTest`) |
-| session | Laravel's, read-only: same user and cart |
-| queue `rails` | worker for `record_event` and `fulfil_order` |
-| `/demo/inertia` | not yet: 501, so the proxy retries it on PHP |
-| `/lane/rails/<anything else>` | not yet: 307 to `/lane/php/<anything else>` (PHP answers, and is named as the answering lane) |
+| session | Laravel's: same user, cart and CSRF token. The only write is Inertia's flash data and errors |
+| queue | worker for `record_event` and `fulfil_order`; pushes to every lane, and every lane can push to `rails` |
+| cache, `remember`, locks, rate limit, feature flags | Laravel's own keys and values, readable both ways |
+| crypt, encrypted cookies, hash, signed URLs, Sanctum-style tokens | made in one lane, accepted in the other |
+| validation, resources and pagination | same bodies as PHP (`SecurityLaneParityTest`) |
+| products, search, export, info, trace, logs, ping | ok |
+| maintenance mode | honours `php artisan down`: its own endpoints answer 503, everything else is left to PHP |
+| canary state, response-cache tags, `rcache` | ok |
+| uploads, signed file links, S3 presign | ok, on Laravel's `public` and `local` disks |
+| SSE, WebSocket echo, broadcast + its Pusher-protocol socket | ok (subscribers live in the lane process; no Reverb) |
+| `/demo/inertia` | rendered by Rails, same page object as PHP |
 
-Anything Rails does not serve answers 501 (unrouted GETs fail over to PHP); POSTs outside `/lane/*` are pinned to PHP.
+Handed to PHP (307 to `/lane/php/...`, and PHP is named as the answering lane):
+
+- `/lane/rails/widgets/inertia` (the Inertia protocol widget) and `/lane/rails/canary/failing`
+- `hash/check` of an argon2 hash (no argon2 in this app)
+- `validate` with an email address that is neither plainly valid nor plainly invalid
+- any other `/lane/rails/...` path
+
+Anything outside `/lane/rails/` that Rails does not serve answers 501, so the proxy retries the GET on PHP; POSTs
+outside `/lane/*` are pinned to PHP. A broadcast sent from PHP does not reach the Rails socket.
 
 ## Go lane (ws15-parity-go)
 
