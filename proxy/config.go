@@ -63,7 +63,8 @@ type Route struct {
 	Shadow  bool
 	// ShadowLane is the lane shadow replays are compared against; empty = the origin.
 	ShadowLane string
-	Pinned     string     // non-empty: matched a pin (pins.go), always the origin
+	Pinned     string     // non-empty: why this route is on the origin (a pin, or a `pinned` rule)
+	Guarded    bool       // matched a pin (pins.go): not even the forced lane moves it
 	Limit      *RateLimit // nil = inherit RateLimitDefault
 	Canary     *Canary    // ARCHITECTURE.md §21
 	Cache      *CacheCfg  // ARCHITECTURE.md §22
@@ -121,7 +122,11 @@ func ParseConfig(data []byte, originURL string) (*Config, error) {
 	if err := json.Unmarshal(data, &rc); err != nil {
 		return nil, fmt.Errorf("config json: %w", err)
 	}
-	c := &Config{Lanes: map[string]*url.URL{}, ShadowSample: defaultShadowSample, Pins: parsePins(data), hash: sha256.Sum256(data)}
+	pins, err := parsePins(data)
+	if err != nil {
+		return nil, err
+	}
+	c := &Config{Lanes: map[string]*url.URL{}, ShadowSample: defaultShadowSample, Pins: pins, hash: sha256.Sum256(data)}
 	for name, l := range rc.Lanes {
 		u, err := parseLaneURL(name, l.URL)
 		if err != nil {

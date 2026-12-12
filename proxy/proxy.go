@@ -135,6 +135,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		laneName = p.fallbackLane(cfg, r)
 	}
 	forced := forcedLane(cfg, r) // §31: dev/test only, replaces routing, canary, cache and shadow
+	if route.Guarded {
+		forced = "" // pins win over the forced lane too (§30); the header is already stripped
+	}
 	if forced != "" {
 		laneName, route, matched = forced, Route{}, false
 	}

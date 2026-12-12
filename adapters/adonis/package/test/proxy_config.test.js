@@ -29,3 +29,12 @@ test('rejects bad routes, lanes and urls', () => {
   assert.throws(() => toProxyConfig({ app_url: '' }), /invalid url/)
   assert.throws(() => toProxyConfig({ ...base, fallback_lane: 'zz' }), /fallback_lane/)
 })
+
+test('login, logout, registration and password paths are exported as pins', () => {
+  const own = { path: '/konto/anmelden', reason: 'auth' }
+  const { pins } = toProxyConfig({ ...base, pins: [own] })
+  for (const path of ['/login', '/logout', '/register', '/signup', '/forgot-password', '/password/*']) {
+    assert.deepEqual(pins.find((pin) => pin.path === path), { path, reason: 'auth' })
+  }
+  assert.deepEqual(pins.at(-1), own) // the app's own pins stay
+})

@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"path"
 	"regexp"
 	"strings"
 )
@@ -17,6 +19,16 @@ type Pin struct {
 	Reason  string
 }
 
+// authPattern: login, logout, registration and password routes of Laravel, Rails/Devise and AdonisJS. No lane may log anyone
+// in or out (docs/plans/login-writes.md), so these are pinned whatever the export says. Matched case-insensitively, with any
+// suffix (`/login/`, `/session.json`). Over-matching only sends a request to the origin. src/AuthPins.php has the same pattern.
+// ponytail: conventional names only; an app's own auth path comes from the export's `pins`.
+const authPattern = `(?i)^(?:/index\.php)?(?:/(?:auth|settings|(?:users?|admins?|accounts?)(?:/(?:confirmation|unlock|cancel))?))?` +
+	`/(?:log[-_]?in|log[-_]?out|sign[-_]?(?:in|out|up)|register|registration|session|passwords?|(?:forgot|reset|confirm)-password|` +
+	`confirmed-password-status|two-factor[a-z-]*|other-browser-sessions|verify-email|email/verification-notification)(?:[/.; ].*)?$|` +
+	`^(?:/(?:users?|admins?|accounts?))?/auth/[^/]+/(?:callback|redirect)(?:[/.;].*)?$|` + // social login: these log someone in
+	`^/(?:users?|admins?|accounts?)/(?:confirmation|unlock|cancel)(?:[/.;].*)?$`
+
 // builtinPins are always active, merged with the exported `pins`.
 var builtinPins = []string{
 	"/livewire*/update", "/livewire*/upload-file", "/livewire*/preview-file/*",
@@ -24,16 +36,21 @@ var builtinPins = []string{
 }
 
 func builtinPinList() []Pin {
-	out := make([]Pin, 0, len(builtinPins))
+	out := []Pin{{Pattern: "auth", re: regexp.MustCompile(authPattern), Reason: "auth"}}
 	for _, g := range builtinPins {
-		out = append(out, Pin{Pattern: g, re: globToRegexp(g), Reason: "livewire"})
+		out = append(out, Pin{Pattern: g, re: pinRegexp(g), Reason: "livewire"})
 	}
 	return out
 }
 
-// parsePins reads the optional top-level "pins" array; malformed entries are ignored
-// (the built-ins still hold), so a bad export can never unpin Livewire.
-func parsePins(data []byte) []Pin {
+// pinRegexp ignores case: an origin's router may, and over-matching is the safe direction.
+func pinRegexp(glob string) *regexp.Regexp {
+	return regexp.MustCompile("(?i)" + globToRegexp(glob).String())
+}
+
+// parsePins reads the optional top-level "pins" array on top of the built-ins. A list or entry it cannot use rejects the
+// config (startup fails, a reload keeps the previous one): dropping it would quietly unpin a path such as a custom login.
+func parsePins(data []byte) ([]Pin, error) {
 	pins := builtinPinList()
 	var raw struct {
 		Pins []struct {
@@ -42,14 +59,14 @@ func parsePins(data []byte) []Pin {
 			Reason  string   `json:"reason"`
 		} `json:"pins"`
 	}
-	if json.Unmarshal(data, &raw) != nil {
-		return pins
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, errors.New("pins: must be a list of {path, methods?, reason?}")
 	}
 	for _, p := range raw.Pins {
 		if !strings.HasPrefix(p.Path, "/") {
-			continue
+			return nil, errors.New("pins: every path must start with /")
 		}
-		pin := Pin{Pattern: p.Path, re: globToRegexp(p.Path), Methods: map[string]bool{}, Reason: p.Reason}
+		pin := Pin{Pattern: p.Path, re: pinRegexp(p.Path), Methods: map[string]bool{}, Reason: p.Reason}
 		if pin.Reason == "" {
 			pin.Reason = "livewire"
 		}
@@ -58,19 +75,27 @@ func parsePins(data []byte) []Pin {
 		}
 		pins = append(pins, pin)
 	}
-	return pins
+	return pins, nil
 }
 
-// MatchPinned returns an origin route for a pinned request, else the normal route match.
-func (c *Config) MatchPinned(method, path string) (Route, bool) {
+var frontController = regexp.MustCompile(`(?i)^/index\.php(/|$)`)
+
+// MatchPinned returns an origin route for a pinned request, else the normal route match. A pin is tested against the
+// path as sent, as cleaned (`//login`, `/x/../login`) and without `/index.php` or a `.format`, since the origin's router
+// may resolve any of them.
+func (c *Config) MatchPinned(method, urlPath string) (Route, bool) {
+	clean := path.Clean("/" + urlPath)
+	bare := frontController.ReplaceAllString(clean, "/")
+	bare = path.Clean(strings.TrimSuffix(bare, path.Ext(bare)))
 	for _, p := range c.Pins {
-		if (len(p.Methods) == 0 || p.Methods[strings.ToUpper(method)]) && p.re.MatchString(path) {
-			pinned := Route{Pattern: p.Pattern, Lane: c.Origin, Pinned: p.Reason}
-			if rt, ok := c.Match(method, path); ok { // the hidden rule's rate limit still applies (§30)
+		if (len(p.Methods) == 0 || p.Methods[strings.ToUpper(method)]) &&
+			(p.re.MatchString(urlPath) || p.re.MatchString(clean) || p.re.MatchString(bare)) {
+			pinned := Route{Pattern: p.Pattern, Lane: c.Origin, Pinned: p.Reason, Guarded: true}
+			if rt, ok := c.Match(method, urlPath); ok { // the hidden rule's rate limit still applies (§30)
 				pinned.Limit = rt.Limit
 			}
 			return pinned, true
 		}
 	}
-	return c.Match(method, path)
+	return c.Match(method, urlPath)
 }

@@ -61,9 +61,12 @@ export default defineConfig({
   app_url: env.get('APP_URL'),
   lanes: { rust: { url: '...' }, go: { url: '...' } },   // any names, any number
   routes: [{ path: '/whoami', lane: 'go' }],             // delete the line to move it back
-  pins: [{ path: '/login' }, { path: '/logout' }],       // only AdonisJS writes sessions
+  pins: [{ path: '/account/enter', reason: 'auth' }],    // your own auth paths, if any
 })
 ```
+
+`/login`, `/logout`, `/register`, `/signup` and the password paths always stay on AdonisJS: the export pins
+them and the proxy has them built in. No lane may log anyone in or out.
 
 Then `node ace laneshift:export-config`; the proxy reloads.
 

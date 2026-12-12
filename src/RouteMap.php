@@ -59,6 +59,13 @@ class RouteMap
         foreach ($this->config['routes'] ?? [] as $i => $r) {
             array_push($errors, ...$this->validateCanary($i, $r), ...$this->validateCache($i, $r));
         }
+        // the proxy refuses a config with such a pin rather than serve it unpinned
+        foreach ($this->config['pins'] ?? [] as $i => $pin) {
+            $path = is_array($pin) ? ($pin['path'] ?? null) : $pin;
+            if (! is_string($path) || ! str_starts_with($path, '/')) {
+                $errors[] = "pins.$i: path must be a string starting with /";
+            }
+        }
         $fb = $this->config['fallback_lane'] ?? 'php';
         if ($fb !== 'php' && ! isset($lanes[$fb])) {
             $errors[] = "fallback_lane: '".(is_string($fb) ? $fb : gettype($fb))."' is not php or a configured lane";

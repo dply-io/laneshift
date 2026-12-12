@@ -57,6 +57,9 @@ Not supported, beyond "Not supported" below:
 
 ## Exported config
 
+The export pins every route of Rails' authentication and Devise controllers to Rails (`"reason": "auth"`), so no
+lane can log anyone in or out, whatever `c.route` says.
+
 `rake laneshift:export` writes `storage/laneshift/config.json`, mode 0600. The proxy reads `origin`, `lanes`,
 `routes`, `pins` and `shadow` and ignores the `rails` key, which is for the lanes:
 

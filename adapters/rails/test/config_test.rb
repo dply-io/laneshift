@@ -27,6 +27,30 @@ class ConfigTest < Minitest::Test
     assert_raises(Laneshift::Error) { config.route "/x", :go, shadwo: true }
   end
 
+  # Devise and custom auth URIs are only knowable from the router; the proxy has the conventional ones built in.
+  def test_auth_routes_are_exported_as_pins
+    routes = ActionDispatch::Routing::RouteSet.new
+    routes.draw do
+      resource :session, only: %i[new create destroy]
+      resources :passwords, param: :token
+      post "users", to: "devise/registrations#create"
+      scope "(:locale)" do
+        get "konto/anmelden", to: "users/sessions#new"
+      end
+      get "training", to: "training_sessions#index"
+      get "posts/:id", to: "posts#show"
+      mount ->(_) { [ 200, {}, [] ] }, at: "/sidekiq"
+    end
+    pins = Laneshift::Export.auth_pins(Struct.new(:routes).new(routes))
+    paths = pins.map { |p| p["path"] }
+
+    %w[/session /session/new /passwords /passwords/* /passwords/*/edit /users /konto/anmelden /*/konto/anmelden].each do |path|
+      assert_includes paths, path
+    end
+    assert_empty paths & %w[/training /posts/* /sidekiq]
+    assert_equal [ %w[path reason], [ "auth" ] ], [ pins.flat_map(&:keys).uniq, pins.map { |p| p["reason"] }.uniq ]
+  end
+
   def test_health
     app = Laneshift::Health.new(->(_) { [ 404, {}, [] ] })
     assert_equal '{"ok":true,"lane":"rails"}', app.call("PATH_INFO" => "/__laneshift/health")[2].join

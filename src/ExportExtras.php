@@ -158,7 +158,7 @@ class ExportExtras
 
     public static function all(): array
     {
-        return array_filter(['disks' => self::disks() ?: null, 'broadcast' => self::broadcast(), 'console' => self::console(), 'pins' => Livewire::pins() ?: null,
+        return array_filter(['disks' => self::disks() ?: null, 'broadcast' => self::broadcast(), 'console' => self::console(), 'pins' => [...AuthPins::pins(), ...Livewire::pins()] ?: null,
             'session' => self::session(), 'redis' => self::redis() ?: null, 'cache' => self::cache()]);
     }
 }

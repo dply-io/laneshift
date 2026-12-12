@@ -33,7 +33,7 @@ A Livewire component is a PHP object. Its state lives on the server, travels to 
 
 ### What is pinned, and why
 
-The proxy keeps a list of pins. A request that matches one goes to PHP before the route map, the canary, shadowing and the [fallback lane](/features/fallback-lane) are even looked at. Two kinds:
+The proxy keeps a list of pins. A request that matches one goes to PHP before the route map, the canary, shadowing and the [fallback lane](/features/fallback-lane) are even looked at. (Login, logout and password routes are pinned too: see [sessions](/features/sessions).) Two kinds of Livewire pin:
 
 - **Built in, always on** (compiled into the proxy, so an old or broken `config.json` cannot unpin them): `/livewire*/update`, `/livewire*/upload-file`, `/livewire*/preview-file/*`, and Livewire's JavaScript, `/livewire*/livewire.js`, `livewire.min.js`, `livewire.min.js.map`, `livewire.csp.min.js`. The `*` also matches Livewire 3.6's hashed prefix, `/livewire-<hash>/update`.
 - **Exported from your router.** `php artisan laneshift:export-config` reads the real router and writes `pins` into `config.json`: every route Livewire registered (at its actual URI, so `Livewire::setUpdateRoute()` is followed) and every page route whose action is a Livewire component (`Route::get('/counter', Counter::class)`, Volt pages, any class that extends `Livewire\Component`). `{param}` becomes `*`.
