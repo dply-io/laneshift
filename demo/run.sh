@@ -19,7 +19,7 @@ php -r 'exit(extension_loaded("redis") ? 0 : 1);' || { echo "missing the PHP red
 # The AdonisJS lane is optional: without Node 24+ (or its packages) the demo runs without it.
 NODE_PORT=${NODE_PORT:-7003}; unset LANE_NODE_URL
 if command -v node >/dev/null && command -v npm >/dev/null && node -e 'process.exit(+process.versions.node.split(".")[0] >= 24 ? 0 : 1)' \
-  && (cd lanes/node && { [ -d node_modules ] || npm ci --silent; }) >"$RUN/node-install.log" 2>&1; then
+  && (cd lanes/node && { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --silent; }) >"$RUN/node-install.log" 2>&1; then
   export LANE_NODE_URL="http://127.0.0.1:$NODE_PORT"
 else echo "  skipping the AdonisJS lane (needs Node 24+ and npm, see demo/.run/node-install.log)"; fi
 
@@ -76,16 +76,16 @@ esac
 export LANESHIFT_PHP_SERVER="$PHP_LABEL"   # ServedBy sends it as X-Laneshift-Php-Server; the footer and the bench record it
 
 say "Demo assets (Vue + Inertia)"
-[ -f package.json ] && command -v npm >/dev/null && { { [ -d node_modules ] || npm ci --silent; } && npm run build --silent >"$RUN/demo-build.log" 2>&1 && echo "  built demo assets (public/build)" || echo "  demo asset build failed, see demo/.run/demo-build.log"; }
+[ -f package.json ] && command -v npm >/dev/null && { { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --silent; } && npm run build --silent >"$RUN/demo-build.log" 2>&1 && echo "  built demo assets (public/build)" || echo "  demo asset build failed, see demo/.run/demo-build.log"; }
 
 say "Docs site"
 if [ -f "$ROOT/docs/package.json" ] && command -v npm >/dev/null; then
-  (cd "$ROOT/docs" && { [ -d node_modules ] || npm ci --silent; } && npm run build --silent >"$RUN/docs-build.log" 2>&1) && echo "  built docs" || echo "  docs build failed, see demo/.run/docs-build.log"
+  (cd "$ROOT/docs" && { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --silent; } && npm run build --silent >"$RUN/docs-build.log" 2>&1) && echo "  built docs" || echo "  docs build failed, see demo/.run/docs-build.log"
 else echo "  docs/ not present on this branch, /docs will say so"; fi
 
 say "Marketing site"
 if [ -f "$ROOT/site/package.json" ] && command -v npm >/dev/null; then
-  (cd "$ROOT/site" && { [ -d node_modules ] || npm ci --silent; } && npm run build --silent >"$RUN/site-build.log" 2>&1) && echo "  built site (/site/)" || echo "  site build failed, see demo/.run/site-build.log"
+  (cd "$ROOT/site" && { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --silent; } && npm run build --silent >"$RUN/site-build.log" 2>&1) && echo "  built site (/site/)" || echo "  site build failed, see demo/.run/site-build.log"
 fi
 
 say "Building lanes"
