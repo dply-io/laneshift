@@ -1,50 +1,55 @@
 # Introduction
 
 laneshift lets an existing Laravel application serve **selected routes from Rust or Go** while PHP keeps
-serving everything else, all behind one domain. You pick routes, assign each a *lane*, and move on.
-Nothing about the rest of the app changes.
+serving everything else, behind one domain. The lanes can share sessions, auth, CSRF, cache, locks and
+queues with Laravel.
 
 <RouteHero />
 
-Type a path above: the table is the same first-match-wins matching the proxy and `RouteMap::match()` use.
+Type a path above to see which lane answers it. The first matching rule wins.
 
+## Start in three steps
+
+**1. Install.** The package is not on Packagist yet, so point Composer at the repository.
+
+```bash
+composer config repositories.laneshift vcs https://github.com/dply-io/laneshift
+composer require dply-io/laneshift:dev-main
+php artisan laneshift:install
+(cd vendor/dply-io/laneshift/proxy && go build -o ~/.local/bin/laneshift-proxy .)   # any directory on your PATH
 ```
-client ──► laneshift-proxy ─┬─ /search*   ──► Rust service  (127.0.0.1:7001)
-                            ├─ /export/*  ──► Go service    (127.0.0.1:7002)
-                            └─ everything else ──► Laravel  (PHP)
+
+**2. Add one rule per lane** to the `routes` array in `config/laneshift.php`.
+
+```php
+['path' => '/search*',  'lane' => 'rust'],
+['path' => '/export/*', 'lane' => 'go'],
 ```
 
-## Why
+**3. Run it** and open `http://127.0.0.1:8080`.
 
-Most Laravel apps have a handful of endpoints that are hot, CPU-bound or streaming-heavy. Rewriting the
-whole app is not worth it, but rewriting those endpoints is. The hard part is not the handler. It is
-everything around it: the user's session, CSRF, cache keys, locks, queued jobs and model definitions.
-laneshift ships small libraries so a Rust or Go handler can share all of that with Laravel, and a proxy
-that routes by a single config file.
+```bash
+php artisan laneshift:dev
+```
 
-## What you get
+The [Quick start](/quick-start) has the requirements and how to check that it works.
 
-| | |
+## Before you rely on it
+
+- It is early: nothing is published to Packagist or crates.io. Test it yourself before production traffic.
+- Laravel middleware does not run on lane routes. Auth, throttling, policies and logging have to be done in the lane.
+- Lanes read sessions from `redis` or `database` only, with PHP serialization. See [Compatibility](/compatibility).
+
+## Where to go next
+
+| You want to | Read |
 |---|---|
-| **Route map** | One PHP config decides which path goes to which lane. |
-| **Shared state** | Sessions, auth, CSRF, cache, locks and queues interoperate with Laravel. |
-| **API tokens** | Sanctum bearer tokens work in lanes and are mintable from Go. |
-| **Rate limiting** | One Redis counter shared by PHP, lanes and the proxy. |
-| **Tracing** | Request id, W3C `traceparent`, JSON logs and optional OTLP export. |
-| **Streaming** | SSE flushed per write; WebSocket tunnelled by the proxy. |
-| **Flags and maintenance** | `php artisan down` and shared feature flags honoured by every lane. |
-| **Generators** | `make:lane`, `suggest`, `compose`, model import, proxy config. |
-| **Shadow requests** | Replay traffic against PHP and diff the results before you cut over. |
-| **Benchmarks** | Reproducible numbers, rendered from the file the tool wrote. |
-| **Doctor** | One command that tells you what is misconfigured. |
+| Understand how it works | [Concepts](/concepts) |
+| Move your first route | [Migration guide](/migration) |
+| Use the logged-in user in a lane | [Sessions, auth, CSRF](/features/sessions) |
+| Compare a lane with PHP before switching | [Shadow requests](/features/shadow) |
+| Find out what is misconfigured | [Doctor](/features/doctor) and [Troubleshooting](/troubleshooting) |
+| Try things in the browser | [Playground](/playground) |
 
-## Pieces
-
-| Piece | Where | Language |
-|---|---|---|
-| Laravel package (`laneshift:*` commands, `RouteMap`) | `src/` | PHP |
-| Rust helper crate `laneshift` | `crates/laneshift/` | Rust |
-| Go helper module `github.com/dply-io/laneshift/go` | `go/` | Go |
-| `laneshift-proxy` | `proxy/` | Go |
-
-Start with the [Quick start](/quick-start), then read [Concepts](/concepts).
+Not on Laravel? There are adapters for [Rails](https://github.com/dply-io/laneshift/blob/main/adapters/rails/README.md)
+and [AdonisJS](https://github.com/dply-io/laneshift/blob/main/adapters/adonis/README.md).

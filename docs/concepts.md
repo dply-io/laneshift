@@ -2,7 +2,8 @@
 
 ## Lanes
 
-A **lane** is an HTTP server bound to `127.0.0.1:<port>`. There are three:
+A **lane** is an HTTP server with a name and a URL, by default on `127.0.0.1`. A Laravel app starts with three
+(`lanes` in the config can name more):
 
 | Lane | Role |
 |---|---|
