@@ -16,6 +16,7 @@ func redisFor(rdb redis.Cmdable, db *int) redis.Cmdable {
 	}
 	o := *c.Options()
 	o.DB = *db
+	o.PushNotificationProcessor = nil // go-redis wrote c's own into its options
 	return redis.NewClient(&o)
 }
 

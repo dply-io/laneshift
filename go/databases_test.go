@@ -52,6 +52,12 @@ func TestExportedDatabasesSplitSessionsCacheAndLocks(t *testing.T) {
 		t.Fatal("PHP took a lock Go holds")
 	}
 
+	// a second client must not inherit the first one's push processor (go-redis then fails to register its handlers)
+	other := redisFor(testRDB, cfg.Redis.CacheDB).(*redis.Client)
+	if other.Options().PushNotificationProcessor == testRDB.Options().PushNotificationProcessor {
+		t.Fatal("shared push notification processor")
+	}
+
 	rdb, err := cfg.NewRedis()
 	if err != nil || rdb.Options().DB != 1 {
 		t.Fatalf("NewRedis must use the default connection's database: %v %v", rdb, err)
