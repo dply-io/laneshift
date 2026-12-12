@@ -3,13 +3,15 @@ class InertiaController < ApiController
   KEY = "demo:inertia:items".freeze
   BASE = "/lane/rails/inertia".freeze
 
+  # After the render, so Rails' own "Accept" does not stay on the list and stop the proxy caching.
+  after_action(only: :index) { response.headers["Vary"] = "X-Inertia" }
+
   def index
     return need_session(request.fullpath) unless current_session
 
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     manifest = pages_manifest
     state = read_state
-    response.set_header("Vary", "X-Inertia")
     response.set_header("Cache-Control", "no-cache, private")
     version = manifest["inertia_version"].to_s
 

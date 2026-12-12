@@ -48,6 +48,7 @@ async function lists() {
   for (const l of @json(\App\Support\Lane::all())) {
     const r = await lane(`/lane/${l}/uploads?ttl=${ttl}`); const fs = (r.data && r.data.files) || [];
     if (l === L()) links = fs;
+    if (!document.getElementById('list-' + l)) continue;
     document.getElementById('list-' + l).innerHTML = fs.length ? fs.map(card).join('') + `<div class="mut">${r.ms.toFixed(1)} ms, answered by <span class="badge ${esc(r.lane)}">${esc(r.lane)}</span></div>` : `<span class="mut">no files yet</span> <span class="mut">(answered by ${esc(r.lane)})</span>`;
   }
   document.querySelectorAll('.del').forEach(b => b.onclick = async () => { show('#upout', await lane(`/lane/${L()}/uploads/delete?path=` + encodeURIComponent(b.dataset.p), { method: 'POST', json: {} })); await lists(); });

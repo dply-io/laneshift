@@ -29,4 +29,4 @@
 </x-what>
 </x-demo-page>
 @endsection
-@push('scripts')<script>for(const l of @json(\App\Support\Lane::all())) lane(`/lane/${l}/products?limit=3`).then(r=>show('#p-'+l,r));</script>@endpush
+@push('scripts')<script>for(const l of @json(\App\Support\Lane::all())) if(document.getElementById('p-'+l)) lane(`/lane/${l}/products?limit=3`).then(r=>show('#p-'+l,r));</script>@endpush

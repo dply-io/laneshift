@@ -28,7 +28,11 @@ Handed to PHP (307 to `/lane/php/...`, and PHP is named as the answering lane):
 - any other `/lane/rails/...` path
 
 Anything outside `/lane/rails/` that Rails does not serve answers 501, so the proxy retries the GET on PHP; POSTs
-outside `/lane/*` are pinned to PHP. A broadcast sent from PHP does not reach the Rails socket.
+outside `/lane/*` are pinned to PHP.
+
+Limits: the Rails socket only receives what Rails itself broadcasts (nothing sent from PHP, Rust or Go). The
+`signature_verified` in a broadcast reply is the sender re-computing its own HMAC, as on the PHP side: no separate
+receiver checks it. The Rust and Go queue endpoints accept `rails` even when the lane was skipped; such a job waits.
 
 ## Go lane (ws15-parity-go)
 

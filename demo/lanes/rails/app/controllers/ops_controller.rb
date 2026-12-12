@@ -3,6 +3,9 @@ class OpsController < ApiController
   LOGS = "laneshift:rails-logs".freeze
   MAX = 5
 
+  # Nothing here negotiates on Accept, and a Vary the route does not list keeps the proxy from caching.
+  after_action(only: %i[tagged catalog]) { response.headers.delete("Vary") }
+
   # ---- rate limit (5 per 30 s per client, Laravel's RateLimiter) ----
 
   def limited

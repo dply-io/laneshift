@@ -22,7 +22,7 @@ class MediaController < ApiController
     files = Dir.glob("uploads/*", base: disk_root(dir)).sort.map do |path|
       full = File.join(disk_root(dir), path)
       # a private disk's signed URLs are bearer credentials: only for what this browser uploaded
-      own = visibility == "public" || owner(name, path) == current_session&.id
+      own = visibility == "public" || uploaded_here?(name, path)
       url = own ? signed_file_url(dir, path, ttl) : ""
       row = { path: path, bytes: File.size(full), size: File.size(full), image: path.match?(/\.(png|jpe?g|gif|webp)\z/i),
         php_view: "/demo/rust-storage/file/#{path}", signed_url: url.presence, temporary_url: url }
@@ -62,7 +62,7 @@ class MediaController < ApiController
     name, dir, = disk
     path = input("path").to_s
     return json({ error: "only files directly in uploads/ can be deleted here" }, 422) unless name && path.match?(FILE_PATH)
-    return json({ error: "you can only delete files you uploaded in this browser" }, 403) unless current_session && owner(name, path) == current_session.id
+    return json({ error: "you can only delete files you uploaded in this browser" }, 403) unless uploaded_here?(name, path)
 
     FileUtils.rm_f(File.join(disk_root(dir), path))
     cache.forget("laneshift:rails-owner:#{name}:#{path}")
@@ -160,7 +160,10 @@ class MediaController < ApiController
     def disk = DISKS[input("disk").presence || "demo-public"]
     def unknown_disk = json({ error: "disk must be demo-public or demo-private" }, 400)
     def disk_root(dir) = File.join(DEMO_ROOT, "storage/app", dir)
-    def owner(name, path) = cache.get("laneshift:rails-owner:#{name}:#{path}")
+    # Both sides must exist: a file from another lane has no owner here, and a guest has no session.
+    def uploaded_here?(name, path)
+      !current_session.nil? && cache.get("laneshift:rails-owner:#{name}:#{path}") == current_session.id
+    end
     def public_url(path) = "#{ENV['APP_URL'].presence || root_url}/storage/#{path}"
     def signed_file_url(dir, path, ttl) = Lane.signed.url("#{root_url}/lane/rails/files/#{dir}/#{path}", {}, expires: Time.now.to_i + ttl)
 

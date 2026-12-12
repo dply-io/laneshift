@@ -30,7 +30,7 @@ const sync=()=>{document.getElementById('dl').href=`/lane/${xl()}/export/product
 document.getElementById('exl').onchange=sync;
 document.getElementById('prev').onclick=async()=>{const r=await lane(`/lane/${xl()}/export/products.csv`);
  r.body=r.body.split('\n').slice(0,8).join('\n')+'\n…'; show('#out',r,`<span class="mut">${r.ok?'':'failed'}</span>`);};
-document.getElementById('cmp').onclick=async()=>{const rs=await Promise.all(['go','rust','php', ...@json(array_slice(\App\Support\Lane::all(), 3))].map(l=>lane(`/lane/${l}/export/products.csv`)));
+document.getElementById('cmp').onclick=async()=>{const rs=await Promise.all(['go','rust','php', ...@json(array_values(array_intersect(\App\Support\Lane::all(), ['rails'])))].map(l=>lane(`/lane/${l}/export/products.csv`)));
  const same=rs.every(r=>r.ok&&r.body===rs[0].body);
  document.getElementById('cmpout').innerHTML=rs.map(r=>`${badge(r.lane)} <span class="ms">${r.body.length} bytes, ${r.body.trim().split('\n').length} lines, ${r.ms.toFixed(0)} ms</span>`).join('<br>')+`<br><span class="badge ${same?'ok':'bad'}">${same?'byte-identical CSV':'CSV differs'}</span>`;};
 </script>@endpush

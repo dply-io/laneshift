@@ -31,7 +31,7 @@ const url = (l, extra) => `/lane/${l}/products/page?kind=${v('kind')}&per_page=$
 const here = document.getElementById('sb-lane').textContent.trim();
 const as = (u, l) => u.replace(/\/lane\/(php|rust|go|rails)\//, `/lane/${l}/`);
 async function load(hereUrl) {
-  const [r, g, p, ...more] = await Promise.all(['rust', 'go', 'php', ...@json(array_slice(\App\Support\Lane::all(), 3))].map((l) => lane(hereUrl ? as(hereUrl, l) : url(l))));
+  const [r, g, p, ...more] = await Promise.all(['rust', 'go', 'php', ...@json(array_values(array_intersect(\App\Support\Lane::all(), ['rails'])))].map((l) => lane(hereUrl ? as(hereUrl, l) : url(l))));
   const meta = (x) => x.data && x.data.meta ? `<span class="badge ok">${x.data.data.length} rows</span> <span class="mut">${'current_page' in x.data.meta ? 'page ' + x.data.meta.current_page : 'cursor'}${'total' in x.data.meta ? ' of ' + x.data.meta.last_page + ' (' + x.data.meta.total + ' products)' : ''}</span>` : '';
   show('#rust', r, meta(r)); show('#golane', g, meta(g)); show('#php', p, meta(p));
   more.forEach((x) => show('#rails', x, meta(x)));

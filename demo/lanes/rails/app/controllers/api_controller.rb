@@ -2,8 +2,6 @@
 class ApiController < ActionController::API
   wrap_parameters false
   before_action { response.set_header("X-Served-By", Lane::NAME) }
-  # Nothing here negotiates on Accept, and a Vary the route does not list keeps the proxy from caching.
-  after_action { response.headers.delete("Vary") }
 
   private
     def json(body, status = 200) = render(json: { "lane" => Lane::NAME }.merge(body.stringify_keys), status: status)
@@ -16,8 +14,13 @@ class ApiController < ActionController::API
     def current_session = Lane.session(request)
     def user_id = current_session&.user_id
 
-    # What the proxy tells us about the address the visitor used.
-    def root_url = "#{request.scheme}://#{request.host_with_port}"
+    # The address the visitor used. It ends up inside signed URLs, so it must be a plain host[:port], as Symfony demands.
+    def root_url
+      host = request.host_with_port
+      return "#{request.scheme}://#{host}" if host.match?(/\A(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9_.-]+)(:\d{1,5})?\z/)
+
+      ENV.fetch("APP_URL").chomp("/")
+    end
     def client_ip = request.headers["X-Forwarded-For"].to_s.split(",").first.to_s.strip.presence || request.env["REMOTE_ADDR"].to_s
 
     # POSTs need the demo header (a CORS preflight nothing answers) or Laravel's CSRF token.

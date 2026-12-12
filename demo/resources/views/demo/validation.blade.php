@@ -33,7 +33,7 @@ const body = () => { const d = Object.fromEntries(new FormData(form)); d.tos = f
   d.age = d.age; d.tags = d.tags.split(',').map(s => s.trim()).filter(Boolean); return d; };
 form.onsubmit = async (e) => {
   e.preventDefault(); const json = body();
-  const [r, g, p, ...more] = await Promise.all(['rust', 'go', 'php', ...@json(array_slice(\App\Support\Lane::all(), 3))].map(l => lane(`/lane/${l}/validate`, {method: 'POST', json})));
+  const [r, g, p, ...more] = await Promise.all(['rust', 'go', 'php', ...@json(array_values(array_intersect(\App\Support\Lane::all(), ['rails'])))].map(l => lane(`/lane/${l}/validate`, {method: 'POST', json})));
   const tag = (x) => `<span class="badge ${x.ok ? 'ok' : 'bad'}">${x.ok ? 'valid' : 'HTTP ' + x.status}</span>`;
   show('#rust', r, tag(r)); show('#golane', g, tag(g)); show('#php', p, tag(p));
   more.forEach((x) => show('#rails', x, tag(x)));

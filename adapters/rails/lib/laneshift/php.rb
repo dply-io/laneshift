@@ -55,7 +55,9 @@ module Laneshift
       when "i" then number { Integer(upto(";"), 10) }
       when "d" then float(upto(";"))
       when "s" then string.tap { expect(";") }
-      when "E" then string.tap { expect(";") } # enum case, "Class:Case"
+      when "E" # enum case, "Class:Case": a plain string here, so an exact round trip must refuse it
+        fail!("enums cannot be rewritten") if @exact
+        string.tap { expect(";") }
       when "r", "R" then Reference.new(number { Integer(upto(";"), 10) })
       when "a" then array
       when "O" then object
