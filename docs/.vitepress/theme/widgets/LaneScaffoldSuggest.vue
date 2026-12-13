@@ -22,7 +22,7 @@ function pick(p: { id: string }) {
   preset.value = p.id; moved.value = []
   if (p.id === 'base') { routes.value = base(); kind.value = 'rust'; name.value = 'reports'; route.value = '/reports/*' }
   if (p.id === 'hot') routes.value = [{ uri: 'api/search', write: false, auth: false, session: false, hits: 500, p95: 300, diffs: 0 }]
-  if (p.id === 'bad') { kind.value = 'ruby'; name.value = 'Reports!'; route.value = '/reports' }
+  if (p.id === 'bad') { kind.value = 'python'; name.value = 'Reports!'; route.value = '/reports' }
 }
 function reset() { routes.value = base(); kind.value = 'rust'; name.value = 'reports'; route.value = '/reports/*'; models.value = false; moved.value = []; preset.value = ''; tab.value = 'config'; file.value = ''; sugg.load() }
 function addRoute() { routes.value.push({ uri: 'api/new', write: false, auth: false, session: false, hits: 10, p95: 50, diffs: 0 }) }
@@ -64,7 +64,7 @@ const ann = computed(() => { const c = (offline.value ? ranked.value : app.value
     <h4 class="wg-label">make:lane</h4>
     <div class="wg-row">
       <label class="wg-label" for="ls-kind">kind</label>
-      <Select id="ls-kind" v-model="kind"><option>rust</option><option>go</option><option>ruby</option></Select>
+      <Select id="ls-kind" v-model="kind"><option>rust</option><option>go</option><option>python</option></Select>
       <label class="wg-label" for="ls-name">name</label><input id="ls-name" v-model="name" class="wg-input" style="width:110px" spellcheck="false" />
       <label class="wg-label" for="ls-route">--route</label><input id="ls-route" v-model="route" class="wg-input" style="width:130px" spellcheck="false" />
     </div>

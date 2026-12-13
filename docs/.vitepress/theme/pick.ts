@@ -1,23 +1,20 @@
-// The reader's framework and lane language, kept in localStorage. VitePress has no code-group syncing
+// The reader's lane language, kept in localStorage. VitePress has no code-group syncing
 // built in (a click switches that one group and nothing is remembered), so it lives here.
 import { reactive } from 'vue'
 
-export const pick = reactive({ framework: 'laravel', lane: '' })
+export const pick = reactive({ lane: '' })
 
 // "Rust", "Rust lane", "Go raw", "Go: struct fields" → the language; "Caddy", "Artisan" → ''
 export const laneOf = (label?: string | null) => /^\s*(rust|go|php)\b/i.exec(label || '')?.[1].toLowerCase() ?? ''
 
 export function loadPick() {
   try {
-    pick.framework = localStorage.getItem('ls-framework') || 'laravel'
     pick.lane = localStorage.getItem('ls-lane') || ''
   } catch {} // storage blocked: the choice lasts until the tab closes
-  document.documentElement.dataset.framework = pick.framework
 }
 
-export function savePick(key: 'framework' | 'lane', value: string) {
+export function savePick(key: 'lane', value: string) {
   pick[key] = value
-  if (key === 'framework') document.documentElement.dataset.framework = value
   try { localStorage.setItem(`ls-${key}`, value) } catch {}
 }
 
