@@ -52,7 +52,7 @@ bc.Event(ctx, []string{"orders"}, "OrderShipped", data, "")
 laneshift.SetCacheTags(w.Header(), "products")                 // tag a cacheable response
 laneshift.NewResponseCacheFromConfig(rdb, cfg).ForgetTag(ctx, "products")
 ```
-See docs/features/storage.md, broadcasting.md and response-cache-tags.md. The S3 tests run against a signature-verifying fake (no MinIO needed); `go/testdata/round3/gen_*.php` regenerate the fixtures from real Laravel, aws-sdk-php and pusher-php-server.
+See docs/features/storage.md and response-cache.md. The S3 tests run against a signature-verifying fake (no MinIO needed); `go/testdata/round3/gen_*.php` regenerate the fixtures from real Laravel, aws-sdk-php and pusher-php-server.
 
 ## Tests
 ```

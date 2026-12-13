@@ -30,26 +30,6 @@ function publishMarkdown({ srcDir, outDir }) {
   fs.writeFileSync(path.join(outDir, 'llms-full.txt'), pages.map((p) => `<!-- ${url(p.rel)} -->\n${p.text.trim()}\n`).join('\n---\n\n'))
 }
 
-// pages that were merged away: plain HTML files at the old URLs, so they redirect on any static host
-const moved = {
-  'frameworks/laravel': '/quick-start',
-  'features/helpers': '/reference/helpers',
-  'features/broadcasting': '/features/storage#broadcasting',
-  'features/storage-broadcasting': '/features/storage',
-  'features/response-cache-tags': '/features/response-cache',
-  'features/validation-rust': '/features/validation',
-  'features/signed-urls-rust': '/features/signed-urls',
-  'features/resources-rust': '/features/resources',
-  'features/crypt-hash-rust': '/features/crypt-hash',
-}
-function redirects({ outDir }) {
-  for (const [from, to] of Object.entries(moved)) {
-    const url = `/docs${to}`, [bare, hash] = url.split('#'), file = path.join(outDir, `${from}.html`)
-    fs.mkdirSync(path.dirname(file), { recursive: true })
-    fs.writeFileSync(file, `<!DOCTYPE html><meta charset="utf-8"><title>Moved</title><link rel="canonical" href="${bare}"><script>location.replace('${bare}' + (location.hash || '${hash ? '#' + hash : ''}'))</script><meta http-equiv="refresh" content="0; url=${url}"><p>This page moved to <a href="${url}">${url}</a>.</p>\n`)
-  }
-}
-
 // the feature groups: also the header's Features menu and the demo menu's group labels
 const features = JSON.parse(fs.readFileSync(new URL('../../site/public/shared/features.json', import.meta.url), 'utf8'))
 
@@ -64,7 +44,7 @@ const job = (icon, label, items) => ({ text: group(icon, label), collapsed: true
 
 export default defineConfig({
   srcExclude: internal,
-  buildEnd: (site) => { publishMarkdown(site); redirects(site) },
+  buildEnd: publishMarkdown,
   title: 'laneshift',
   description: 'Serve selected Laravel routes from Rust or Go, behind one domain.',
   base: '/docs/',
