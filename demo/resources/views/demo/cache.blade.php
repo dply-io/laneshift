@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Shared cache and lock')
 @section('content')
-<x-demo-page eyebrow="State" title="One cache, one lock, three lanes" lanes="php,rust,go" terms="lane,cache,lock" docs="/docs/features/cache" docs-label="Cache and locks" next="/demo/queue" next-label="Queues">
+<x-demo-page eyebrow="State" title="One cache, one lock, three lanes" lanes="php,rust,go" terms="lane,cache,lock" docs="/docs/data#cache-and-locks" docs-label="Cache and locks" next="/demo/queue" next-label="Queues">
 <x-slot:promise>Rust and Go read and write the same Redis keys Laravel uses. A value computed by one lane is a cache hit for the others, and a lock held by one lane keeps the others out.</x-slot:promise>
 
 <x-steps>

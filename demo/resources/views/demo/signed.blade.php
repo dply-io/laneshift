@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Signed URLs')
 @section('content')
-<x-pb.page docs="/docs/features/signed-urls-rust" docs-label="Signed URLs" next="/demo/crypt" next-label="Crypt and Hash" title="Signed URLs" :lanes="['php','rust','go']" mod="pb-crypto" eyebrow="Security"
+<x-pb.page docs="/docs/reference/laravel-features#signed-urls" docs-label="Signed URLs" next="/demo/crypt" next-label="Crypt and Hash" title="Signed URLs" :lanes="['php','rust','go']" mod="pb-crypto" eyebrow="Security"
   :terms="['signed URL' => 'A link with a stamp (the <code>signature</code>) built from the link and a secret. Change the link and the stamp no longer fits.', 'HMAC-SHA256' => 'The recipe for the stamp: <code>hmac_sha256(url, APP_KEY)</code> over the URL with its query sorted.', 'APP_PREVIOUS_KEYS' => 'Older secrets still accepted, so rotating the key does not break links already handed out.', 'verifier' => 'The lane that checks the stamp. Any lane can, because they share the secret.']">
   <x-slot:promise>PHP, Rust and Go stamp links the same way, so either can check the other's work. Sign a download link, verify it in a lane of your choice, then change the file name and see it refused.</x-slot:promise>
 

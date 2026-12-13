@@ -1,3 +1,8 @@
+---
+app: laravel
+lane: go
+---
+
 # Go API
 
 Module `github.com/dply-io/laneshift/go`.
@@ -34,7 +39,7 @@ cache := laneshift.NewCacheFromConfig(rdb, cfg)
 | `cache.Lock(name, ttl, owner...)` | `Acquire`, `Block(ctx, wait)`, `Release`, `Refresh`, `ForceRelease`, `Owner`. |
 | `NewQueue(cfg, rdb, db, lane)` | `Push`, `PushTo`, `Work`, `WorkOnce`, `Size`. Handlers are `func(ctx, *Job) error`; `job.Decode(&v)`. |
 
-## Sanctum ([page](/features/sanctum))
+## Sanctum ([page](/login#api-tokens))
 
 | Item | Description |
 |---|---|
@@ -43,7 +48,7 @@ cache := laneshift.NewCacheFromConfig(rdb, cfg)
 | `.Authenticate(r)`, `.FindToken`, `.CreateToken`, `.Revoke` | `CreateToken(ctx, type, id, name, abilities, expiresAt) (plain, *AccessToken, error)`. |
 | `TokenFromContext(ctx)`, `AccessToken.Can / Cant` | `*` means all abilities. |
 
-## Rate limiting ([page](/features/rate-limit))
+## Rate limiting ([page](/operate#rate-limit))
 
 | Item | Description |
 |---|---|
@@ -53,7 +58,7 @@ cache := laneshift.NewCacheFromConfig(rdb, cfg)
 | `ClientIP(r)`, `SetTrustedProxies(cidrs...)` | Trusted-proxy aware client address. |
 | `NamedKey`, `UserSignature`, `IPSignature`, `CleanKey` | Laravel's key derivations. |
 
-## Tracing ([page](/features/tracing))
+## Tracing ([page](/operate#logs-and-tracing))
 
 | Item | Description |
 |---|---|
@@ -63,7 +68,7 @@ cache := laneshift.NewCacheFromConfig(rdb, cfg)
 | `TraceFromContext`, `RequestIDFromContext`, `Inject(ctx, header)`, `ParseTraceparent` | Read or propagate the current span. |
 | `NewOTLPExporter(OTLPConfig)` | Batching OTLP/HTTP JSON exporter; `ExportSpan`, `Shutdown`. |
 
-## Maintenance and flags ([page](/features/flags-maintenance))
+## Maintenance and flags ([page](/rollout#feature-flags))
 
 | Item | Description |
 |---|---|

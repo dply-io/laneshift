@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Model import')
 @section('content')
-<x-demo-page eyebrow="State" title="Your models, in Rust and Go" lanes="php,rust,go" terms="lane,models" docs="/docs/features/models" docs-label="Model import" next="/demo/shadow" next-label="Shadow requests">
+<x-demo-page eyebrow="State" title="Your models, in Rust and Go" lanes="php,rust,go" terms="lane,models" docs="/docs/data#database" docs-label="Model import" next="/demo/shadow" next-label="Shadow requests">
 <x-slot:promise>One command reads your Eloquent models and database tables and writes typed Rust and Go structs, so every lane reads the same data the same way.</x-slot:promise>
 
 <x-steps>

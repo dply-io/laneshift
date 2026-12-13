@@ -1,40 +1,40 @@
-// The reader's framework and lane language, kept in localStorage. VitePress has no code-group syncing
-// built in (a click switches that one group and nothing is remembered), so it lives here.
+// The reader's app and lane. Every page holds every variant (so search finds it); style.css shows the ones
+// marked data-for-app / data-for-lane that match the attributes on <html>. Kept in localStorage when allowed.
 import { reactive } from 'vue'
 
-export const pick = reactive({ framework: 'laravel', lane: '' })
+export const APPS: Record<string, string> = { laravel: 'Laravel', rails: 'Rails', adonis: 'AdonisJS' }
+export const LANE_NAMES: Record<string, string> = { rust: 'Rust', go: 'Go', php: 'PHP', node: 'Node' }
+export const LANES: Record<string, string[]> = { laravel: ['rust', 'go'], rails: ['rust', 'go', 'php', 'node'], adonis: ['rust', 'go', 'php'] }
 
-// "Rust", "Rust lane", "Go raw", "Go: struct fields" → the language; "Caddy", "Artisan" → ''
-export const laneOf = (label?: string | null) => /^\s*(rust|go|php)\b/i.exec(label || '')?.[1].toLowerCase() ?? ''
+export const pick = reactive({ app: 'laravel', lane: 'rust' })
 
-export function loadPick() {
+function apply() {
+  Object.assign(document.documentElement.dataset, { app: pick.app, lane: pick.lane })
+}
+export function setPick(app = pick.app, lane = pick.lane, save = true) {
+  pick.app = APPS[app] ? app : 'laravel'
+  pick.lane = LANES[pick.app].includes(lane) ? lane : 'rust'
+  apply()
+  if (!save) return
   try {
-    pick.framework = localStorage.getItem('ls-framework') || 'laravel'
-    pick.lane = localStorage.getItem('ls-lane') || ''
+    localStorage.setItem('ls-framework', pick.app)
+    localStorage.setItem('ls-lane', pick.lane)
   } catch {} // storage blocked: the choice lasts until the tab closes
-  document.documentElement.dataset.framework = pick.framework
+}
+// the head script already put the stored choice on <html>
+export function loadPick() {
+  const d = document.documentElement.dataset
+  setPick(d.app, d.lane, false)
 }
 
-export function savePick(key: 'framework' | 'lane', value: string) {
-  pick[key] = value
-  if (key === 'framework') document.documentElement.dataset.framework = value
-  try { localStorage.setItem(`ls-${key}`, value) } catch {}
-}
-
-// Show the chosen language in every group that has it. Sets the radio and the block directly:
-// VitePress's own click handler would also scroll the page to each tab.
-export function syncGroups() {
-  if (!pick.lane) return false
-  let changed = false
-  document.querySelectorAll('.vp-code-group').forEach((g) => {
-    const inputs = [...g.querySelectorAll<HTMLInputElement>('.tabs input')]
-    const langs = [...g.querySelectorAll('.tabs label')].map((l) => laneOf(l.textContent))
-    const i = langs.indexOf(pick.lane)
-    // already on this language (say "Go raw"): leave the reader's tab alone
-    if (i < 0 || langs[inputs.findIndex((x) => x.checked)] === pick.lane) return
-    inputs[i].checked = true
-    ;[...g.querySelector('.blocks')!.children].forEach((b, n) => b.classList.toggle('active', n === i))
-    changed = true
-  })
-  return changed
+// a link or search hit can point into another stack's block: switch to it, then scroll
+export function reveal() {
+  setTimeout(() => {
+    const el = document.getElementById(decodeURIComponent(location.hash.slice(1)))
+    if (!el || el.offsetParent) return
+    const app = el.closest<HTMLElement>('[data-for-app]')?.dataset.forApp?.split(' ')
+    const lane = el.closest<HTMLElement>('[data-for-lane]')?.dataset.forLane?.split(' ')
+    setPick(app && !app.includes(pick.app) ? app[0] : pick.app, lane && !lane.includes(pick.lane) ? lane[0] : pick.lane)
+    el.scrollIntoView()
+  }, 50)
 }

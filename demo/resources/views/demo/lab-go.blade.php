@@ -2,7 +2,7 @@
 @extends('layout')
 @section('title','Go lane lab')
 @section('content')
-<x-pb.page eyebrow="Lane lab" title="Go lane lab" :lanes="['go']" docs="/docs/features/sanctum" docs-label="Sanctum tokens" next="/lane/rust/lab" next-label="Rust lane lab"
+<x-pb.page eyebrow="Lane lab" title="Go lane lab" :lanes="['go']" docs="/docs/login#api-tokens" docs-label="Sanctum tokens" next="/lane/rust/lab" next-label="Rust lane lab"
   :terms="['token' => 'A long secret string a program sends instead of a password.', 'rate limit' => 'A cap on how many calls one client may make in a time window.', 'request id' => 'A label stamped on one request, so every log line about it can be found.', 'feature flag' => 'A switch that turns something on without a deploy.', 'maintenance mode' => 'The site answers 503 until it is brought back up.']">
 <x-slot:promise>Every button calls the Go lane and shows its raw answer. State is shared with Laravel through Redis, the database and storage. Sanctum tokens need the shop login (<a href="/login">demo@example.com / password</a>).</x-slot:promise>
 

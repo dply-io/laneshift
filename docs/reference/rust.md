@@ -1,3 +1,8 @@
+---
+app: laravel
+lane: rust
+---
+
 # Rust API
 
 Crate `laneshift` (`crates/laneshift`). Not on crates.io yet: depend on it by path. Turn on `axum` for the health router, the `Session` extractor and the tracing and maintenance layers.
@@ -46,7 +51,7 @@ let ls = laneshift::Laneshift::connect(cfg).await?;              // Redis and th
 
 `Value` is the PHP value type (`Null`, `Bool`, `Int`, `Float`, `Str`, `Array`, `Object`) from `laneshift::php`.
 
-## Sanctum ([page](/features/sanctum))
+## Sanctum ([page](/login#api-tokens))
 
 | Item | Description |
 |---|---|
@@ -56,7 +61,7 @@ let ls = laneshift::Laneshift::connect(cfg).await?;              // Redis and th
 
 Read-only: there is no `create_token` or `revoke`. Config section `sanctum`: `expiration` (minutes or `null`), `track_last_used_at`, `table`, `user_model`, `users_table`.
 
-## Rate limiting ([page](/features/rate-limit))
+## Rate limiting ([page](/operate#rate-limit))
 
 `ls.rate_limiter()` returns a `RateLimiter` over the cache Redis store.
 
@@ -66,7 +71,7 @@ Read-only: there is no `create_token` or `revoke`. Config section `sanctum`: `ex
 | `throttle(key, max, decay) -> Throttle` | One `ThrottleRequests` step. `Throttle { allowed, limit, remaining, retry_after }` and `headers()` for `X-RateLimit-*` / `Retry-After`. |
 | `ratelimit::{clean_key, named_key(limiter, key)}` | `htmlentities` cleaning; `md5(name . key)`. |
 
-## Tracing ([page](/features/tracing))
+## Tracing ([page](/operate#logs-and-tracing))
 
 | Item | Description |
 |---|---|
@@ -75,13 +80,13 @@ Read-only: there is no `create_token` or `revoke`. Config section `sanctum`: `ex
 | `trace::exporter()` | OTLP/HTTP JSON exporter from `OTEL_EXPORTER_OTLP_*` env, `http://` only. |
 | `axum_support::trace_layer` | `middleware::from_fn(trace_layer)`; handlers read `Extension<TraceContext>`. |
 
-## Maintenance and flags ([page](/features/flags-maintenance))
+## Maintenance and flags ([page](/rollout#feature-flags))
 
 | Item | Description |
 |---|---|
 | `axum_support::maintenance_layer` | `from_fn_with_state(ls, maintenance_layer)`. |
 | `maintenance::{load, decide, check, Decision}` | The rules without axum. Config `maintenance.driver` is `file` (default `storage/framework/down`) or `cache`; `maintenance.bypass` turns on the `secret` cookie. |
-| `Flags::{value, active, all}` | Reads the flags PHP writes. `active` answers for a guest in this lane; see [flags](/features/flags-maintenance#feature-flags). |
+| `Flags::{value, active, all}` | Reads the flags PHP writes. `active` answers for a guest in this lane; see [flags](/rollout#feature-flags). |
 
 ## axum helpers
 

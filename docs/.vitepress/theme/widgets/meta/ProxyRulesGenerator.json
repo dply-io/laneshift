@@ -1,1 +1,0 @@
-{ "title": "Proxy rules generator", "feature": "Proxy rules", "link": "/features/proxy", "blurb": "Edit the route map, get laneshift-proxy, Caddy, Nginx and Traefik config live." }

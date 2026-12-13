@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Response cache')
 @section('content')
-<x-pb.page eyebrow="Caching" title="Response cache" :lanes="['php','rust','go']" mod="pb-cache" docs="/docs/features/response-cache" docs-label="Response cache" next="/demo/canary-live" next-label="Live canary rollback"
+<x-pb.page eyebrow="Caching" title="Response cache" :lanes="['php','rust','go']" mod="pb-cache" docs="/docs/reference/laravel-features#response-cache" docs-label="Response cache" next="/demo/canary-live" next-label="Live canary rollback"
   :terms="['cache' => 'A saved copy of an answer, so the same question is not worked out twice.', 'HIT / MISS' => 'HIT: the proxy answered from its saved copy. MISS: it had none, so PHP did the work.', 'TTL' => 'Time to live: how long a saved copy is kept. Here, 60 seconds.', 'tag' => 'A label on saved copies (here <code>products</code>) so you can throw away a whole group at once.']">
 <x-slot:promise>The proxy remembers the product catalog for 60 seconds, so PHP is only asked once. Change a price and the memory is wiped on purpose: the next request is fresh again.</x-slot:promise>
 

@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Storage: uploads, signed URLs, S3')
 @section('content')
-<x-pb.page eyebrow="Files" title="Storage" :lanes="['php','rust','go']" mod="pb-files" docs="/docs/features/storage-broadcasting" docs-label="Storage and broadcasting" next="/demo/broadcast" next-label="Broadcasting"
+<x-pb.page eyebrow="Files" title="Storage" :lanes="['php','rust','go']" mod="pb-files" docs="/docs/data#storage" docs-label="Storage and broadcasting" next="/demo/broadcast" next-label="Broadcasting"
   :terms="['disk' => 'A place files are kept. <code>public</code> files can be opened by anyone; <code>private</code> ones need a signed link.', 'signed URL' => 'A link with an expiry and a signature, so only people you gave it to can open it, and only until it expires.', 'presign' => 'Building that signed link on your own server, without asking S3 to do it.']">
 <x-slot:promise>Pick a lane, upload through it, and the other two lanes list and serve the very same file. Make a signed link, then change it and watch it refused.</x-slot:promise>
 

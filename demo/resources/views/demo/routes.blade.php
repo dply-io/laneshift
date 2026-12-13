@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Route map')
 @section('content')
-<x-demo-page eyebrow="Routing" title="The route map: who answers which URL" lanes="php,rust,go" terms="lane,route map,proxy" docs="/docs/features/route-map" docs-label="Route map" next="/demo/search" next-label="Search, answered by Rust">
+<x-demo-page eyebrow="Routing" title="The route map: who answers which URL" lanes="php,rust,go" terms="lane,route map,proxy" docs="/docs/move-a-route" docs-label="Route map" next="/demo/search" next-label="Search, answered by Rust">
 <x-slot:promise>One short file decides which lane handles each path. The proxy reads it, so changing a route is an edit to a list, not a rewrite.</x-slot:promise>
 
 @include('demo.partials.pin-note', ['why' => 'the generated proxy rules are artisan output (/demo/routes/data). The rest of this page is served by your lane.'])

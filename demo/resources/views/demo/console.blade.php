@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Live console')
 @section('content')
-<x-pb.page eyebrow="Operations" title="Live console" :lanes="['php','rust','go']" mod="pb-console" docs="/docs/features/console" docs-label="The live console" next="/demo/bench" next-label="Benchmarks"
+<x-pb.page eyebrow="Operations" title="Live console" :lanes="['php','rust','go']" mod="pb-console" docs="/docs/operate#console" docs-label="The live console" next="/demo/bench" next-label="Benchmarks"
   :terms="['console' => 'A page the proxy serves about itself: traffic, lane health and routes, updating live.', 'loopback only' => 'It answers only to requests from this same machine (or with a secret token), so strangers cannot read it.', 'stats' => 'The JSON numbers behind the console: counts, speeds and errors per lane.']">
 <x-slot:promise>The proxy has a window onto itself. Print the same numbers it shows in the browser, in a terminal-style table, or fetch the raw JSON behind them.</x-slot:promise>
 <x-steps>

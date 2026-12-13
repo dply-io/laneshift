@@ -1,1 +1,0 @@
-{"title":"SSE and WebSocket through the proxy","feature": "SSE and WebSocket","link":"/features/streaming","blurb":"Flush-per-write SSE with an idle timeout, and the WebSocket upgrade tunnel with a real Sec-WebSocket-Accept and RFC 6455 frames."}

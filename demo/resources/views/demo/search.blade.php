@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Search lane')
 @section('content')
-<x-demo-page eyebrow="Routing" title="Search, in every lane" lanes="php,rust,go" terms="lane,proxy" docs="/docs/features/route-map" docs-label="How a route picks its lane" next="/demo/export" next-label="Export, answered by Go">
+<x-demo-page eyebrow="Routing" title="Search, in every lane" lanes="php,rust,go" terms="lane,proxy" docs="/docs/move-a-route" docs-label="How a route picks its lane" next="/demo/export" next-label="Export, answered by Go">
 <x-slot:promise>Type a word. The same database query runs twice, once in a Rust lane and once in plain Laravel, so you can compare the answers and the speed.</x-slot:promise>
 
 <x-steps>

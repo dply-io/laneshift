@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Edge: streams, tracing, rate limit')
 @section('content')
-<x-demo-page eyebrow="Ops" title="Edge: streams, tracing and rate limits" lanes="php,rust,go" terms="lane,proxy,sse,trace,rate limit" docs="/docs/features/proxy" docs-label="The proxy" next="/demo/doctor" next-label="Doctor">
+<x-demo-page eyebrow="Ops" title="Edge: streams, tracing and rate limits" lanes="php,rust,go" terms="lane,proxy,sse,trace,rate limit" docs="/docs/operate#use-your-own-proxy" docs-label="The proxy" next="/demo/doctor" next-label="Doctor">
 <x-slot:promise>Everything on this page passes through <code>laneshift-proxy</code>, including the page itself. Nothing is simulated: each panel shows what your browser actually received, timed with <code>performance.now()</code>.</x-slot:promise>
 
 <x-steps>

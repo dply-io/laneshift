@@ -1,73 +1,331 @@
 # Quick start
 
-Requirements: PHP 8.2+, Laravel 11, 12 or 13 (see [compatibility](compatibility.md#a-new-laravel-13-app) for what a new 13 app needs), Redis or the database session driver, Go (to build the proxy)
-and a Rust toolchain if you use a Rust lane.
+At the end, one URL of your app is answered by your lane.
+
+<div data-for-app="laravel">
+
+You need PHP 8.2+, Composer and Go (the proxy is written in Go).
+
+</div>
+<div data-for-app="rails">
+
+You need your Rails 8.1 app, Ruby 3.2+ and Go (the proxy is written in Go).
+
+</div>
+<div data-for-app="adonis">
+
+You need your AdonisJS 7 app with the `aes256gcm` encryption driver, Node 24+ and Go (the proxy is written in Go).
+
+</div>
+<div data-for-lane="rust">
+
+For the lane you also need a Rust toolchain.
+
+</div>
+<div data-for-app="rails adonis">
+<div data-for-lane="php">
+
+For the lane you also need PHP.
+
+</div>
+<div data-for-lane="node">
+
+For the lane you also need Node 24+.
+
+</div>
+</div>
 
 ## 1. Install
 
-The package is not on Packagist yet, so point Composer at the repository:
+<div data-for-app="laravel">
+
+No app yet? Run `composer create-project laravel/laravel shop && cd shop`. Then, in your app's folder:
 
 ```bash
 composer config repositories.laneshift git https://github.com/dply-io/laneshift
 composer require dply-io/laneshift:dev-main
 php artisan laneshift:install
-(cd vendor/dply-io/laneshift/proxy && go build -o ~/.local/bin/laneshift-proxy .)   # any directory on your PATH
+(cd vendor/dply-io/laneshift/proxy && go build -o ../../../../bin/laneshift-proxy .)
 ```
 
-`laneshift:install` writes `config/laneshift.php` and scaffolds `lanes/rust` and `lanes/go`. Export the route
-map once you have declared a route (step 2): `php artisan laneshift:export-config` writes `storage/laneshift/config.json`.
-See [Lane scaffolding](/features/scaffolding), or start a lane with health, maintenance mode and flags already wired
-using [`laneshift:make:lane`](/features/make-lane).
+`laneshift:install` writes `config/laneshift.php` and a hello-world server in `lanes/rust` and `lanes/go`.
 
-## 2. Declare routes
+</div>
+<div data-for-app="rails">
+
+In your app's folder:
+
+```bash
+git clone https://github.com/dply-io/laneshift vendor/laneshift
+(cd vendor/laneshift/proxy && go build -o laneshift-proxy .)
+```
+
+Add the gem to your `Gemfile`:
+
+```ruby
+gem "laneshift-rails", path: "vendor/laneshift/adapters/rails"
+```
+
+```bash
+bundle install
+bin/rails generate laneshift:install
+```
+
+</div>
+<div data-for-app="adonis">
+
+In your app's folder:
+
+```bash
+git clone https://github.com/dply-io/laneshift vendor/laneshift
+(cd vendor/laneshift/proxy && go build -o laneshift-proxy .)
+npm install --install-links file:vendor/laneshift/adapters/adonis/package
+node ace configure laneshift-adonis
+```
+
+</div>
+
+## 2. Send one route to the lane
+
+<div data-for-app="laravel">
+
+In `config/laneshift.php`, add to `routes`:
+
+<div data-for-lane="rust">
 
 ```php
-// config/laneshift.php
-'routes' => [
-    ['path' => '/search*',  'lane' => 'rust'],
-    ['path' => '/export/*', 'lane' => 'go'],
-],
+['path' => '/hello', 'lane' => 'rust'],
 ```
 
-Add a rule for each lane: `doctor` and the health check expect every configured lane to be running, and
-`laneshift:dev` only starts lanes that a route uses.
+</div>
+<div data-for-lane="go">
 
-## 3. Run it
+```php
+['path' => '/hello', 'lane' => 'go'],
+```
 
-One command starts PHP, the lanes you use and the proxy with a single multiplexed log:
+</div>
+</div>
+
+<div data-for-app="rails">
+
+In `config/initializers/laneshift.rb`, inside `Laneshift.configure`:
+
+<div data-for-lane="rust">
+
+```ruby
+c.lane :rust, "http://127.0.0.1:7001"
+c.route "/hello", :rust
+```
+
+</div>
+<div data-for-lane="go">
+
+```ruby
+c.lane :go, "http://127.0.0.1:7002"
+c.route "/hello", :go
+```
+
+</div>
+<div data-for-lane="php">
+
+```ruby
+c.lane :php, "http://127.0.0.1:7003"
+c.route "/hello", :php
+```
+
+</div>
+<div data-for-lane="node">
+
+```ruby
+c.lane :node, "http://127.0.0.1:7004"
+c.route "/hello", :node
+```
+
+</div>
+
+Then write the route map:
 
 ```bash
-php artisan laneshift:dev     # exports the config, then runs artisan serve, the lanes and the proxy
+bin/rails laneshift:export
 ```
 
-Or start each piece in its own terminal:
+</div>
+
+<div data-for-app="adonis">
+
+In `config/laneshift.ts`:
+
+<div data-for-lane="rust">
+
+```ts
+lanes: { rust: { url: 'http://127.0.0.1:7001' } },
+routes: [{ path: '/hello', lane: 'rust' }],
+```
+
+</div>
+<div data-for-lane="go">
+
+```ts
+lanes: { go: { url: 'http://127.0.0.1:7002' } },
+routes: [{ path: '/hello', lane: 'go' }],
+```
+
+</div>
+<div data-for-lane="php">
+
+```ts
+lanes: { php: { url: 'http://127.0.0.1:7003' } },
+routes: [{ path: '/hello', lane: 'php' }],
+```
+
+</div>
+
+Then write the route map:
 
 ```bash
-php artisan serve                      # PHP on 127.0.0.1:8000
-(cd lanes/rust && cargo run)           # Rust lane on 127.0.0.1:7001
-(cd lanes/go && go run .)              # Go lane on 127.0.0.1:7002
-laneshift-proxy --listen 127.0.0.1:8080 --config storage/laneshift/config.json --php http://127.0.0.1:8000
+node ace laneshift:export-config
 ```
 
-Open `http://127.0.0.1:8080`. `/search` is answered by Rust, `/export/...` by Go, everything else by Laravel.
+</div>
 
-## 4. Check
+## 3. Start it
+
+<div data-for-app="laravel">
+
+The lane is already written. One command starts your app, the lane and the proxy:
 
 ```bash
-php artisan laneshift:doctor
-curl http://127.0.0.1:8080/__laneshift/health
+PATH="$PWD/bin:$PATH" php artisan laneshift:dev
 ```
 
-The proxy's health endpoint aggregates every lane and returns 503 if any is down.
+</div>
 
-## Production proxy
+<div data-for-app="rails adonis">
 
-If you would rather keep Caddy, Nginx or Traefik, generate rules instead of running the binary:
+Save this hello-world lane.
+
+<div data-for-lane="rust">
+
+```toml
+# lanes/rust/Cargo.toml
+[package]
+name = "lane"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+```
+
+```rust
+// lanes/rust/src/main.rs
+use std::io::{Read, Write};
+use std::net::TcpListener;
+
+fn main() {
+    let listener = TcpListener::bind("127.0.0.1:7001").expect("bind");
+    for mut stream in listener.incoming().flatten() {
+        let _ = stream.read(&mut [0u8; 4096]);
+        let body = "Hello from Rust!\n";
+        let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    }
+}
+```
 
 ```bash
-php artisan laneshift:proxy caddy      # or nginx, traefik; add --write to save under storage/laneshift/proxy/
+cd lanes/rust && cargo run
 ```
 
-See [Proxy rules](/features/proxy).
+</div>
+<div data-for-lane="go">
 
-Options for every command are in [Commands](/reference/commands); `php artisan laneshift:<command> --help` prints the same.
+```go
+// lanes/go/main.go
+package main
+
+import (
+	"fmt"
+	"log"
+	"net/http"
+)
+
+func main() {
+	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintln(w, "Hello from Go!")
+	})
+	log.Fatal(http.ListenAndServe("127.0.0.1:7002", nil))
+}
+```
+
+```bash
+cd lanes/go && go mod init lane && go run .
+```
+
+</div>
+<div data-for-lane="php">
+
+```php
+<?php
+// lanes/php/index.php
+echo "Hello from PHP!\n";
+```
+
+```bash
+php -S 127.0.0.1:7003 lanes/php/index.php
+```
+
+</div>
+<div data-for-lane="node">
+
+```js
+// lanes/node/server.mjs
+import { createServer } from 'node:http'
+
+createServer((req, res) => res.end('Hello from Node!\n')).listen(7004, '127.0.0.1')
+```
+
+```bash
+node lanes/node/server.mjs
+```
+
+</div>
+</div>
+
+<div data-for-app="rails">
+
+In two more terminals, start your app and the proxy:
+
+```bash
+bin/rails server
+```
+
+```bash
+vendor/laneshift/proxy/laneshift-proxy --config storage/laneshift/config.json
+```
+
+</div>
+<div data-for-app="adonis">
+
+In two more terminals, start your app and the proxy:
+
+```bash
+npm run dev
+```
+
+```bash
+vendor/laneshift/proxy/laneshift-proxy --config tmp/laneshift/config.json
+```
+
+</div>
+
+## Check it
+
+The proxy listens on port 8080. Ask it for `/hello`:
+
+```bash
+curl -i http://127.0.0.1:8080/hello
+```
+
+The answer says `X-Laneshift-Lane:` with your lane's name, and `Hello from` your lane. Every other URL is still your app.
+
+**Next:** [Read the signed-in user](/login) in the lane.

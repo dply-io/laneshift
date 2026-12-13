@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Benchmarks')
 @section('content')
-<x-pb.page eyebrow="Speed" title="Benchmarks" :lanes="['php','rust','go']" mod="pb-bench" docs="/docs/features/bench" docs-label="How the benchmarks work" next="/demo/console" next-label="Live console"
+<x-pb.page eyebrow="Speed" title="Benchmarks" :lanes="['php','rust','go']" mod="pb-bench" docs="/docs/operate#benchmarks" docs-label="How the benchmarks work" next="/demo/console" next-label="Live console"
   :terms="['req/s' => 'Requests per second: how many answers a lane can give each second. Bigger is better.', 'p50 / p95 / p99' => 'Latency percentiles. p50 is the typical request; p99 is the slow tail, the worst 1 in 100. Smaller is better.', 'concurrency' => 'How many clients ask at the same time.', 'direct vs via proxy' => 'Direct skips the proxy and talks to the lane alone; via proxy is what a visitor really gets, with the proxy in the middle.']">
 <x-slot:promise>Real numbers, measured by a harness and read from a file. Compare how many requests each lane answers per second and how slow the slowest ones are.</x-slot:promise>
 <x-steps>

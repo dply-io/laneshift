@@ -1,1 +1,0 @@
-{ "title": "Benchmarks", "feature": "Benchmarks", "link": "/features/bench", "blurb": "Real laneshift-bench numbers: p50/p95/p99 and req/s per lane, direct vs through the proxy." }

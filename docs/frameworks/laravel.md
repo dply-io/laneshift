@@ -1,63 +1,65 @@
+---
+app: laravel
+---
+
 # Laravel
 
-Keep Laravel and move single routes to Rust or Go. Next: [send work between them](/send-work).
+What laneshift needs from a Laravel app, and what does not carry over to a lane.
 
-## Run everything
+## Requirements
 
-From an empty folder. Needs PHP 8.2+ with the `redis` extension, Composer, Go, a Rust toolchain and a Redis server
-running on `127.0.0.1:6379`.
+- PHP 8.2+, Laravel 11, 12 or 13, and Go to build the proxy.
+- To share login: sessions in `redis` or `database`.
+- To share cache and jobs: Redis, and the PHP `redis` extension or Predis.
 
-```bash
-composer create-project laravel/laravel shop
-cd shop
-composer config repositories.laneshift git https://github.com/dply-io/laneshift
-composer require dply-io/laneshift:dev-main
-php artisan laneshift:install
-(cd vendor/dply-io/laneshift/proxy && go build -o ../../../../bin/laneshift-proxy .)
-```
+Set up with the [Quick start](/quick-start).
 
-In `.env`, set these (replace the lines that are already there):
+## Share your app's state
+
+Lanes that use the helper libraries need the same `APP_KEY` and Redis as your app. In `.env`:
 
 ```ini
 SESSION_DRIVER=redis
 CACHE_STORE=redis
 QUEUE_CONNECTION=redis
-REDIS_PREFIX=
-CACHE_PREFIX=shop_cache_
 REDIS_URL=redis://127.0.0.1:6379
-DATABASE_URL=sqlite:///full/path/to/shop/database/database.sqlite
+# only if a lane reads your database
+DATABASE_URL=sqlite:///full/path/to/database/database.sqlite
 ```
 
-`REDIS_URL` and `DATABASE_URL` are for the lanes. Use your own full path.
-
-In `config/laneshift.php`, add two routes:
-
-```php
-'routes' => [
-    ['path' => '/rust/*', 'lane' => 'rust'],
-    ['path' => '/go/*', 'lane' => 'go'],
-],
-```
-
-Start PHP, both lanes and the proxy:
+Then export the settings the lanes read, and add the library to your lane:
 
 ```bash
-PATH="$PWD/bin:$PATH" php artisan laneshift:dev
+php artisan laneshift:export-config
 ```
 
-In a second terminal, the queue worker:
+<div data-for-lane="rust">
 
 ```bash
-php artisan queue:work
+cd lanes/rust
+cargo add --path ../../vendor/dply-io/laneshift/crates/laneshift
+cargo add axum serde_json
+cargo add tokio --features rt-multi-thread,macros
 ```
 
-Check: `http://127.0.0.1:8080/rust/x` says hello from Rust, `/go/x` from Go, `/` is Laravel.
+</div>
+<div data-for-lane="go">
 
 ```bash
-curl http://127.0.0.1:8080/__laneshift/health
+cd lanes/go
+go mod edit -require=github.com/dply-io/laneshift/go@v0.0.0 \
+  -replace=github.com/dply-io/laneshift/go=../../vendor/dply-io/laneshift/go
+# after your code imports it:
+go mod tidy
 ```
 
-## Next
+</div>
 
-- [Send work](/send-work): web requests, jobs, events, cache and the logged-in user.
-- [Quick start](/quick-start): the same steps with more detail, for an app you already have.
+**Check:** `php artisan laneshift:doctor` ends with `All good` while everything runs.
+
+## What does not carry over
+
+- Laravel middleware does not run on lane routes. Do auth, throttling, policies and logging in the lane.
+- Lanes read sessions. They never write them.
+
+Rails or AdonisJS can also be a lane next to a Laravel app: see their adapter READMEs for [Rails](https://github.com/dply-io/laneshift/blob/main/adapters/rails/DESIGN.md#rails-as-a-lane-next-to-a-laravel-origin) and [AdonisJS](https://github.com/dply-io/laneshift/blob/main/adapters/adonis/README.md#adonisjs-as-a-lane-laravel-origin).

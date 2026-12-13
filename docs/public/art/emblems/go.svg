@@ -1,1 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="var(--lane-go,#2fd0e8)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="go lane"><circle cx="36" cy="32" r="22" fill="var(--lane-go,#2fd0e8)" fill-opacity=".18"/><circle cx="36" cy="32" r="22"/><path d="M4 22h13M2 32h15M4 42h13M32 23l10 9-10 9"/></svg>

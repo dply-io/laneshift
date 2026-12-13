@@ -2,7 +2,7 @@
 @extends('layout')
 @section('title','Rust lane lab')
 @section('content')
-<x-pb.page eyebrow="Lane lab" title="Rust lane lab" :lanes="['rust']" docs="/docs/features/sanctum" docs-label="Sanctum tokens" next="/lane/go/round2" next-label="Go lane lab"
+<x-pb.page eyebrow="Lane lab" title="Rust lane lab" :lanes="['rust']" docs="/docs/login#api-tokens" docs-label="Sanctum tokens" next="/lane/go/round2" next-label="Go lane lab"
   :terms="['token' => 'A long secret string a program sends instead of a password.', 'rate limit' => 'A cap on how many calls one client may make in a time window.', 'request id' => 'A label stamped on one request, so every log line about it can be found.', 'maintenance mode' => '<code>php artisan down</code>: the site answers 503 until <code>up</code>.', 'feature flag' => 'A switch that turns something on without a deploy.']">
 <x-slot:promise>Five things the Rust lane shares with Laravel: Sanctum tokens, one rate-limit counter, one request id across lanes, maintenance mode and feature flags. Every button calls the Rust lane through the proxy and shows the real answer.</x-slot:promise>
 

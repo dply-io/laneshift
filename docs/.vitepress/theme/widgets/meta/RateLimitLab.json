@@ -1,1 +1,0 @@
-{ "title": "Rate limit lab", "feature": "Rate limiting", "link": "/features/rate-limit", "blurb": "Hit one Redis counter from php, rust and go; watch keys, TTL, headers and the 429." }

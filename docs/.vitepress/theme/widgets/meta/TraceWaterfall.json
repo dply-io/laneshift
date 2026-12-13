@@ -1,1 +1,0 @@
-{ "title": "Trace waterfall", "feature": "Tracing", "link": "/features/tracing", "blurb": "traceparent joins, child span ids and a request waterfall across proxy, PHP, Rust and Go." }

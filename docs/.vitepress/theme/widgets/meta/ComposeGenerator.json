@@ -1,1 +1,0 @@
-{ "title": "Compose generator", "feature": "Docker compose", "link": "/features/compose", "blurb": "Pick lanes, get the exact docker-compose and Dockerfiles laneshift:compose writes." }

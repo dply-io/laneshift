@@ -26,9 +26,9 @@ Not on Laravel? The adapters for [Rails](adapters/rails/README.md) and [AdonisJS
   </picture>
 </p>
 
-A route no rule matches goes to PHP (or to a [fallback lane](docs/features/fallback-lane.md) if you set one).
+A route no rule matches goes to PHP (or to a [fallback lane](docs/rollout.md#send-everything-else-to-a-lane) if you set one).
 
-The pages in [`docs/`](docs/index.md) use interactive components that GitHub does not render; `./run.sh` serves them properly at `/docs/`.
+The pages in [`docs/`](docs/index.md) read best as a site: `./run.sh` serves them at `/docs/`.
 
 ## Three lanes
 
@@ -76,7 +76,7 @@ return [
 ];
 ```
 
-`php artisan laneshift:export-config` writes it to `storage/laneshift/config.json`, which the proxy and the lanes read. Full options: [Route map](docs/features/route-map.md).
+`php artisan laneshift:export-config` writes it to `storage/laneshift/config.json`, which the proxy and the lanes read. Full options: [Route map](docs/move-a-route.md).
 
 ## Features
 
@@ -84,17 +84,17 @@ return [
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="art/readme/icons/route-map.svg" width="28" alt=""> <a href="docs/features/route-map.md"><b>Route map</b></a><br>One PHP config decides which lane answers which path.</td>
-<td width="33%" valign="top"><img src="art/readme/icons/scaffold.svg" width="28" alt=""> <a href="docs/features/scaffolding.md"><b>Lane scaffolding</b></a><br><code>laneshift:install</code> writes the config and starter lanes.</td>
-<td width="33%" valign="top"><img src="art/readme/icons/proxy.svg" width="28" alt=""> <a href="docs/features/proxy.md"><b>Proxy</b></a><br><code>laneshift-proxy</code>, or generated Caddy, Nginx or Traefik rules.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/route-map.svg" width="28" alt=""> <a href="docs/move-a-route.md"><b>Route map</b></a><br>One PHP config decides which lane answers which path.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/scaffold.svg" width="28" alt=""> <a href="docs/quick-start.md"><b>Lane scaffolding</b></a><br><code>laneshift:install</code> writes the config and starter lanes.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/proxy.svg" width="28" alt=""> <a href="docs/operate.md#use-your-own-proxy"><b>Proxy</b></a><br><code>laneshift-proxy</code>, or generated Caddy, Nginx or Traefik rules.</td>
 </tr>
 <tr>
-<td valign="top"><img src="art/readme/icons/health.svg" width="28" alt=""> <a href="docs/features/health.md"><b>Health contract</b></a><br>The proxy aggregates every lane's health check.</td>
-<td valign="top"><img src="art/readme/icons/doctor.svg" width="28" alt=""> <a href="docs/features/doctor.md"><b>Doctor</b></a><br>One command that reports what is misconfigured.</td>
-<td valign="top"><img src="art/readme/icons/suggest.svg" width="28" alt=""> <a href="docs/features/make-lane.md"><b>make:lane and suggest</b></a><br>Scaffold a lane; rank routes that look safe to move.</td>
+<td valign="top"><img src="art/readme/icons/health.svg" width="28" alt=""> <a href="docs/operate.md#health"><b>Health contract</b></a><br>The proxy aggregates every lane's health check.</td>
+<td valign="top"><img src="art/readme/icons/doctor.svg" width="28" alt=""> <a href="docs/operate.md#doctor"><b>Doctor</b></a><br>One command that reports what is misconfigured.</td>
+<td valign="top"><img src="art/readme/icons/suggest.svg" width="28" alt=""> <a href="docs/move-a-route.md#start-a-lane"><b>make:lane and suggest</b></a><br>Scaffold a lane; rank routes that look safe to move.</td>
 </tr>
 <tr>
-<td valign="top"><img src="art/readme/icons/logs.svg" width="28" alt=""> <a href="docs/features/fallback-lane.md"><b>Fallback lane</b></a><br>Choose which lane takes unmatched requests.</td>
+<td valign="top"><img src="art/readme/icons/logs.svg" width="28" alt=""> <a href="docs/rollout.md#send-everything-else-to-a-lane"><b>Fallback lane</b></a><br>Choose which lane takes unmatched requests.</td>
 <td></td><td></td>
 </tr>
 </table>
@@ -103,14 +103,14 @@ return [
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="art/readme/icons/sessions.svg" width="28" alt=""> <a href="docs/features/sessions.md"><b>Sessions, auth, CSRF</b></a><br>Lanes read Laravel's cookie and session store.</td>
-<td width="33%" valign="top"><img src="art/readme/icons/sanctum.svg" width="28" alt=""> <a href="docs/features/sanctum.md"><b>Sanctum tokens</b></a><br>Bearer tokens checked against <code>personal_access_tokens</code>.</td>
-<td width="33%" valign="top"><img src="art/readme/icons/cache.svg" width="28" alt=""> <a href="docs/features/cache.md"><b>Cache and locks</b></a><br>Same Redis keys and value format as Laravel.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/sessions.svg" width="28" alt=""> <a href="docs/login.md"><b>Sessions, auth, CSRF</b></a><br>Lanes read Laravel's cookie and session store.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/sanctum.svg" width="28" alt=""> <a href="docs/login.md#api-tokens"><b>Sanctum tokens</b></a><br>Bearer tokens checked against <code>personal_access_tokens</code>.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/cache.svg" width="28" alt=""> <a href="docs/data.md#cache-and-locks"><b>Cache and locks</b></a><br>Same Redis keys and value format as Laravel.</td>
 </tr>
 <tr>
-<td valign="top"><img src="art/readme/icons/queue.svg" width="28" alt=""> <a href="docs/features/queue.md"><b>Queue bridge</b></a><br>Push and consume Laravel's Redis job payloads.</td>
-<td valign="top"><img src="art/readme/icons/models.svg" width="28" alt=""> <a href="docs/features/models.md"><b>Model import</b></a><br>Generate Rust and Go structs from Eloquent models.</td>
-<td valign="top"><img src="art/readme/icons/rate-limit.svg" width="28" alt=""> <a href="docs/features/rate-limit.md"><b>Rate limiting</b></a><br>One Redis counter for PHP, lanes and proxy.</td>
+<td valign="top"><img src="art/readme/icons/queue.svg" width="28" alt=""> <a href="docs/send-work.md#queued-job"><b>Queue bridge</b></a><br>Push and consume Laravel's Redis job payloads.</td>
+<td valign="top"><img src="art/readme/icons/models.svg" width="28" alt=""> <a href="docs/data.md#database"><b>Model import</b></a><br>Generate Rust and Go structs from Eloquent models.</td>
+<td valign="top"><img src="art/readme/icons/rate-limit.svg" width="28" alt=""> <a href="docs/operate.md#rate-limit"><b>Rate limiting</b></a><br>One Redis counter for PHP, lanes and proxy.</td>
 </tr>
 </table>
 
@@ -118,12 +118,12 @@ return [
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="art/readme/icons/shadow.svg" width="28" alt=""> <a href="docs/features/shadow.md"><b>Shadow requests</b></a><br>Compare a lane with PHP on live GET traffic.</td>
-<td width="33%" valign="top"><img src="art/readme/icons/canary.svg" width="28" alt=""> <a href="docs/features/canary.md"><b>Canary rollout</b></a><br>Shift a percentage; roll back on errors or diffs.</td>
-<td width="33%" valign="top"><img src="art/readme/icons/flags.svg" width="28" alt=""> <a href="docs/features/flags-maintenance.md"><b>Flags and maintenance</b></a><br>Shared flags; lanes honour <code>artisan down</code>.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/shadow.svg" width="28" alt=""> <a href="docs/rollout.md#shadow"><b>Shadow requests</b></a><br>Compare a lane with PHP on live GET traffic.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/canary.svg" width="28" alt=""> <a href="docs/rollout.md#canary"><b>Canary rollout</b></a><br>Shift a percentage; roll back on errors or diffs.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/flags.svg" width="28" alt=""> <a href="docs/rollout.md#feature-flags"><b>Flags and maintenance</b></a><br>Shared flags; lanes honour <code>artisan down</code>.</td>
 </tr>
 <tr>
-<td valign="top"><img src="art/readme/icons/compose.svg" width="28" alt=""> <a href="docs/features/compose.md"><b>Docker compose</b></a><br>Generate compose and Dockerfiles for the stack.</td>
+<td valign="top"><img src="art/readme/icons/compose.svg" width="28" alt=""> <a href="docs/operate.md#docker-compose"><b>Docker compose</b></a><br>Generate compose and Dockerfiles for the stack.</td>
 <td></td><td></td>
 </tr>
 </table>
@@ -132,13 +132,13 @@ return [
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="art/readme/icons/bench.svg" width="28" alt=""> <a href="docs/features/bench.md"><b>Benchmarks</b></a><br>Measure the same endpoint in each lane.</td>
-<td width="33%" valign="top"><img src="art/readme/icons/tracing.svg" width="28" alt=""> <a href="docs/features/tracing.md"><b>Tracing and JSON logs</b></a><br>Request id, W3C <code>traceparent</code>, optional OTLP.</td>
-<td width="33%" valign="top"><img src="art/readme/icons/response-cache.svg" width="28" alt=""> <a href="docs/features/response-cache.md"><b>Response cache</b></a><br>Cache GET/HEAD at the proxy, invalidate by tag.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/bench.svg" width="28" alt=""> <a href="docs/operate.md#benchmarks"><b>Benchmarks</b></a><br>Measure the same endpoint in each lane.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/tracing.svg" width="28" alt=""> <a href="docs/operate.md#logs-and-tracing"><b>Tracing and JSON logs</b></a><br>Request id, W3C <code>traceparent</code>, optional OTLP.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/response-cache.svg" width="28" alt=""> <a href="docs/reference/laravel-features.md#response-cache"><b>Response cache</b></a><br>Cache GET/HEAD at the proxy, invalidate by tag.</td>
 </tr>
 <tr>
-<td valign="top"><img src="art/readme/icons/console.svg" width="28" alt=""> <a href="docs/features/console.md"><b>Live console</b></a><br>Per-lane rate, latency and errors in the browser.</td>
-<td valign="top"><img src="art/readme/icons/streaming.svg" width="28" alt=""> <a href="docs/features/streaming.md"><b>SSE and WebSocket</b></a><br>Streams flushed per write; upgrades tunnelled.</td>
+<td valign="top"><img src="art/readme/icons/console.svg" width="28" alt=""> <a href="docs/operate.md#console"><b>Live console</b></a><br>Per-lane rate, latency and errors in the browser.</td>
+<td valign="top"><img src="art/readme/icons/streaming.svg" width="28" alt=""> <a href="docs/move-a-route.md#streaming"><b>SSE and WebSocket</b></a><br>Streams flushed per write; upgrades tunnelled.</td>
 <td></td>
 </tr>
 </table>
@@ -147,13 +147,13 @@ return [
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="art/readme/icons/signed-urls.svg" width="28" alt=""> <a href="docs/features/signed-urls.md"><b>Signed URLs</b></a><br>Make and verify Laravel's signatures.</td>
-<td width="33%" valign="top"><img src="art/readme/icons/crypt.svg" width="28" alt=""> <a href="docs/features/crypt-hash.md"><b>Crypt and Hash</b></a><br><code>APP_KEY</code> encryption, bcrypt and argon2id.</td>
-<td width="33%" valign="top"><img src="art/readme/icons/validation.svg" width="28" alt=""> <a href="docs/features/validation.md"><b>Validation</b></a><br>A subset of Laravel's rules, with its messages.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/signed-urls.svg" width="28" alt=""> <a href="docs/reference/laravel-features.md#signed-urls"><b>Signed URLs</b></a><br>Make and verify Laravel's signatures.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/crypt.svg" width="28" alt=""> <a href="docs/reference/laravel-features.md#crypt-and-hash"><b>Crypt and Hash</b></a><br><code>APP_KEY</code> encryption, bcrypt and argon2id.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/validation.svg" width="28" alt=""> <a href="docs/reference/laravel-features.md#validation"><b>Validation</b></a><br>A subset of Laravel's rules, with its messages.</td>
 </tr>
 <tr>
-<td valign="top"><img src="art/readme/icons/resources.svg" width="28" alt=""> <a href="docs/features/resources.md"><b>Resources and pagination</b></a><br>Laravel-shaped <code>data</code>, <code>links</code> and <code>meta</code>.</td>
-<td valign="top"><img src="art/readme/icons/storage.svg" width="28" alt=""> <a href="docs/features/storage.md"><b>Storage and broadcasting</b></a><br>Local and S3 disks; Reverb/Pusher events.</td>
+<td valign="top"><img src="art/readme/icons/resources.svg" width="28" alt=""> <a href="docs/reference/laravel-features.md#resources-and-pagination"><b>Resources and pagination</b></a><br>Laravel-shaped <code>data</code>, <code>links</code> and <code>meta</code>.</td>
+<td valign="top"><img src="art/readme/icons/storage.svg" width="28" alt=""> <a href="docs/data.md#storage"><b>Storage and broadcasting</b></a><br>Local and S3 disks; Reverb/Pusher events.</td>
 <td></td>
 </tr>
 </table>
@@ -162,9 +162,9 @@ return [
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="art/readme/icons/dev.svg" width="28" alt=""> <a href="docs/features/inertia.md"><b>Inertia</b></a><br>Rust and Go lanes can answer Inertia pages.</td>
-<td width="33%" valign="top"><img src="art/readme/icons/helper-php.svg" width="28" alt=""> <a href="docs/features/livewire.md"><b>Livewire stays on PHP</b></a><br>The proxy pins Livewire traffic to PHP.</td>
-<td width="33%" valign="top"><img src="art/readme/icons/export-config.svg" width="28" alt=""> <a href="docs/features/contracts.md"><b>Contracts and attributes</b></a><br><code>#[Lane]</code> on controllers; typed DTOs to OpenAPI, Rust, Go.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/dev.svg" width="28" alt=""> <a href="docs/reference/laravel-features.md#inertia"><b>Inertia</b></a><br>Rust and Go lanes can answer Inertia pages.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/helper-php.svg" width="28" alt=""> <a href="docs/reference/laravel-features.md#livewire"><b>Livewire stays on PHP</b></a><br>The proxy pins Livewire traffic to PHP.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/export-config.svg" width="28" alt=""> <a href="docs/reference/laravel-features.md#contracts"><b>Contracts and attributes</b></a><br><code>#[Lane]</code> on controllers; typed DTOs to OpenAPI, Rust, Go.</td>
 </tr>
 </table>
 
@@ -201,7 +201,7 @@ Verified from a clean clone on macOS 27 (arm64) with PHP 8.5, Go 1.26.4, Rust 1.
 
 ## Add it to your app
 
-**Needs:** Laravel 11, 12 or 13. On a new Laravel 13 app, lanes that read sessions need [two settings changed](docs/compatibility.md#sessions-on-a-new-laravel-13-app). The package is not on Packagist, so point Composer at this repository:
+**Needs:** Laravel 11, 12 or 13. On a new Laravel 13 app, lanes that read sessions need [two settings changed](docs/reference/compatibility.md). The package is not on Packagist, so point Composer at this repository:
 
 ```bash
 composer config repositories.laneshift git https://github.com/dply-io/laneshift
@@ -226,14 +226,14 @@ curl http://127.0.0.1:8080/export/a  # Hello from Go! path=/export/a
 php artisan laneshift:doctor         # in a second terminal
 ```
 
-The scaffolded lanes are hello-world servers with no dependencies. Add the [Rust crate](docs/reference/rust.md) or [Go module](docs/reference/go.md) when a handler needs sessions, cache or queues. [`laneshift:make:lane`](docs/features/make-lane.md) creates a fuller one.
+The scaffolded lanes are hello-world servers with no dependencies. Add the [Rust crate](docs/reference/rust.md) or [Go module](docs/reference/go.md) when a handler needs sessions, cache or queues. [`laneshift:make:lane`](docs/move-a-route.md#start-a-lane) creates a fuller one.
 
 ## Status and limitations
 
 Early. The only release is `v0.1.0`, nothing is published to Packagist or crates.io, and there is no CI. Treat it as something to evaluate, not to put in front of production traffic without your own testing.
 
 - **Laravel middleware does not run on lane routes.** Auth, throttling, policies and logging must be done in the lane. Helpers exist for some of these.
-- **Sessions:** `redis` and `database` stores, PHP or JSON serialization. See [compatibility](docs/compatibility.md).
+- **Sessions:** `redis` and `database` stores, PHP or JSON serialization. See [compatibility](docs/reference/compatibility.md).
 - **Shadowing** covers GET and HEAD only.
 - **Generated Caddy, Nginx and Traefik rules** cannot shadow, and approximate non-prefix globs. Canary, response cache and the console are part of `laneshift-proxy`.
 - **Livewire** components always run on PHP.

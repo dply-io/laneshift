@@ -1,1 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="var(--lane-rust,#ff7a3d)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="rust lane"><path d="M32 5l23 13v28L32 59 9 46V18z" fill="var(--lane-rust,#ff7a3d)" fill-opacity=".18"/><path d="M32 5l23 13v28L32 59 9 46V18z"/><path d="M21 25h22M21 33h22M26 41h12"/></svg>

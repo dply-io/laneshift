@@ -1,77 +1,33 @@
 <script setup lang="ts">
 import DefaultTheme from 'vitepress/theme'
-import { useData, useRoute, withBase } from 'vitepress'
-import { nextTick, onMounted, watch } from 'vue'
-import ArtHero from './ArtHero.vue'
+import { useData, useRoute } from 'vitepress'
+import { onMounted, ref, watch } from 'vue'
 import SharedHeader from './SharedHeader.vue'
-import OutlineBar from './OutlineBar.vue'
 import Picker from './Picker.vue'
-import { laneOf, loadPick, pick, savePick, syncGroups } from './pick'
+import { loadPick, reveal, setPick } from './pick'
 
-const { isDark } = useData()
+const { isDark, frontmatter } = useData()
 const route = useRoute()
-const forLaravel = () => !/\/(frameworks\/|send-work)/.test(route.path)
+const ready = ref(false) // the server does not know the reader's choice
 
 // shared tokens key off html[data-theme]; VitePress keys off html.dark. Keep them in step.
 watch(isDark, (d) => { if (typeof document === 'undefined') return; document.documentElement.dataset.theme = d ? 'dark' : 'light' }, { immediate: true })
 
-// tag code-group tabs with their lane so Rust / Go / PHP read as lanes, not just languages
-function tagTabs() {
-  document.querySelectorAll<HTMLElement>('.vp-code-group .tabs label').forEach((l) => {
-    const lane = laneOf(l.textContent)
-    if (lane) l.dataset.lane = lane
-  })
-  document.querySelectorAll<HTMLElement>('.vp-code-group').forEach((g) => {
-    const active = g.querySelector<HTMLElement>('.tabs input:checked + label')
-    g.dataset.lane = active?.dataset.lane || ''
-    g.querySelectorAll('.tabs input').forEach((i) => {
-      if ((i as HTMLElement).dataset.bound) return
-      ;(i as HTMLElement).dataset.bound = '1'
-      i.addEventListener('change', tagTabs)
-    })
-  })
-}
-// syncing changes block heights: keep `el` (the clicked tab, the linked heading) where it was on screen
-function syncHolding(el: Element | null) {
-  const top = el?.getBoundingClientRect().top ?? 0
-  if (syncGroups() && el) window.scrollBy({ top: el.getBoundingClientRect().top - top, behavior: 'instant' })
-}
-function applyPick() {
-  syncHolding(location.hash ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null)
-  tagTabs()
-}
-// a tab the reader clicks is their language from now on, in every group
-function onTabClick(e: MouseEvent) {
-  const input = e.target as HTMLElement
-  if (!e.isTrusted || !input.matches('.vp-code-group .tabs input')) return
-  const label = input.nextElementSibling as HTMLElement
-  const lane = laneOf(label.textContent)
-  if (!lane || /\b(side|model)$/.test(label.textContent!)) return // "PHP side", "PHP model": the Laravel half, not a lane
-  savePick('lane', lane)
-  syncHolding(label)
-}
+// a page about one app or lane (frontmatter `app:` / `lane:`) switches the reader to it
+const follow = () => setPick(frontmatter.value.app, frontmatter.value.lane, Boolean(frontmatter.value.app || frontmatter.value.lane))
 onMounted(() => {
   loadPick()
-  addEventListener('click', onTabClick)
-  // after VitePress's own jump to a #heading (it measures first, scrolls a frame later)
-  nextTick(() => setTimeout(() => { applyPick(); document.documentElement.classList.add('ls-ready') }, 50))
+  follow()
+  ready.value = true
+  document.documentElement.classList.add('ls-ready')
+  reveal()
 })
-watch(() => route.path, () => nextTick(() => setTimeout(applyPick, 50)))
+watch(() => route.path, follow, { flush: 'post' })
 </script>
 
 <template>
   <DefaultTheme.Layout>
-    <template #doc-top><OutlineBar /></template>
-    <template #doc-before>
-      <p v-if="pick.framework !== 'laravel' && forLaravel()" class="custom-block warning ls-lv">
-        This page is written for <b>Laravel</b>. For {{ pick.framework === 'rails' ? 'Rails' : 'AdonisJS' }}, see
-        <a :href="withBase(`/frameworks/${pick.framework}`)">the {{ pick.framework === 'rails' ? 'Rails' : 'AdonisJS' }} page</a>.
-      </p>
-      <ArtHero />
-    </template>
     <template #layout-top><SharedHeader /></template>
-    <template #sidebar-nav-before><Picker @lane="applyPick" /></template>
+    <template #doc-before><Picker v-if="ready" /></template>
   </DefaultTheme.Layout>
 </template>
-
-<style>.ls-lv { padding: 10px 14px; margin-bottom: 20px; } .ls-lv a { text-decoration: underline; }</style>

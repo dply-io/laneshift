@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Shared session')
 @section('content')
-<x-demo-page eyebrow="State" title="One login, three lanes" lanes="php,rust,go" terms="lane,session,csrf" docs="/docs/features/sessions" docs-label="Sessions and CSRF" next="/demo/cache" next-label="Shared cache and lock">
+<x-demo-page eyebrow="State" title="One login, three lanes" lanes="php,rust,go" terms="lane,session,csrf" docs="/docs/login" docs-label="Sessions and CSRF" next="/demo/cache" next-label="Shared cache and lock">
 <x-slot:promise>Log in once. PHP, Rust and Go all read the same encrypted cookie and the same session in Redis, so each lane knows who you are and what is in your cart.</x-slot:promise>
 
 <x-steps>

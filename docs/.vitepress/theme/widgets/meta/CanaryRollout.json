@@ -1,1 +1,0 @@
-{ "title": "Canary rollout", "feature": "Canary rollout", "link": "/features/canary", "blurb": "Slide the percent, stick by session or ip, break the canary and watch the auto-rollback trip." }

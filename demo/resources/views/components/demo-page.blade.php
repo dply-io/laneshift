@@ -1,6 +1,6 @@
 {{-- Page template for every demo page: hero (eyebrow, title, one-sentence promise, lane badges, isometric diorama),
      plain-words glossary, then the slot, then docs / next links.
-     <x-demo-page eyebrow="State" title="..." lanes="rust,go" terms="lane,shadow" docs="/docs/features/cache" next="/demo/queue" next-label="Queues">
+     <x-demo-page eyebrow="State" title="..." lanes="rust,go" terms="lane,shadow" docs="/docs/data#cache-and-locks" next="/demo/queue" next-label="Queues">
        <x-slot:promise>One sentence.</x-slot:promise> ...body... </x-demo-page> --}}
 @props(['eyebrow' => 'Demo', 'title', 'lanes' => 'php', 'terms' => '', 'docs' => null, 'docsLabel' => 'Read the docs', 'next' => null, 'nextLabel' => null, 'promise' => null])
 @php

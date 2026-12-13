@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Ops: maintenance, flags, suggest, compose')
 @section('content')
-<x-demo-page eyebrow="Ops" title="Ops: switches you flip in production" lanes="php,rust,go" terms="lane,maintenance,flag" docs="/docs/features/flags-maintenance" docs-label="Flags and maintenance" next="/demo/edge" next-label="Edge: streams, tracing, limits">
+<x-demo-page eyebrow="Ops" title="Ops: switches you flip in production" lanes="php,rust,go" terms="lane,maintenance,flag" docs="/docs/rollout#feature-flags" docs-label="Flags and maintenance" next="/demo/edge" next-label="Edge: streams, tracing, limits">
 <x-slot:promise>Four everyday tools: take the whole app down politely, turn a feature on for some users, find the next route worth moving, and scaffold a new lane. Maintenance mode and flags are shared, so PHP writes them and Rust and Go obey.</x-slot:promise>
 
 @include('demo.partials.pin-note', ['why' => 'suggest and compose are artisan output (/demo/ops/data), and flag writes from the rust lane (plus “Forget”) go to PHP. Everything else on this page talks to the lane that served it.'])

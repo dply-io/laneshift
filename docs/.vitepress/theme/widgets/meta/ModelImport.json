@@ -1,1 +1,0 @@
-{ "title": "Model import", "feature": "Model import", "link": "/features/models", "blurb": "Paste a CREATE TABLE or migration, get Rust and Go structs and the casts map." }

@@ -1,54 +1,22 @@
-# Introduction
+# laneshift
 
-laneshift lets an existing Laravel application serve **selected routes from Rust or Go** while PHP keeps
-serving everything else, behind one domain. The lanes can share sessions, auth, CSRF, cache, locks and
-queues with Laravel.
+laneshift moves single routes of your app to another language, behind one domain.
 
-<RouteHero />
+- **Your app** is the Laravel, Rails or AdonisJS application you have today.
+- **A lane** is the other language a route moves to: a small server that answers that route.
 
-Type a path above to see which lane answers it. The first matching rule wins.
+A proxy sits in front. It sends each listed route to its lane and everything else to your app.
 
-## Start in three steps
-
-**1. Install.** The package is not on Packagist yet, so point Composer at the repository.
-
-```bash
-composer config repositories.laneshift git https://github.com/dply-io/laneshift
-composer require dply-io/laneshift:dev-main
-php artisan laneshift:install
-(cd vendor/dply-io/laneshift/proxy && go build -o ~/.local/bin/laneshift-proxy .)   # any directory on your PATH
+```
+                    ┌─► lane      (the routes you list)
+browser ─► proxy ───┤
+                    └─► your app  (everything else)
 ```
 
-**2. Add one rule per lane** to the `routes` array in `config/laneshift.php`.
+Lanes can read your app's login, so a signed-in user stays signed in. Pick your app and lane at the top of any page: the docs then show only those.
 
-```php
-['path' => '/search*',  'lane' => 'rust'],
-['path' => '/export/*', 'lane' => 'go'],
-```
+**Next:** [Quick start](/quick-start). It takes about five minutes.
 
-**3. Run it** and open `http://127.0.0.1:8080`.
-
-```bash
-php artisan laneshift:dev
-```
-
-The [Quick start](/quick-start) has the requirements and how to check that it works.
-
-## Before you rely on it
-
-- It is early: nothing is published to Packagist or crates.io. Test it yourself before production traffic.
-- Laravel middleware does not run on lane routes. Auth, throttling, policies and logging have to be done in the lane.
-- Lanes read sessions from `redis` or `database` only. See [Compatibility](/compatibility).
-
-## Where to go next
-
-| You want to | Read |
-|---|---|
-| Understand how it works | [Concepts](/concepts) |
-| Move your first route | [Migration guide](/migration) |
-| Use the logged-in user in a lane | [Sessions, auth, CSRF](/features/sessions) |
-| Compare a lane with PHP before switching | [Shadow requests](/features/shadow) |
-| Find out what is misconfigured | [Doctor](/features/doctor) and [Troubleshooting](/troubleshooting) |
-| Try things in the browser | [Playground](/playground) |
-
-Not on Laravel? Start with the [Rails](/frameworks/rails) or [AdonisJS](/frameworks/adonis) page instead.
+::: warning Early software
+Nothing is published to a package registry yet. Test it yourself before production traffic. Your app's middleware does not run on lane routes: check the user, limits and permissions in the lane.
+:::

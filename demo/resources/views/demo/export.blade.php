@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Export lane')
 @section('content')
-<x-demo-page eyebrow="Routing" title="Export, answered by the lane you pick" lanes="go" terms="lane,proxy" docs="/docs/features/route-map" docs-label="Mapping a path to Go" next="/demo/session" next-label="One session, three lanes">
+<x-demo-page eyebrow="Routing" title="Export, answered by the lane you pick" lanes="go" terms="lane,proxy" docs="/docs/move-a-route" docs-label="Mapping a path to Go" next="/demo/session" next-label="One session, three lanes">
 <x-slot:promise>Download your product list as CSV or JSON. A lane of your choice (Go, Rust or PHP) builds the file and streams it, so large exports never tie up your PHP workers.</x-slot:promise>
 
 <x-steps>

@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Doctor')
 @section('content')
-<x-demo-page eyebrow="Ops" title="Doctor: one command checks everything" lanes="php,rust,go" terms="lane,proxy" docs="/docs/features/doctor" docs-label="The doctor command" next="/demo/bench" next-label="Bench">
+<x-demo-page eyebrow="Ops" title="Doctor: one command checks everything" lanes="php,rust,go" terms="lane,proxy" docs="/docs/operate#doctor" docs-label="The doctor command" next="/demo/bench" next-label="Bench">
 <x-slot:promise>Run <code>php artisan laneshift:doctor</code> and it tells you whether config, keys, sessions, each lane and the proxy rules are healthy. This page ran it just now.</x-slot:promise>
 
 @include('demo.partials.pin-note', ['why' => 'the doctor result below is artisan output (/demo/doctor/data). The page itself is served by your lane.'])

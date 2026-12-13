@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Sanctum tokens')
 @section('content')
-<x-pb.page docs="/docs/features/sanctum" docs-label="Sanctum tokens" next="/demo/signed" next-label="Signed URLs" title="Sanctum tokens" :lanes="['php','rust','go']" eyebrow="Security"
+<x-pb.page docs="/docs/login#api-tokens" docs-label="Sanctum tokens" next="/demo/signed" next-label="Signed URLs" title="Sanctum tokens" :lanes="['php','rust','go']" eyebrow="Security"
   :terms="['token' => 'A long secret string a program sends instead of a password. Only its hash is stored.', 'ability' => 'A permission written on the token (like <code>read</code>). A route can demand one.', '401 / 403' => '401: no valid token at all. 403: a valid token that is not allowed to do this.']">
 <x-slot:promise>Mint a personal access token in one lane, then call a protected route in any lane: no token is refused (401), a token without the ability is refused (403), the right token gets in (200). The tokens live in the same <code>personal_access_tokens</code> table in every lane.</x-slot:promise>
 

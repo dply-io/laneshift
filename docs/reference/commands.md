@@ -1,34 +1,22 @@
 # Command reference
 
-## Artisan
+<div data-for-app="laravel">
 
-Verified against `php artisan list laneshift` and each command's `--help`.
-| Command | Purpose |
-|---|---|
-| `laneshift:install` | Publish `config/laneshift.php`, scaffold `lanes/rust` and `lanes/go`, export config. |
-| `laneshift:export-config` | Write `storage/laneshift/config.json` from the route map. |
-| `laneshift:proxy` | Generate Caddy, Nginx or Traefik rules from the route map. |
-| `laneshift:models` | Generate Rust and Go structs from Eloquent models and the schema. |
-| `laneshift:shadow:report` | Summarize the shadow JSONL report. |
-| `laneshift:doctor` | Run checks; non-zero exit on failure. |
-| `laneshift:fallback` | `[php\|rust\|go\|status] [--clear]`: show or set the lane that serves every unmatched request (live, Redis override). |
-| `laneshift:canary` | `list`, `set <route> <percent>`, `promote`, `rollback` the live canary of a route. |
-| `laneshift:cache:forget` | Drop cached responses by `--tag=` or `--all`. |
-| `laneshift:top` | Terminal table of the proxy's `/__laneshift/stats`. |
+## Artisan
 
 | Command | Purpose | Page |
 |---|---|---|
-| `laneshift:install` | Publish `config/laneshift.php` and scaffold `lanes/rust` and `lanes/go`. | [Scaffolding](/features/scaffolding) |
-| `laneshift:export-config` | Write `storage/laneshift/config.json`: the route map, plus the session settings and Redis database numbers the lanes need. | [Route map](/features/route-map) |
+| `laneshift:install` | Publish `config/laneshift.php` and scaffold `lanes/rust` and `lanes/go`. | [Scaffolding](/quick-start) |
+| `laneshift:export-config` | Write `storage/laneshift/config.json`: the route map, plus the session settings and Redis database numbers the lanes need. | [Route map](/move-a-route) |
 | `laneshift:dev` | Run `artisan serve`, the lane services and the proxy with one multiplexed log. | [below](#laneshift-dev) |
-| `laneshift:proxy` | Generate Caddy, Nginx or Traefik rules from the route map. | [Proxy rules](/features/proxy) |
-| `laneshift:models` | Generate Rust and Go structs from Eloquent models and the schema. | [Model import](/features/models) |
-| `laneshift:shadow:report` | Summarize the shadow JSONL report. | [Shadow](/features/shadow) |
-| `laneshift:doctor` | Run checks; non-zero exit on failure. | [Doctor](/features/doctor) |
-| `laneshift:make:lane` | Scaffold a Rust or Go lane project at `lanes/<name>`. | [make:lane](/features/make-lane) |
-| `laneshift:suggest` | Rank routes by how safe and valuable they are to move. | [suggest](/features/make-lane#laneshift-suggest) |
-| `laneshift:compose` | Write `docker-compose.laneshift.yml` and Dockerfiles. | [Compose](/features/compose) |
-| `laneshift:flags` | List, set or forget shared feature flags. | [Flags](/features/flags-maintenance#feature-flags) |
+| `laneshift:proxy` | Generate Caddy, Nginx or Traefik rules from the route map. | [Proxy rules](/operate#use-your-own-proxy) |
+| `laneshift:models` | Generate Rust and Go structs from Eloquent models and the schema. | [Model import](/data#database) |
+| `laneshift:shadow:report` | Summarize the shadow JSONL report. | [Shadow](/rollout#shadow) |
+| `laneshift:doctor` | Run checks; non-zero exit on failure. | [Doctor](/operate#doctor) |
+| `laneshift:make:lane` | Scaffold a Rust or Go lane project at `lanes/<name>`. | [make:lane](/move-a-route#start-a-lane) |
+| `laneshift:suggest` | Rank routes by how safe and valuable they are to move. | [suggest](/move-a-route#start-a-lane) |
+| `laneshift:compose` | Write `docker-compose.laneshift.yml` and Dockerfiles. | [Compose](/operate#docker-compose) |
+| `laneshift:flags` | List, set or forget shared feature flags. | [Flags](/rollout#feature-flags) |
 
 Arguments and options:
 
@@ -65,6 +53,8 @@ Validates the route map, writes `storage/laneshift/config.json`, then supervises
 
 `laneshift-proxy` must be on your `PATH`; build it with `cd proxy && go build -o laneshift-proxy .`.
 
+</div>
+
 ## laneshift-proxy
 
 ```bash
@@ -77,15 +67,15 @@ Go's flag package accepts one or two dashes (`-listen` and `--listen`).
 |---|---|---|
 | `--listen` | `127.0.0.1:8080` | Address to listen on. |
 | `--config` | `storage/laneshift/config.json` | Exported route map. |
-| `--php` | `http://127.0.0.1:8000` | PHP lane URL, used when the config has no `lanes.php`. |
+| `--php` | `http://127.0.0.1:8000` | Your app's URL, used when the config has no lane for your app. |
 | `--reload-interval` | `1s` | How often to poll the config for changes. `SIGHUP` also reloads; an invalid config keeps the previous one. |
-| `--access-log` | `-` | JSON access log: `-` stdout, `off`, or a file that is appended to. See [Tracing](/features/tracing#the-proxy-s-access-log). |
-| `--redis` | `$REDIS_URL`, else `rate_limit.redis` | Redis URL for the [edge rate limit](/features/rate-limit#at-the-edge-in-the-proxy), canary, fallback switch and response cache. The exported cache database replaces the one in this URL. |
+| `--access-log` | `-` | JSON access log: `-` stdout, `off`, or a file that is appended to. See [Tracing](/operate#logs-and-tracing). |
+| `--redis` | `$REDIS_URL`, else `rate_limit.redis` | Redis URL for the [edge rate limit](/operate#rate-limit), canary, unlisted-path lane and response cache. The exported cache database replaces the one in this URL. |
 | `--cache-prefix` | `$CACHE_PREFIX`, else `rate_limit.prefix`, else the exported `cache.prefix` | Laravel's `cache.prefix`; the exported `redis.prefix` (or `$REDIS_PREFIX`) is put in front. |
 | `--dial-timeout` | `5s` | Connect timeout to a lane. |
 | `--header-timeout` | `1m0s` | Max wait for a lane's response headers (`0` = none). |
 | `--ws-handshake-timeout` | `10s` | Max wait for a lane to answer a WebSocket upgrade (`0` = none). |
-| `--stream-idle-timeout` | `5m0s` | Close SSE streams and WebSockets silent this long (`0` = never). See [Streaming](/features/streaming). |
+| `--stream-idle-timeout` | `5m0s` | Close SSE streams and WebSockets silent this long (`0` = never). See [Streaming](/move-a-route#streaming). |
 
 Endpoints: `GET /__laneshift/health` aggregates all lanes (503 if any is down).
 
@@ -96,7 +86,7 @@ cd proxy && go build -o laneshift-bench ./cmd/bench
 laneshift-bench [flags]
 ```
 
-Writes the file that [Benchmarks](/features/bench) renders.
+Measures the same endpoint in each lane and writes a JSON file.
 
 | Flag | Default | Meaning |
 |---|---|---|

@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Broadcasting: Pusher / Reverb')
 @section('content')
-<x-pb.page eyebrow="Real time" title="Broadcasting" :lanes="['php','rust','go']" mod="pb-files" docs="/docs/features/broadcasting" docs-label="Broadcasting" next="/demo/storage" next-label="Storage"
+<x-pb.page eyebrow="Real time" title="Broadcasting" :lanes="['php','rust','go']" mod="pb-files" docs="/docs/send-work#event" docs-label="Broadcasting" next="/demo/storage" next-label="Storage"
   :terms="['WebSocket' => 'A connection that stays open so the server can push messages to your browser.', 'channel' => 'A named room. <code>private-</code> and <code>presence-</code> rooms need you to be logged in.', 'event' => 'One named message sent into a channel.']">
 <x-slot:promise>Pick a sender lane and a receiver lane, send a message, and watch it arrive in this browser a moment later, with a ripple for every frame.</x-slot:promise>
 

@@ -1,0 +1,24 @@
+/* Show only the reader's stack. Without JS nothing is set on <html>, so everything shows. */
+html[data-app="laravel"] [data-for-app]:not([data-for-app~="laravel"]),
+html[data-app="rails"] [data-for-app]:not([data-for-app~="rails"]),
+html[data-app="adonis"] [data-for-app]:not([data-for-app~="adonis"]),
+html[data-lane="rust"] [data-for-lane]:not([data-for-lane~="rust"]),
+html[data-lane="go"] [data-for-lane]:not([data-for-lane~="go"]),
+html[data-lane="php"] [data-for-lane]:not([data-for-lane~="php"]),
+html[data-lane="node"] [data-for-lane]:not([data-for-lane~="node"]) { display: none; }
+
+/* sidebar: other apps' and other lanes' pages are not listed */
+html:not([data-app="rails"]) .VPSidebarItem:has(> .item > a[href$="/frameworks/rails"]),
+html:not([data-app="adonis"]) .VPSidebarItem:has(> .item > a[href$="/frameworks/adonis"]),
+html:not([data-app="laravel"]) .VPSidebarItem:has(> .item > a[href$="/frameworks/laravel"]),
+html:not([data-app="laravel"]) .VPSidebarItem:has(> .item > a[href$="/reference/laravel-features"]),
+html:not([data-app="laravel"]) .VPSidebarItem:has(> .item > a[href$="/reference/helpers"]),
+html:not([data-app="laravel"]) .VPSidebarItem:has(> .item > a[href$="/reference/rust"]),
+html:not([data-app="laravel"]) .VPSidebarItem:has(> .item > a[href$="/reference/go"]),
+html:not([data-app="laravel"]) .VPSidebarItem:has(> .item > a[href$="/reference/compatibility"]),
+html:not([data-lane="rust"]) .VPSidebarItem:has(> .item > a[href$="/reference/rust"]),
+html:not([data-lane="go"]) .VPSidebarItem:has(> .item > a[href$="/reference/go"]) { display: none; }
+
+.ls-pick { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; font-size: 13px; color: var(--vp-c-text-2); }
+.ls-pick label { display: flex; align-items: center; gap: 6px; }
+.ls-pick select { appearance: auto; padding: 4px 6px; border: 1px solid var(--vp-c-divider); border-radius: 6px; background: var(--vp-c-bg); color: var(--vp-c-text-1); font-size: 13px; }
