@@ -2,6 +2,8 @@
 
 Share cached values and locks between PHP, Rust and Go, and hand slow work to a Rust or Go worker through your Redis queue.
 
+First: [Before you start](/quick-start#before-you-start) (shared keys and the export).
+
 ## Do this
 
 ### Cache and locks
@@ -52,9 +54,11 @@ func demo(ctx context.Context, cache *laneshift.Cache) error {
 ```
 :::
 
-Laravel's cache store must be Redis. For the shared keys and the export, see [Before you start](/quick-start#before-you-start).
+Laravel's cache store must be Redis.
 
 ### Queue bridge
+
+<ArtHero icon="queue" />
 
 ::: code-group
 ```php [PHP]
@@ -105,7 +109,7 @@ func jobs(ctx context.Context, q *laneshift.Queue) error {
 ```
 :::
 
-Laravel's queue must use Redis. Give lane jobs their own queue (`lanes` here) that your PHP workers do not read. Start the worker with the same `REDIS_PREFIX` as Laravel, plus `DATABASE_URL` for `failed_jobs`; for the rest see [Before you start](/quick-start#before-you-start).
+Laravel's queue must use Redis. Give lane jobs their own queue (`lanes` here) that your PHP workers do not read. Start the worker with the same `REDIS_PREFIX` as Laravel, plus `DATABASE_URL` for `failed_jobs`.
 
 ## Check it works
 

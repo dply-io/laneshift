@@ -25,7 +25,7 @@ Choose a read-mostly GET endpoint with clear inputs and outputs. Avoid anything 
 ```bash
 php artisan laneshift:suggest --limit=10
 ```
-See [make:lane and suggest](/features/make-lane#laneshift-suggest) for how the score is built.
+See [suggest](/features/make-lane#laneshift-suggest) for how the score is built.
 
 ### 2. Check the foundation
 ```bash

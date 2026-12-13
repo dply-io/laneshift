@@ -1,6 +1,6 @@
 # Shadow, canary and fallback
 
-Move traffic to Rust or Go safely. Shadow compares a lane with PHP on real traffic, canary sends a small share of one route first and pulls it back if errors rise, and the fallback lane chooses who answers every route you have not listed.
+Move traffic to Rust or Go a little at a time. Shadow compares a lane with PHP on real traffic, canary sends a small share of one route first and pulls it back if errors rise, and the fallback lane chooses who answers every route you have not listed.
 
 First: [Before you start](/quick-start#before-you-start).
 
@@ -26,6 +26,8 @@ First: [Before you start](/quick-start#before-you-start).
 :::
 
 ### Canary rollout
+
+<ArtHero icon="canary" />
 
 ::: code-group
 ```php [PHP]

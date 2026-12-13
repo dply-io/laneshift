@@ -65,6 +65,10 @@ await fetch('/account', { method: 'POST', headers: { 'X-XSRF-TOKEN': token } }).
 
 You see your user id. Without the header you get `419`. Still a guest, or a `500`? Check `APP_KEY`, the key prefixes, and that you ran `export-config` since changing the session settings.
 
+## Try it
+
+<SessionCookieLab/>
+
 ## Login and logout stay on the origin
 
 Lanes read sessions. They never log anyone in or out, and never change a password: that is Laravel's code (hooks, listeners, 2FA, lockout), and a lane would skip it. So login, logout, registration and password routes always go to the origin, even if a route rule, the fallback lane, a canary or `X-Laneshift-Force-Lane` says otherwise. The proxy answers them with `X-Laneshift-Pinned: auth`.
@@ -76,10 +80,6 @@ Lanes read sessions. They never log anyone in or out, and never change a passwor
 The Caddy, nginx and Traefik snippets from `laneshift:proxy` keep these paths on PHP too (other pins work only in `laneshift-proxy`).
 
 A logout ends the session in every lane, and a copy of the old cookie is a guest, wherever the session is stored on the server (`redis` or `database`).
-
-## Try it
-
-<SessionCookieLab/>
 
 :::: details How it matches Laravel
 

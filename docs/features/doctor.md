@@ -13,6 +13,8 @@ php artisan laneshift:doctor
 
 ### Health route
 
+<ArtHero icon="health" />
+
 Every lane answers it:
 
 ::: code-group

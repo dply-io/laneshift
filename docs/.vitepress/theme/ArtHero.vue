@@ -5,11 +5,14 @@ import { useData, useRoute, withBase } from 'vitepress'
 import { artFor, slugOf } from './art/map'
 
 const heroes = import.meta.glob('./art/hero/*.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+// in a page body, <ArtHero icon="queue" /> shows that illustration at the top of a section
+const props = defineProps<{ icon?: string; hero?: string }>()
 const route = useRoute()
 const { frontmatter } = useData()
 
 const slug = computed(() => slugOf(route.path))
 const art = computed(() => {
+  if (props.icon) return { icon: props.icon, hero: props.hero || props.icon, kicker: '' }
   const fm = frontmatter.value.art
   if (fm === false) return undefined
   return { ...(artFor(slug.value) || {}), ...(typeof fm === 'object' ? fm : {}) } as { icon?: string; hero?: string; kicker?: string }
@@ -23,7 +26,7 @@ const sprite = withBase('/art/icons.svg')
     <div class="ls-art-bar">
       <svg class="ls-ic" viewBox="0 0 24 24" aria-hidden="true"><use :href="`${sprite}#ls-${art.icon}`" /></svg>
       <span><b>{{ art.kicker || 'feature' }}</b> · {{ art.icon }}</span>
-      <span class="ls-path">{{ slug }}</span>
+      <span v-if="!props.icon" class="ls-path">{{ slug }}</span>
     </div>
     <div class="ls-art-hero" tabindex="0" role="group" aria-label="Illustration, scrollable" v-html="svg" />
   </div>

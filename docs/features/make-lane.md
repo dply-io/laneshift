@@ -6,6 +6,8 @@ Get a starter Rust and Go server inside your app, find the routes worth moving f
 
 ### Starter lanes
 
+<ArtHero icon="scaffold" hero="scaffolding" />
+
 ::: code-group
 ```bash [PHP]
 # in your terminal

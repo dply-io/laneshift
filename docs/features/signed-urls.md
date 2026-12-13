@@ -31,6 +31,8 @@ mux.Handle("GET /files/{id}", signed.Middleware()(handler)) // 403 if changed or
 
 ### Crypt
 
+<ArtHero icon="crypt" hero="crypt-hash" />
+
 ::: code-group
 ```php [PHP]
 $payload = Crypt::encryptString('secret');   // or Crypt::encrypt(['id' => 7])
@@ -207,7 +209,6 @@ rehash := hash.NeedsRehash(h)
 - A hash from a client (not your database) can carry a huge cost. Go refuses above `MaxCost`; Rust does not cap, so check the cost yourself first.
 - Passwords longer than 72 bytes are truncated by bcrypt, as in PHP.
 - Do not expose an open encrypt or decrypt endpoint on the real `APP_KEY`: anyone could read or forge your encrypted cookies. The demo derives a key from `APP_KEY` (HMAC-SHA256 with a fixed label); do the same.
-- Signed URLs use `APP_KEY` differently: raw string, no `base64:` decoding (see the signed URL gotchas above).
 
 ### Go deeper
 

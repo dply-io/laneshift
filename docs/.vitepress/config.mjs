@@ -79,13 +79,13 @@ export default defineConfig({
       ]),
       job('sessions', 'Share data', [
         feat('sessions'), feat('sanctum'), page('Cache, locks and queues', '/features/cache'), feat('models'), feat('storage'),
-        page('Signed URLs and Crypt', '/features/signed-urls'), feat('rate-limit'),
+        page('Signed URLs, Crypt, Hash', '/features/signed-urls'), feat('rate-limit'),
       ]),
       job('shadow', 'Roll out', [
         page('Shadow, canary, fallback', '/features/shadow'), feat('flags-maintenance'),
       ]),
       job('compose', 'Operate', [
-        page('Doctor and health', '/features/doctor'), feat('tracing'), feat('console'), feat('compose'), feat('bench'), feat('response-cache'),
+        page('Doctor and troubleshooting', '/features/doctor'), feat('tracing'), feat('console'), feat('compose'), feat('bench'), feat('response-cache'),
       ]),
       { text: 'Reference', collapsed: true, items: [
         page('Commands', '/reference/commands'), page('Rust API', '/reference/rust'), page('Go API', '/reference/go'),
