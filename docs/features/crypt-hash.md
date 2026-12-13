@@ -4,7 +4,7 @@ Encrypt a value in one lane and read it in another, or check a password that Lar
 
 ## Do this
 
-[Before you start](/quick-start#before-you-start): all lanes use the same `APP_KEY`.
+All lanes use the same `APP_KEY` (see [Before you start](/quick-start#before-you-start)).
 
 ::: code-group
 ```php [PHP]
