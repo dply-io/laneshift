@@ -1,6 +1,8 @@
-# Concepts
+# Move a route
 
-## Lanes
+Move one route at a time. Never rewrite and cut over in one step.
+
+## Lanes and the route map
 
 A **lane** is an HTTP server with a name and a URL, by default on `127.0.0.1`. A Laravel app starts with three
 (`lanes` in the config can name more):
@@ -11,23 +13,55 @@ A **lane** is an HTTP server with a name and a URL, by default on `127.0.0.1`. A
 | `rust` | A Rust service built on the `laneshift` crate. |
 | `go` | A Go service built on `github.com/dply-io/laneshift/go`. |
 
-The proxy forwards the original request unchanged, plus these headers:
-
-| Header | Meaning |
-|---|---|
-| `X-Laneshift-Lane` | Lane that received the request. |
-| `X-Laneshift-Request-Id` | Id shared by the primary and shadow request. Lanes echo it on the response. |
-| `traceparent`, `tracestate` | W3C trace context. The lane continues the trace as a child span ([Tracing](/features/tracing)). |
-| `X-Forwarded-*` | Standard forwarding headers (host, proto, for). |
-
-Every lane must answer `GET /__laneshift/health` with `{"ok":true,"lane":"<name>"}`. Lanes that honour maintenance mode add `"maintenance": true|false`.
-
-## Route map
-
 `config/laneshift.php` is the single source of truth. Rules are evaluated top to bottom and **the first
 match wins**; no match means PHP. Paths are globs where `*` matches any characters, including `/`.
 The PHP side validates it with `Laneshift\RouteMap`; the proxy and lanes read the JSON export at
 `storage/laneshift/config.json`.
+
+## Steps
+
+### 1. Pick a route
+Choose a read-mostly GET endpoint with clear inputs and outputs. Avoid anything with side effects first. Let the app rank its own routes:
+```bash
+php artisan laneshift:suggest --limit=10
+```
+See [suggest](/features/make-lane#laneshift-suggest) for how the score is built.
+
+### 2. Check the foundation
+```bash
+php artisan laneshift:doctor
+```
+
+### 3. Implement it in the lane
+```bash
+php artisan laneshift:make:lane rust reports --route='/reports/*'
+```
+Port the handler. Use the shared [session](/features/sessions), [cache](/features/cache) and [models](/features/models) so behavior matches. Keep JSON deterministic. Middleware does not follow the route, so carry over what the PHP route had: [Sanctum](/features/sanctum) for `auth:sanctum`, [rate limiting](/features/rate-limit) for `throttle`, [maintenance mode](/features/flags-maintenance) for `down`, and [tracing](/features/tracing) so one request id spans both tiers. Streaming responses need no change ([SSE and WebSocket](/features/streaming)).
+
+### 4. Shadow it
+```php
+['path' => '/api/v2/reports*', 'lane' => 'rust', 'shadow' => true],
+```
+```bash
+php artisan laneshift:export-config
+```
+Traffic is served from the lane, and a sample is replayed to PHP and diffed ([details](/features/shadow#shadow-requests)). Let it soak, then:
+
+```bash
+php artisan laneshift:shadow:report
+```
+
+### 5. Fix mismatches
+Typical causes: key ordering in non-JSON output, timestamps, float vs decimal strings, trailing whitespace, differing default headers. Fix in the lane, rerun.
+
+### 6. Cut over
+When status and body matches are near 100% and latency is better, remove `'shadow' => true`. Measure the gain with [`laneshift-bench`](/features/bench) rather than guessing. If a problem appears, delete the rule: PHP serves the route again with no deploy of the lane.
+
+### 7. Repeat
+Writes (POST/PUT/DELETE) are never shadowed. Port them last, behind a [feature flag](/features/flags-maintenance) rollout (`laneshift:flags set reports 10`), and verify CSRF with `verify_csrf` / `VerifyCSRF`.
+
+### 8. Ship it
+Run the same stack in containers with [`laneshift:compose`](/features/compose), and keep `laneshift:doctor` in your deploy script.
 
 ## How it works
 
@@ -52,7 +86,20 @@ The lanes never talk to each other. They agree on **formats**, not on a protocol
 cookie, the same Redis keys, the same job payloads. That is why a user logged in through PHP is logged in
 inside Rust, and why a job pushed from Go can be run by a Rust worker or by `queue:work`.
 
-## Config flow
+### What the proxy adds
+
+The proxy forwards the original request unchanged, plus these headers:
+
+| Header | Meaning |
+|---|---|
+| `X-Laneshift-Lane` | Lane that received the request. |
+| `X-Laneshift-Request-Id` | Id shared by the primary and shadow request. Lanes echo it on the response. |
+| `traceparent`, `tracestate` | W3C trace context. The lane continues the trace as a child span ([Tracing](/features/tracing)). |
+| `X-Forwarded-*` | Standard forwarding headers (host, proto, for). |
+
+Every lane must answer `GET /__laneshift/health` with `{"ok":true,"lane":"<name>"}`. Lanes that honour maintenance mode add `"maintenance": true|false`.
+
+### Config flow
 
 ```
 config/laneshift.php ──laneshift:export-config──► storage/laneshift/config.json ──► proxy, Rust, Go
@@ -61,7 +108,7 @@ config/laneshift.php ──laneshift:export-config──► storage/laneshift/co
 
 The proxy hot-reloads the JSON when it changes (or on `SIGHUP`) and keeps the previous config if the new one is invalid.
 
-## What lanes share with Laravel
+### What lanes share with Laravel
 
 Every item is a **format** that both sides read and write; there is no laneshift service in the middle.
 
@@ -69,13 +116,9 @@ Every item is a **format** that both sides read and write; there is no laneshift
 |---|---|---|
 | Session, user id, CSRF token | Redis or the `sessions` table, encrypted cookie | [Sessions](/features/sessions) |
 | Cache, locks | Redis keys `<prefix><key>` | [Cache and locks](/features/cache) |
-| Jobs | Redis lists `queues:<name>` | [Queue bridge](/features/queue) |
+| Jobs | Redis lists `queues:<name>` | [Queue bridge](/features/cache#queue-bridge) |
 | API tokens | `personal_access_tokens` table | [Sanctum](/features/sanctum) |
 | Rate-limit counters | Redis `<prefix><key>` and `<key>:timer` | [Rate limiting](/features/rate-limit) |
 | Request id and trace | `X-Laneshift-Request-Id`, `traceparent` | [Tracing](/features/tracing) |
 | Maintenance state | `storage/framework/down` or the cache | [Flags and maintenance](/features/flags-maintenance) |
 | Feature flags | Redis `<prefix>laneshift:feature:<name>` | [Flags and maintenance](/features/flags-maintenance) |
-
-## Lane lifecycle
-
-[`make:lane`](/features/make-lane) scaffolds one, [`suggest`](/features/make-lane#laneshift-suggest) tells you what to move, [shadow requests](/features/shadow) prove it matches, [`laneshift:dev`](/reference/commands#laneshift-dev) or [`compose`](/features/compose) runs the stack, and the [benchmarks](/features/bench) show what you gained.

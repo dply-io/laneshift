@@ -2,6 +2,7 @@ import DefaultTheme from 'vitepress/theme'
 import type { Theme } from 'vitepress'
 import Layout from './Layout.vue'
 import RouteHero from './RouteHero.vue'
+import ArtHero from './ArtHero.vue'
 import BenchResults from './BenchResults.vue'
 import IconGallery from './IconGallery.vue'
 import IsoShowcase from './IsoShowcase.vue'
@@ -33,6 +34,7 @@ export default {
       router.onAfterRouteChange = reveal
     }
     app.component('RouteHero', RouteHero)
+    app.component('ArtHero', ArtHero)
     registerWidgets(app)
     app.component('BenchResults', BenchResults)
     app.component('IconGallery', IconGallery)

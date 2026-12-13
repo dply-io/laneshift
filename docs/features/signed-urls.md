@@ -1,10 +1,14 @@
-# Signed URLs
+# Signed URLs, Crypt and Hash
 
-A signed link lets someone open one thing without logging in, and stops working if they change it. Make it in any lane and check it in any other. Use it for downloads and email confirmations.
+A signed link lets someone open one thing without logging in, and stops working if they change it. A link made in any lane verifies in any other: use it for downloads and email confirmations. Crypt and Hash let a lane read what Laravel encrypted and check passwords Laravel saved: use them for shared cookies, tokens and logins outside PHP.
+
+All lanes use the same `APP_KEY` (see [Before you start](/quick-start#before-you-start)).
 
 ## Do this
 
-Make a link that lasts ten minutes, and check it. See [Before you start](/quick-start#before-you-start) first.
+### Signed links
+
+Make a link that lasts ten minutes, and check it.
 
 ::: code-group
 ```php [PHP]
@@ -25,9 +29,34 @@ mux.Handle("GET /files/{id}", signed.Middleware()(handler)) // 403 if changed or
 ```
 :::
 
+### Crypt
+
+<ArtHero icon="crypt" hero="crypt-hash" />
+
+::: code-group
+```php [PHP]
+$payload = Crypt::encryptString('secret');   // or Crypt::encrypt(['id' => 7])
+$text = Crypt::decryptString($payload);
+```
+```rust [Rust]
+let crypt = ls.crypt(); // key, previous keys and cipher from config
+let payload = crypt.encrypt_string("secret")?;
+let text = crypt.decrypt_string(&payload_from_php)?;
+let v = crypt.decrypt(&payload_from_crypt_encrypt)?; // laneshift::Value, e.g. an array
+```
+```go [Go]
+crypt, _ := laneshift.NewCryptFromConfig(cfg)
+payload, _ := crypt.EncryptString("secret")
+text, err := crypt.DecryptString(payloadFromPHP) // error on a bad MAC or payload
+v, err := crypt.Decrypt(payloadFromCryptEncrypt) // arrays come back as *laneshift.Array
+```
+:::
+
 ## Check it works
 
-Open the link: you get the file. Change one character of `42` or of the signature and open it again: you get `403`.
+Signed link: open it and you get the file. Change one character of `42` or of the signature and open it again: you get `403`.
+
+Crypt: encrypt `secret` in PHP (`php artisan tinker`), paste the result into your Rust or Go lane and decrypt it. You get `secret` back.
 
 ## Try it
 
@@ -35,9 +64,11 @@ Open the link: you get the file. Change one character of `42` or of the signatur
 
 Sign a link, change one character, and watch it fail. Set an expiry in the past to see `Expired` instead of `Invalid`.
 
-:::: details How it matches Laravel
+<CryptHash/>
 
-A lane can sign and verify the same links Laravel does. A link made in PHP verifies in Rust or Go, and the reverse, byte for byte. Use it for download links, email confirmations and anything else a visitor should open without logging in but must not be able to edit.
+Paste a payload or a hash. The widget parses them rather than computing them, because bcrypt and argon2id are intentionally expensive.
+
+:::: details How it matches Laravel
 
 ### Sign a link
 
@@ -103,14 +134,66 @@ err := signed.VerifyRelative(laneshift.RequestURL(r), nil)
 ```
 :::
 
+### Encrypt and decrypt
+
+Payloads are base64 JSON `{iv, value, mac, tag}`: AES-256-CBC with an HMAC-SHA256 mac, or AES-256-GCM. `APP_PREVIOUS_KEYS` still decrypt. `encrypt_string` carries raw text (`Crypt::encryptString`); `encrypt` PHP-serializes the value first (`Crypt::encrypt`), so PHP gets its string, int or array back. Use the string pair when only text crosses the lane boundary.
+
+### Encrypted cookies
+
+What Laravel's `EncryptCookies` sends: the value is prefixed with a name-bound HMAC, so a cookie cannot be moved to another name.
+
+::: code-group
+```php [PHP]
+// EncryptCookies does this for you
+cookie('lane_note', 'hello');
+```
+```rust [Rust]
+let cookie = ls.encrypter().encrypt_cookie("lane_note", "hello")?;
+let plain = ls.encrypter().decrypt_cookie("lane_note", &raw_cookie_value); // None if forged
+```
+```go [Go]
+enc, _ := laneshift.NewEncrypter(cfg.App.Key, cfg.App.PreviousKeys...)
+cookie, _ := enc.EncryptCookie("lane_note", "hello")
+plain, err := enc.DecryptCookie("lane_note", rawCookieValue)
+```
+:::
+
+### Hash passwords
+
+`Hash::make` is bcrypt with a `$2y$` prefix. `check` also accepts `$2a$`, `$2b$` and argon2id hashes your app already holds. `needs_rehash` is true when the hash is not bcrypt at the configured cost.
+
+::: code-group
+```php [PHP]
+$hash = Hash::make($password);          // $2y$12$...
+Hash::check($password, $hash);
+Hash::needsRehash($hash);
+```
+```rust [Rust]
+use laneshift::Hash;
+let hash = Hash::make("pw")?;               // cost from HASH_COST, default 12
+Hash::check("pw", &hash_from_php);          // bad input is false, never a panic
+Hash::needs_rehash(&hash);
+Hash::make_with_cost("pw", 10)?;            // explicit cost
+```
+```go [Go]
+hash := laneshift.NewHash() // reads HASH_COST
+h, _ := hash.Make("pw")
+ok := hash.Check("pw", hashFromPHP)
+rehash := hash.NeedsRehash(h)
+```
+:::
+
 ### Config
 
 | Option | Where | Default | Meaning |
 |---|---|---|---|
-| `APP_KEY` | `.env` / config `app_key` | none | Signs new links and verifies. Used as the raw string. |
-| `APP_PREVIOUS_KEYS` | `.env` / config `previous_keys` | empty | Extra keys accepted when verifying; signing never uses them. |
+| `APP_KEY` | `.env` / config `app_key` | none | Signs links (raw string) and encrypts (a `base64:` prefix is decoded; must be 32 bytes in Rust). |
+| `APP_PREVIOUS_KEYS` | `.env` / config `previous_keys` | empty | Extra keys tried when verifying and decrypting; never used to sign. |
+| `APP_CIPHER` | `.env` / config `cipher` | `AES-256-CBC` | Rust: `AES-256-GCM` switches encryption to GCM. Go: set `crypt.Cipher = "aes-256-gcm"`. |
+| `HASH_COST` | environment | `12` | bcrypt cost for `make` and `needs_rehash`. Laravel's own name is `BCRYPT_ROUNDS`. |
+| `Hash.MaxCost` | Go field | `14` | Highest bcrypt cost `Check` will verify. |
 
-### Gotchas
+### Signed URL gotchas
 
 - The key is the raw `APP_KEY` string, `base64:` prefix included. Laravel hands it to `hash_hmac` undecoded, so the lanes do too. (Crypt is different, it does decode the prefix.)
 - Rotating keys: put the old key in `APP_PREVIOUS_KEYS` and links already handed out keep working.
@@ -119,10 +202,18 @@ err := signed.VerifyRelative(laneshift.RequestURL(r), nil)
 - `Expired` needs a correct signature first. A tampered link is always `Invalid`.
 - Absolute verification of a URL without a scheme and host fails in Go; use `VerifyRelative` for those.
 
+### Crypt and Hash gotchas
+
+- Decrypting accepts both CBC and GCM payloads whatever the configured cipher is; the cipher only picks what `encrypt` produces. Go also reads 128-bit keys, Rust only 32-byte keys.
+- Bcrypt at cost 12 takes a couple of hundred milliseconds. In Rust run it on `tokio::task::spawn_blocking` so it does not stall the executor.
+- A hash from a client (not your database) can carry a huge cost. Go refuses above `MaxCost`; Rust does not cap, so check the cost yourself first.
+- Passwords longer than 72 bytes are truncated by bcrypt, as in PHP.
+- Do not expose an open encrypt or decrypt endpoint on the real `APP_KEY`: anyone could read or forge your encrypted cookies. The demo derives a key from `APP_KEY` (HMAC-SHA256 with a fixed label); do the same.
+
 ### Go deeper
 
-- Contract: [ARCHITECTURE.md §24](https://github.com/dply-io/laneshift/blob/main/ARCHITECTURE.md)
-- Demo: <a href="/demo/signed" target="_self">/demo/signed</a> signs in PHP, Rust or Go, verifies in another lane, and tampers with the link.
+- Contract: ARCHITECTURE.md [§24 (signed URLs) and §25 (crypt and hash)](https://github.com/dply-io/laneshift/blob/main/ARCHITECTURE.md)
+- Demos: <a href="/demo/signed" target="_self">/demo/signed</a> signs in one lane, verifies in another and tampers with the link; <a href="/demo/crypt" target="_self">/demo/crypt</a> shows payloads, a cookie set in one lane and read in another, and hashes checked across PHP, Rust and Go.
 - [Rust API](/reference/rust) and [Go API](/reference/go)
 - Related: [Storage](/features/storage) uses signed URLs for local-disk temporary links.
 

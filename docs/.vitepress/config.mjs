@@ -70,23 +70,22 @@ export default defineConfig({
     search: { provider: 'local' },
     sidebar: [
       { text: 'Start', collapsed: true, items: [
-        page('Introduction', '/'), page('Quick start', '/quick-start'), page('Concepts', '/concepts'), page('Playground', '/playground'),
+        page('Introduction', '/'), page('Quick start', '/quick-start'), page('Playground', '/playground'),
         page('Send work', '/send-work'),
       ]},
       job('route-map', 'Move a route', [
-        page('Migration guide', '/migration'), feat('make-lane'), feat('scaffolding'), feat('route-map'), page('Dev server', '/features/dev'), feat('proxy'),
+        page('Move a route', '/move-a-route'), page('New lanes', '/features/make-lane'), feat('route-map'), page('Dev server', '/features/dev'), feat('proxy'),
         feat('validation'), feat('resources'), feat('inertia'), feat('livewire'), feat('contracts'), feat('streaming'),
       ]),
       job('sessions', 'Share data', [
-        feat('sessions'), feat('sanctum'), feat('cache'), feat('queue'), feat('models'), feat('storage'),
-        feat('signed-urls'), feat('crypt-hash'), feat('rate-limit'),
+        feat('sessions'), feat('sanctum'), page('Cache, locks and queues', '/features/cache'), feat('models'), feat('storage'),
+        page('Signed URLs, Crypt, Hash', '/features/signed-urls'), feat('rate-limit'),
       ]),
       job('shadow', 'Roll out', [
-        feat('shadow'), feat('canary'), feat('flags-maintenance'), feat('fallback-lane'),
+        page('Shadow, canary, fallback', '/features/shadow'), feat('flags-maintenance'),
       ]),
       job('compose', 'Operate', [
-        feat('doctor'), feat('health'), feat('tracing'), feat('console'), feat('compose'), feat('bench'), feat('response-cache'),
-        page('Troubleshooting', '/troubleshooting'),
+        page('Doctor and troubleshooting', '/features/doctor'), feat('tracing'), feat('console'), feat('compose'), feat('bench'), feat('response-cache'),
       ]),
       { text: 'Reference', collapsed: true, items: [
         page('Commands', '/reference/commands'), page('Rust API', '/reference/rust'), page('Go API', '/reference/go'),

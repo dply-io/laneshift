@@ -18,12 +18,12 @@ Verified against `php artisan list laneshift` and each command's `--help`.
 
 | Command | Purpose | Page |
 |---|---|---|
-| `laneshift:install` | Publish `config/laneshift.php` and scaffold `lanes/rust` and `lanes/go`. | [Scaffolding](/features/scaffolding) |
+| `laneshift:install` | Publish `config/laneshift.php` and scaffold `lanes/rust` and `lanes/go`. | [Scaffolding](/features/make-lane) |
 | `laneshift:export-config` | Write `storage/laneshift/config.json`: the route map, plus the session settings and Redis database numbers the lanes need. | [Route map](/features/route-map) |
 | `laneshift:dev` | Run `artisan serve`, the lane services and the proxy with one multiplexed log. | [below](#laneshift-dev) |
 | `laneshift:proxy` | Generate Caddy, Nginx or Traefik rules from the route map. | [Proxy rules](/features/proxy) |
 | `laneshift:models` | Generate Rust and Go structs from Eloquent models and the schema. | [Model import](/features/models) |
-| `laneshift:shadow:report` | Summarize the shadow JSONL report. | [Shadow](/features/shadow) |
+| `laneshift:shadow:report` | Summarize the shadow JSONL report. | [Shadow](/features/shadow#shadow-requests) |
 | `laneshift:doctor` | Run checks; non-zero exit on failure. | [Doctor](/features/doctor) |
 | `laneshift:make:lane` | Scaffold a Rust or Go lane project at `lanes/<name>`. | [make:lane](/features/make-lane) |
 | `laneshift:suggest` | Rank routes by how safe and valuable they are to move. | [suggest](/features/make-lane#laneshift-suggest) |

@@ -1,33 +1,82 @@
-# Doctor
+# Doctor, health and troubleshooting
 
-Run one command to catch setup mistakes before your users do.
+Run one command to catch setup mistakes before your users do, and give each lane one health URL so you can see when it is down.
 
 ## Do this
 
-::: code-group
-```bash [PHP]
+### Doctor
+
+```bash
 # in your terminal
 php artisan laneshift:doctor
 ```
+
+### Health route
+
+<ArtHero icon="health" />
+
+Every lane answers it:
+
+::: code-group
+```php [PHP]
+// nothing to add: the package registers the route for PHP
+```
 ```rust [Rust]
-// only the health route: GET /__laneshift/health -> {"ok":true,"lane":"rust"}
+let app = Router::new()
+    .route("/__laneshift/health", get(|| async { Json(json!({"ok": true, "lane": "rust"})) }));
 ```
 ```go [Go]
-// only the health route: GET /__laneshift/health -> {"ok":true,"lane":"go"}
+mux.HandleFunc("/__laneshift/health", func(w http.ResponseWriter, r *http.Request) {
+    json.NewEncoder(w).Encode(map[string]any{"ok": true, "lane": "go"})
+})
 ```
 :::
 
 ## Check it works
 
-A healthy setup ends with `All good`. Stop a lane and run it again: that lane gets a `✘` and the command exits non-zero.
+Doctor: a healthy setup ends with `All good`. Stop a lane and run it again: that lane gets a `✘` and the command exits non-zero.
+
+Health:
+
+```bash
+curl -i http://127.0.0.1:8080/__laneshift/health
+```
+
+The proxy asks every lane. You get `503` if any lane is down.
 
 ## Try it
 
 <DoctorLab/>
 
+## Troubleshooting
+
+Start with `php artisan laneshift:doctor`.
+
+| Symptom | Likely cause and fix |
+|---|---|
+| Route still answered by PHP | The JSON export is stale. Run `laneshift:export-config`. Check rule order: an earlier rule may match first. |
+| `502` from the proxy | The lane is not running or its URL/port differs from `lanes.*.url`. |
+| Lane sees no user | `APP_KEY` mismatch, wrong session store, or `SESSION_SERIALIZATION=json`. See [Compatibility](/compatibility). |
+| `419` on POST | CSRF token not sent in `X-CSRF-TOKEN` / `X-XSRF-TOKEN` / `_token`, or session not found. |
+| Cache misses between PHP and lane | Different key prefix (`CACHE_PREFIX` must not contain the Redis prefix) or Redis database. |
+| Lane jobs never run | No lane worker consuming that queue, or the queue name differs. |
+| Doctor: `failed_jobs` columns | Add the missing `uuid` column. |
+| Shadow report is empty | Route lacks `shadow: true`, request is not GET/HEAD, sample is too low, or `report` path is not writable. |
+| Config change ignored by proxy | Invalid config is rejected and the previous one kept; check the proxy log. Send `SIGHUP` to force reload. |
+| Proxy health returns 503 | At least one lane's `/__laneshift/health` failed. |
+| `401` from a lane with a valid token | `tokenable_type` differs from the configured provider model (check `Relation::morphMap()`), the token expired, or the timezone is not UTC. See [Sanctum](/features/sanctum). |
+| `429` from `X-Served-By: proxy` | The edge `rate_limit` in the route map tripped. Raise it, or `redis-cli DEL` the `<prefix><hash>` key. |
+| Edge and PHP limits do not share a counter | The proxy joins the Redis prefix and the cache prefix: `--cache-prefix` must be Laravel's `cache.prefix` alone, and a `REDIS_PREFIX` override must match Laravel's. See [rate limiting](/features/rate-limit). |
+| A lane flag never turns on | The flag store is not Redis, the prefix differs, or `export-config` has not run since the Redis connections changed. See [flags](/features/flags-maintenance). |
+| Lane answers while `php artisan down` | The lane has no maintenance middleware, or its down-file path is wrong (`LANESHIFT_DOWN_FILE`). |
+| `503` on health during `down` (Go) | Add `/__laneshift/*` to `Maintenance.Except`. |
+| SSE arrives in one burst | Something in front of the proxy buffers it, or PHP is not flushing (`ob_flush(); flush();`). See [streaming](/features/streaming). |
+| SSE or WebSocket drops after 5 minutes of silence | `--stream-idle-timeout`. Send keep-alives or raise the flag. |
+| No `trace_id` in lane logs | The lane has no tracing middleware; [`make:lane`](/features/make-lane) scaffolds do not include it. See [tracing](/features/tracing). |
+
 :::: details How it matches Laravel
 
-Checks:
+### Doctor checks
 
 1. `config/laneshift.php` is valid
 2. `APP_KEY` is present
@@ -42,6 +91,18 @@ The exit code is non-zero if any check fails, so it works in CI and deploy scrip
 php artisan laneshift:doctor || exit 1
 ```
 
-See [Troubleshooting](/troubleshooting) for what each failure means.
+See [Troubleshooting](#troubleshooting) for what each failure means.
+
+### Health contract
+
+Every lane, in any language, serves:
+
+```
+GET /__laneshift/health  →  200 {"ok":true,"lane":"rust"}
+```
+
+`laneshift:doctor` calls it for each lane in the route map, and the proxy aggregates them at its own `/__laneshift/health` (503 if any is down).
+
+On the PHP side the package registers this route and answers `{"ok":true,"lane":"php","maintenance":false}`, also during `artisan down`. To replace it, define the same route in your app, or set `'health_route' => false` in `config/laneshift.php`.
 
 ::::

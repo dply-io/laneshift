@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Canary rollout')
 @section('content')
-<x-pb.page docs="/docs/features/canary" docs-label="Canary rollouts" next="/demo/canary-live" next-label="Live canary rollback" title="Canary rollout" :lanes="['php','rust','go']" mod="pb-canary" eyebrow="Safe releases"
+<x-pb.page docs="/docs/features/shadow#canary-rollout" docs-label="Canary rollouts" next="/demo/canary-live" next-label="Live canary rollback" title="Canary rollout" :lanes="['php','rust','go']" mod="pb-canary" eyebrow="Safe releases"
   :terms="['canary' => 'A new version shown to a small slice of visitors first, so a problem shows up early and small.', 'sticky' => 'The same visitor keeps getting the same version (decided by <code>' . ($route['canary']['sticky'] ?? 'ip') . '</code>), so a page does not flip between two versions.', 'promote / rollback' => 'Promote sends everyone to the new version (100%). Rollback sends everyone back to the old one (0%).', 'Redis' => 'A shared notebook the proxy reads every 2 seconds. The live percentage lives there and wins over config.', '5xx' => 'Server error answers. Too many from the canary makes the proxy roll back by itself.']">
   <x-slot:promise>Route <code data-route>{{ $route['path'] ?? '(no canary route configured)' }}</code> is normally answered by <b>{{ $route['lane'] ?? '' }}</b>. Right now <b><span data-percent>{{ $route['canary']['percent'] ?? '' }}</span>%</b> of visitors are sent to <b data-canary>{{ $route['canary']['lane'] ?? '' }}</b> instead. Move the slice and watch the traffic follow.</x-slot:promise>
 

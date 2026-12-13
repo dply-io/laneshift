@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Shadow requests')
 @section('content')
-<x-demo-page eyebrow="Routing" title="Shadow requests: test a lane with real traffic" lanes="rust,php" terms="lane,proxy,shadow" docs="/docs/features/shadow" docs-label="Shadow requests" next="/demo/canary" next-label="Canary">
+<x-demo-page eyebrow="Routing" title="Shadow requests: test a lane with real traffic" lanes="rust,php" terms="lane,proxy,shadow" docs="/docs/features/shadow#shadow-requests" docs-label="Shadow requests" next="/demo/canary" next-label="Canary">
 <x-slot:promise>The proxy answers every request with the primary lane (Rust or Go), then quietly replays a copy on PHP and compares the two. Visitors only ever see one answer.</x-slot:promise>
 
 <x-steps>

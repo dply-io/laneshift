@@ -8,11 +8,9 @@ export const PAGES: Record<string, PageArt> = {
   // start, guides, reference: icon only (sidebar), no hero
   '': { icon: 'route-map' },
   'quick-start': { icon: 'dev' },
-  concepts: { icon: 'proxy' },
   playground: { icon: 'scaffold' },
-  migration: { icon: 'queue' },
+  'move-a-route': { icon: 'queue' },
   compatibility: { icon: 'health' },
-  troubleshooting: { icon: 'doctor' },
   'reference/commands': { icon: 'dev' },
   'reference/rust': { icon: 'helper-rust' },
   'reference/go': { icon: 'helper-go' },
@@ -20,14 +18,10 @@ export const PAGES: Record<string, PageArt> = {
   // features that exist today
   'features/route-map': f('route-map'),
   // no hero art: sidebar icon only
-  'features/fallback-lane': { icon: 'fallback' },
   'features/contracts': { icon: 'export-config' },
-  'features/scaffolding': f('scaffold', 'scaffolding'),
   'features/sessions': f('sessions'),
   'features/proxy': f('proxy'),
-  'features/health': f('health'),
   'features/cache': f('cache'),
-  'features/queue': f('queue'),
   'features/models': f('models'),
   'features/shadow': f('shadow'),
   'features/doctor': f('doctor'),
@@ -40,11 +34,9 @@ export const PAGES: Record<string, PageArt> = {
   'features/flags-maintenance': f('flags', 'flags-maintenance'),
   'features/compose': f('compose'),
   // round 3 and friends: pages land from other workstreams, the art is ready for them
-  'features/canary': f('canary'),
   'features/response-cache': f('response-cache'),
   'features/console': f('console'),
   'features/signed-urls': f('signed-urls'),
-  'features/crypt-hash': f('crypt', 'crypt-hash'),
   'features/validation': f('validation'),
   'features/resources': f('resources'),
   'features/storage': f('storage', 'storage'),
@@ -57,10 +49,10 @@ export const PAGES: Record<string, PageArt> = {
 
 // near-miss slugs from other workstreams resolve by their last path segment
 const ALIASES: Record<string, string> = {
-  crypt: 'features/crypt-hash', hash: 'features/crypt-hash', encryption: 'features/crypt-hash', 'crypt-and-hash': 'features/crypt-hash',
+  crypt: 'features/signed-urls', hash: 'features/signed-urls', encryption: 'features/signed-urls', 'crypt-and-hash': 'features/signed-urls',
   pagination: 'features/resources', 'api-resources': 'features/resources', signed: 'features/signed-urls', 'signed-url': 'features/signed-urls',
   'live-console': 'features/console', broadcasting: 'features/storage', 'storage-broadcasting': 'features/storage', rcache: 'features/response-cache', 'cache-tags': 'features/response-cache', 'response-cache-tags': 'features/response-cache',
-  canaries: 'features/canary', flags: 'features/flags-maintenance', maintenance: 'features/flags-maintenance', suggest: 'features/make-lane', 'make-lane-suggest': 'features/make-lane',
+  canaries: 'features/shadow', flags: 'features/flags-maintenance', maintenance: 'features/flags-maintenance', suggest: 'features/make-lane', 'make-lane-suggest': 'features/make-lane',
   'rate-limiting': 'features/rate-limit', logs: 'features/tracing', websocket: 'features/streaming', sse: 'features/streaming',
 }
 

@@ -1,1 +1,1 @@
-{ "title": "Shadow diff lab", "feature": "Shadow requests", "link": "/features/shadow", "blurb": "Sampled GETs replayed on PHP: diff status, body and latency." }
+{ "title": "Shadow diff lab", "feature": "Shadow requests", "link": "/features/shadow#try-it", "blurb": "Sampled GETs replayed on PHP: diff status, body and latency." }

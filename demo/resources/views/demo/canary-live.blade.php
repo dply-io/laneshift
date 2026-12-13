@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Live canary rollback')
 @section('content')
-<x-pb.page eyebrow="Safe releases" title="Live canary rollback" :lanes="['php','rust','go']" mod="pb-canary" docs="/docs/features/canary" docs-label="Canary rollouts" next="/demo/canary" next-label="Canary rollout"
+<x-pb.page eyebrow="Safe releases" title="Live canary rollback" :lanes="['php','rust','go']" mod="pb-canary" docs="/docs/features/shadow#canary-rollout" docs-label="Canary rollouts" next="/demo/canary" next-label="Canary rollout"
   :terms="['canary' => 'A new version shown to a small slice of visitors first, like a canary in a coal mine: if it falls ill, you find out early.', 'stable / canary lane' => 'Stable is the version everyone gets today (<span class=\'badge php\'>php</span>). Canary is the new one on trial (<span class=\'badge go\'>go</span>).', '5xx' => 'Server error answers, status codes 500 to 599. Too many of them from the canary means it is unhealthy.', 'rollback' => 'Sending everyone back to the stable version. The proxy does this by itself when the error rate is too high.', 'Redis' => 'A shared notebook both PHP and the proxy can read. The slice size is written there, so changing it here changes it live.']">
 <x-slot:promise><code>{{ $path }}</code> is normally answered by PHP (stable). The proxy sends a slice of visitors to the canary lane you pick (Go or Rust) instead. If the canary starts failing, the proxy sets the slice back to 0 by itself, and you can watch it happen.</x-slot:promise>
 @unless ($canary)<p class="err">No canary route in <code>config/laneshift.php</code>.</p>@endunless

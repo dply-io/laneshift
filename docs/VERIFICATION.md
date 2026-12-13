@@ -38,12 +38,12 @@ Round 1 is the core docs pages; round 2 follow ARCHITECTURE §11-§20 (and the 8
 | # | Feature | Demo page | Docs | Verified live |
 |---|---|---|---|---|
 | 1 | Route map | `/demo/routes` | features/route-map | yes |
-| 2 | Lane scaffolding / install | `/demo/ops` (make:lane) | features/scaffolding | page only |
+| 2 | Lane scaffolding / install | `/demo/ops` (make:lane) | features/make-lane | page only |
 | 3 | Sessions, auth, CSRF | `/demo/session` | features/sessions | yes |
 | 4 | Proxy rules | `/demo/routes` | features/proxy | yes |
-| 5 | Health contract | `/demo/doctor` | features/health | yes |
+| 5 | Health contract | `/demo/doctor` | features/doctor | yes |
 | 6 | Cache and locks | `/demo/cache` | features/cache | cache yes, locks page only |
-| 7 | Queue bridge | `/demo/queue` | features/queue | page only |
+| 7 | Queue bridge | `/demo/queue` | features/cache | page only |
 | 8 | Model import | `/demo/models` | features/models | yes (`/lane/*/products`) |
 | 9 | Shadow requests | `/demo/shadow` | features/shadow | yes |
 | 10 | Doctor | `/demo/doctor` | features/doctor | page only |

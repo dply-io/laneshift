@@ -1,8 +1,12 @@
-# Cache and locks
+# Cache, locks and queues
 
-Share cached values and locks between PHP, Rust and Go.
+Share cached values and locks between PHP, Rust and Go, and hand slow work to a Rust or Go worker through your Redis queue.
+
+First: [Before you start](/quick-start#before-you-start) (shared keys and the export).
 
 ## Do this
+
+### Cache and locks
 
 ::: code-group
 ```php [PHP]
@@ -50,11 +54,66 @@ func demo(ctx context.Context, cache *laneshift.Cache) error {
 ```
 :::
 
-Laravel's cache store must be Redis. For the shared keys and the export, see [Before you start](/quick-start#before-you-start).
+Laravel's cache store must be Redis.
+
+### Queue bridge
+
+<ArtHero icon="queue" />
+
+::: code-group
+```php [PHP]
+// copy demo/app/Bridge/RunLaneJob.php to app/Bridge/ (see below), then send a job to a lane
+dispatch(new \Laneshift\Bridge\RunLaneJob(lane: 'rust', handler: 'resize_image', payload: ['id' => 7]))
+    ->onQueue('lanes');   // lane: 'go' for a Go worker
+```
+```rust [Rust]
+use laneshift::Laneshift;
+use serde_json::json;
+
+async fn jobs(ls: &Laneshift) -> laneshift::Result<()> {
+    let queue = ls.queue()?;   // this lane is "rust"; needs database.url for failed_jobs
+    queue.push("lanes", "ResizeImage", "resize_image", &json!({"id": 7}), None).await?;
+
+    queue.work("lanes", |job| async move {
+        match job.args["id"].as_i64() {
+            Some(_id) => Ok(()),   // resize(_id).await
+            None => Err("missing id".to_string()),
+        }
+    }).await
+}
+```
+```go [Go]
+import (
+	"context"
+	"errors"
+
+	laneshift "github.com/dply-io/laneshift/go"
+)
+
+func jobs(ctx context.Context, q *laneshift.Queue) error {
+	// q := laneshift.NewQueue(cfg, rdb, db, "go")
+	if _, err := q.Push(ctx, "lanes", "ResizeImage", "resize_image", map[string]any{"id": 7}, 0); err != nil {
+		return err
+	}
+	return q.Work(ctx, "lanes", func(ctx context.Context, job *laneshift.Job) error {
+		var args struct{ ID int }
+		if err := job.Decode(&args); err != nil {
+			return err
+		}
+		if args.ID == 0 {
+			return errors.New("missing id")
+		}
+		return nil // resize(args.ID)
+	})
+}
+```
+:::
+
+Laravel's queue must use Redis. Give lane jobs their own queue (`lanes` here) that your PHP workers do not read. Start the worker with the same `REDIS_PREFIX` as Laravel, plus `DATABASE_URL` for `failed_jobs`.
 
 ## Check it works
 
-Run your lane code, then read the same key from PHP:
+Cache: run your lane code, then read the same key from PHP:
 
 ```bash
 php artisan tinker --execute="dump(Cache::get('report:42'));"
@@ -62,16 +121,44 @@ php artisan tinker --execute="dump(Cache::get('report:42'));"
 
 You see what the lane wrote. `null` usually means the prefixes differ, or `export-config` has not run.
 
+Queue: start your lane worker, then dispatch from PHP. Your handler runs once. A job that keeps failing shows up in:
+
+```bash
+php artisan queue:failed
+```
+
 ## Try it
 
 <CacheLockRace/>
 
+<QueueBridgeFlow/>
+
 :::: details How it matches Laravel
+
+### Cache keys and locks
 
 Lanes use the same Redis keys as Laravel: `<cache_prefix><key>`. Values are PHP-serialized (or raw integers), so PHP can read what a lane wrote and the reverse.
 
 Locks follow Laravel's `RedisLock`: key `<prefix><name>` holding an owner token, acquired with `SET NX PX`, released by a compare-and-delete Lua script so one holder can never release another's lock.
 
 Set the prefix to your Laravel `cache.prefix` value (default is `<app-name>-cache-`).
+
+### Queue keys and payloads
+
+Lanes push and consume jobs in Laravel's Redis queue format:
+
+| Key | Contents |
+|---|---|
+| `queues:<name>` | list of ready jobs |
+| `queues:<name>:delayed` | zset of delayed jobs |
+| `queues:<name>:reserved` | zset of reserved jobs |
+
+Payloads are Laravel's JSON (`uuid`, `displayName`, `job`, `maxTries`, `data{commandName, command}`, `attempts`, `id`). A job created in a lane uses the handler class `Laneshift\Bridge\RunLaneJob` and carries `data.lane = "rust" | "go"`, so the lane worker picks up its own jobs. Failures are written to `failed_jobs` (`uuid, connection, queue, payload, exception, failed_at`).
+
+#### The job class
+
+`RunLaneJob` ships in the demo app (`demo/app/Bridge/RunLaneJob.php`). `Laneshift\Bridge\RunLaneJob` is the class name the lanes serialize, so keep that name and map it in your `composer.json` (`"Laneshift\\Bridge\\": "app/Bridge/"`, then `composer dump-autoload`). Its `handle()` is demo code: keep the `lane` check, replace the rest.
+
+If a PHP worker does pick up a lane job, `handle()` releases it. That release counts as an attempt, so a job with one try can then fail in the lane.
 
 ::::
