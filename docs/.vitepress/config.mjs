@@ -101,5 +101,6 @@ export default defineConfig({
       ]},
     ],
     docFooter: { prev: false, next: false },
+    outline: false,
   },
 })
