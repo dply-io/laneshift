@@ -101,7 +101,7 @@
                 "rust",
                 "go"
             ],
-            "docs": "concepts",
+            "docs": "move-a-route",
             "glyph": "shop",
             "match": [
                 "/shop",
@@ -156,7 +156,7 @@
                 "rust",
                 "go"
             ],
-            "docs": "features/queue",
+            "docs": "features/cache#queue-bridge",
             "glyph": "queue"
         },
         {
@@ -201,7 +201,7 @@
                 "rust",
                 "go"
             ],
-            "docs": "features/shadow",
+            "docs": "features/shadow#shadow-requests",
             "glyph": "shadow"
         },
         {
@@ -216,7 +216,7 @@
                 "rust",
                 "go"
             ],
-            "docs": "features/canary",
+            "docs": "features/shadow#canary-rollout",
             "glyph": "canary"
         },
         {
@@ -231,7 +231,7 @@
                 "rust",
                 "go"
             ],
-            "docs": "features/canary",
+            "docs": "features/shadow#canary-rollout",
             "glyph": "health"
         },
         {
@@ -246,7 +246,7 @@
                 "rust",
                 "go"
             ],
-            "docs": "features/fallback-lane",
+            "docs": "features/shadow#fallback-lane",
             "glyph": "fallback",
             "nomatch": true
         },
@@ -337,7 +337,7 @@
                 "rust",
                 "go"
             ],
-            "docs": "features/crypt-hash",
+            "docs": "features/signed-urls#crypt",
             "glyph": "crypt"
         },
         {

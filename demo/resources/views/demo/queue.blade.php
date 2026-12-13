@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Queue bridge')
 @section('content')
-<x-demo-page eyebrow="State" title="Queues: push here, run there" lanes="php,rust,go" terms="lane,queue" docs="/docs/features/queue" docs-label="Queue bridge" next="/demo/models" next-label="Model import">
+<x-demo-page eyebrow="State" title="Queues: push here, run there" lanes="php,rust,go" terms="lane,queue" docs="/docs/features/cache#queue-bridge" docs-label="Queue bridge" next="/demo/models" next-label="Model import">
 <x-slot:promise>Any lane can drop a job on the same Redis queue Laravel uses, and any lane's worker can run it. Pick a pair and watch the job land in the table.</x-slot:promise>
 
 <x-steps>

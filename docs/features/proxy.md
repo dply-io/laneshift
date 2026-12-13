@@ -41,7 +41,7 @@ Two ways to route traffic. Both read the same route map.
 
 ### laneshift-proxy (recommended)
 
-It hot-reloads on config change, never drops to an invalid config, falls back to PHP, and supports [shadow requests](/features/shadow). Flags are in the [command reference](/reference/commands#laneshift-proxy).
+It hot-reloads on config change, never drops to an invalid config, falls back to PHP, and supports [shadow requests](/features/shadow#shadow-requests). Flags are in the [command reference](/reference/commands#laneshift-proxy).
 
 ### Caddy, Nginx, Traefik
 

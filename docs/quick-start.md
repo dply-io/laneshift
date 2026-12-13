@@ -32,7 +32,7 @@ php artisan laneshift:install
 
 `laneshift:install` writes `config/laneshift.php` and scaffolds `lanes/rust` and `lanes/go`. Export the route
 map once you have declared a route (step 2): `php artisan laneshift:export-config` writes `storage/laneshift/config.json`.
-See [Lane scaffolding](/features/scaffolding), or start a lane with health, maintenance mode and flags already wired
+See [New lanes](/features/make-lane), or start a lane with health, maintenance mode and flags already wired
 using [`laneshift:make:lane`](/features/make-lane).
 
 ## 2. Declare routes

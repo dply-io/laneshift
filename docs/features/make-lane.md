@@ -1,8 +1,27 @@
-# make:lane and suggest
+# New lanes: scaffold and suggest
 
-Find the routes worth moving first, and create a named lane for them.
+Get a starter Rust and Go server inside your app, find the routes worth moving first, and create a named lane for them.
 
 ## Do this
+
+### Starter lanes
+
+::: code-group
+```bash [PHP]
+# in your terminal
+php artisan laneshift:install
+```
+```bash [Rust]
+cd lanes/rust && cargo run
+```
+```bash [Go]
+cd lanes/go && go run .
+```
+:::
+
+### Pick routes and make a named lane
+
+`suggest` ranks the PHP routes; `make:lane` creates a lane with health, maintenance mode and a feature flag wired.
 
 ::: code-group
 ```bash [PHP]
@@ -21,7 +40,14 @@ php artisan laneshift:export-config && php artisan laneshift:dev
 
 ## Check it works
 
-For the Rust example:
+The starter lanes:
+
+```bash
+curl http://127.0.0.1:7001/   # Hello from Rust! path=/
+curl http://127.0.0.1:7002/   # Hello from Go! path=/
+```
+
+A named lane, for the Rust example:
 
 ```bash
 curl -s -D - -o /dev/null "http://127.0.0.1:8080/reports/x"
@@ -35,7 +61,62 @@ The response says `X-Laneshift-Lane: rust`.
 
 :::: details How it matches Laravel
 
-Two commands that answer "where do I start?" and "how do I start?".
+`php artisan laneshift:install` creates a runnable starting point for each lane.
+
+```bash
+php artisan laneshift:install            # config + both lanes
+```
+
+It produces:
+
+```
+config/laneshift.php
+lanes/rust/   Cargo.toml, src/main.rs      (std-only hello-world server on $PORT, default 7001)
+lanes/go/     go.mod, main.go              (net/http hello-world server on $PORT, default 7002)
+storage/laneshift/                         (empty; run laneshift:export-config to fill it)
+```
+
+These are deliberately dependency-free. Add a route, then move to the helper libraries when the handler needs shared state. `laneshift:make:lane` (below) starts a lane with more already wired.
+
+### Next step: share the user's session
+
+Once a handler needs the Laravel session, depend on the `laneshift` crate (with `axum`) or the Go module.
+
+::: code-group
+```rust [Rust]
+use axum::{extract::State, http::HeaderMap, Json};
+use laneshift::{Laneshift, Session};
+use serde_json::json;
+
+// handler: read the Laravel session, respond as JSON
+async fn whoami(State(ls): State<Laneshift>, headers: HeaderMap) -> Json<serde_json::Value> {
+    let user_id = Session::load(&ls, &headers).await.ok().and_then(|s| s.user_id);
+    Json(json!({ "user_id": user_id }))
+}
+```
+```go [Go]
+import (
+	"encoding/json"
+	"net/http"
+
+	laneshift "github.com/dply-io/laneshift/go"
+)
+
+// once, in main: sessions, _ := laneshift.NewSessionManager(cfg, rdb, nil); handler := sessions.Middleware(mux)
+func whoami(w http.ResponseWriter, r *http.Request) {
+	s := laneshift.FromContext(r.Context())
+	if s == nil || !s.Authenticated() {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	json.NewEncoder(w).Encode(map[string]any{"user_id": s.UserID})
+}
+```
+```php [PHP]
+// nothing to write: PHP keeps serving unclaimed routes.
+// Declare the route in config/laneshift.php, then re-export.
+```
+:::
 
 ### `laneshift:make:lane`
 
@@ -124,7 +205,7 @@ It reads `route:list --json` and the [shadow report](/features/shadow) and ranks
 Options: `--limit=N` (default 15), `--json` (machine-readable), `--file=` (another shadow report). Skip routes with `'suggest' => ['ignore' => ['^admin/']]` in `config/laneshift.php` (regexes against the path without the leading `/`). Routes already in a lane, framework routes (`_`, `up`, `sanctum`, `livewire`, `storage`...) and `/__laneshift` are never listed.
 
 ::: tip
-It is a heuristic, not a verdict. Without shadow data every read-only route looks about the same; shadow the top candidates first, run some traffic, then ask again. See the [migration guide](/migration).
+It is a heuristic, not a verdict. Without shadow data every read-only route looks about the same; shadow the top candidates first, run some traffic, then ask again. See [Move a route](/move-a-route).
 :::
 
 ::::

@@ -2,12 +2,6 @@
 
 A thin Laravel-flavoured layer over the raw lane libraries: cache, locks, sessions, queue, rate limits, flags and Sanctum in one to three lines, with the same names in Rust and Go. Every helper expands to a raw call (named in its doc comment as `raw:`), and the raw API is untouched. Mix both in one handler.
 
-## Try it
-
-<HelperTranslator/>
-
-Pick a task and compare the PHP, Rust and Go calls side by side.
-
 ## Shape of the two layers
 
 | | Rust | Go |
@@ -63,6 +57,12 @@ raw := app.Raw()   // *helpers.Raw: .Config .Redis .DB .Cache .Queue .Limiter .F
 :::
 
 In Go the database only opens when a SQL driver is linked in (`import _ "modernc.org/sqlite"`) or you pass `helpers.WithDB(db)`. Sanctum needs it; without one `app.Sanctum()` answers 500 naming `DB_URL`.
+
+## Try it
+
+<HelperTranslator/>
+
+Pick a task and compare the PHP, Rust and Go calls side by side.
 
 ## Helpers vs Raw
 
@@ -307,7 +307,7 @@ The newer feature modules exist as raw APIs in both lanes, but neither `helpers`
 |---|---|---|---|
 | validation | `Validator::make(..)` | `ValidateRequest(..)` | [Validation](/features/validation) |
 | signed URLs | `ls.signed()` | `NewSignedFromConfig(cfg)` | [Signed URLs](/features/signed-urls) |
-| crypt / hash | `ls.crypt()`, `ls.encrypter()`, `Hash::make` / `Hash::check` | `NewCryptFromConfig`, `NewHash()` | [Crypt and hash](/features/crypt-hash) |
+| crypt / hash | `ls.crypt()`, `ls.encrypter()`, `Hash::make` / `Hash::check` | `NewCryptFromConfig`, `NewHash()` | [Crypt and hash](/features/signed-urls#crypt) |
 | resources | `Resource::make(..)` | `resource.go` | [Resources](/features/resources) |
 | storage | `ls.disk("s3")` | `NewStorage(cfg)` | [Storage](/features/storage) |
 | broadcasting | `ls.broadcast()` | `NewBroadcast(cfg)` | [Broadcasting](/features/storage#broadcasting) |
@@ -365,4 +365,4 @@ Everything else: use the helper. The demo Go lane (`demo/lanes/go`) uses helpers
 ## Go deeper
 
 - [Rust API](/reference/rust) and [Go API](/reference/go) for signatures.
-- Feature pages that use these helpers: [Cache and locks](/features/cache), [Sessions](/features/sessions), [Queue](/features/queue), [Rate limiting](/features/rate-limit), [Flags and maintenance](/features/flags-maintenance), [Sanctum](/features/sanctum), [Tracing](/features/tracing).
+- Feature pages that use these helpers: [Cache and locks](/features/cache), [Sessions](/features/sessions), [Queue](/features/cache#queue-bridge), [Rate limiting](/features/rate-limit), [Flags and maintenance](/features/flags-maintenance), [Sanctum](/features/sanctum), [Tracing](/features/tracing).

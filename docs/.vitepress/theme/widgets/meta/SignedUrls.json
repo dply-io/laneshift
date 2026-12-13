@@ -1,1 +1,1 @@
-{ "title": "Signed URLs", "feature": "Signed URLs", "link": "/features/signed-urls", "blurb": "Sign, tamper, expire: real HMAC-SHA256 hasValidSignature." }
+{ "title": "Signed URLs", "feature": "Signed URLs", "link": "/features/signed-urls#try-it", "blurb": "Sign, tamper, expire: real HMAC-SHA256 hasValidSignature." }

@@ -24,7 +24,7 @@ The lanes share sessions, auth, CSRF, cache, locks and queues with Laravel by re
   </picture>
 </p>
 
-A route no rule matches goes to PHP (or to a [fallback lane](docs/features/fallback-lane.md) if you set one).
+A route no rule matches goes to PHP (or to a [fallback lane](docs/features/shadow.md) if you set one).
 
 The pages in [`docs/`](docs/index.md) use interactive components that GitHub does not render; `./run.sh` serves them properly at `/docs/`.
 
@@ -83,16 +83,16 @@ return [
 <table>
 <tr>
 <td width="33%" valign="top"><img src="art/readme/icons/route-map.svg" width="28" alt=""> <a href="docs/features/route-map.md"><b>Route map</b></a><br>One PHP config decides which lane answers which path.</td>
-<td width="33%" valign="top"><img src="art/readme/icons/scaffold.svg" width="28" alt=""> <a href="docs/features/scaffolding.md"><b>Lane scaffolding</b></a><br><code>laneshift:install</code> writes the config and starter lanes.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/scaffold.svg" width="28" alt=""> <a href="docs/features/make-lane.md"><b>Lane scaffolding</b></a><br><code>laneshift:install</code> writes the config and starter lanes.</td>
 <td width="33%" valign="top"><img src="art/readme/icons/proxy.svg" width="28" alt=""> <a href="docs/features/proxy.md"><b>Proxy</b></a><br><code>laneshift-proxy</code>, or generated Caddy, Nginx or Traefik rules.</td>
 </tr>
 <tr>
-<td valign="top"><img src="art/readme/icons/health.svg" width="28" alt=""> <a href="docs/features/health.md"><b>Health contract</b></a><br>The proxy aggregates every lane's health check.</td>
+<td valign="top"><img src="art/readme/icons/health.svg" width="28" alt=""> <a href="docs/features/doctor.md"><b>Health contract</b></a><br>The proxy aggregates every lane's health check.</td>
 <td valign="top"><img src="art/readme/icons/doctor.svg" width="28" alt=""> <a href="docs/features/doctor.md"><b>Doctor</b></a><br>One command that reports what is misconfigured.</td>
 <td valign="top"><img src="art/readme/icons/suggest.svg" width="28" alt=""> <a href="docs/features/make-lane.md"><b>make:lane and suggest</b></a><br>Scaffold a lane; rank routes that look safe to move.</td>
 </tr>
 <tr>
-<td valign="top"><img src="art/readme/icons/logs.svg" width="28" alt=""> <a href="docs/features/fallback-lane.md"><b>Fallback lane</b></a><br>Choose which lane takes unmatched requests.</td>
+<td valign="top"><img src="art/readme/icons/logs.svg" width="28" alt=""> <a href="docs/features/shadow.md"><b>Fallback lane</b></a><br>Choose which lane takes unmatched requests.</td>
 <td></td><td></td>
 </tr>
 </table>
@@ -106,7 +106,7 @@ return [
 <td width="33%" valign="top"><img src="art/readme/icons/cache.svg" width="28" alt=""> <a href="docs/features/cache.md"><b>Cache and locks</b></a><br>Same Redis keys and value format as Laravel.</td>
 </tr>
 <tr>
-<td valign="top"><img src="art/readme/icons/queue.svg" width="28" alt=""> <a href="docs/features/queue.md"><b>Queue bridge</b></a><br>Push and consume Laravel's Redis job payloads.</td>
+<td valign="top"><img src="art/readme/icons/queue.svg" width="28" alt=""> <a href="docs/features/cache.md"><b>Queue bridge</b></a><br>Push and consume Laravel's Redis job payloads.</td>
 <td valign="top"><img src="art/readme/icons/models.svg" width="28" alt=""> <a href="docs/features/models.md"><b>Model import</b></a><br>Generate Rust and Go structs from Eloquent models.</td>
 <td valign="top"><img src="art/readme/icons/rate-limit.svg" width="28" alt=""> <a href="docs/features/rate-limit.md"><b>Rate limiting</b></a><br>One Redis counter for PHP, lanes and proxy.</td>
 </tr>
@@ -117,7 +117,7 @@ return [
 <table>
 <tr>
 <td width="33%" valign="top"><img src="art/readme/icons/shadow.svg" width="28" alt=""> <a href="docs/features/shadow.md"><b>Shadow requests</b></a><br>Compare a lane with PHP on live GET traffic.</td>
-<td width="33%" valign="top"><img src="art/readme/icons/canary.svg" width="28" alt=""> <a href="docs/features/canary.md"><b>Canary rollout</b></a><br>Shift a percentage; roll back on errors or diffs.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/canary.svg" width="28" alt=""> <a href="docs/features/shadow.md"><b>Canary rollout</b></a><br>Shift a percentage; roll back on errors or diffs.</td>
 <td width="33%" valign="top"><img src="art/readme/icons/flags.svg" width="28" alt=""> <a href="docs/features/flags-maintenance.md"><b>Flags and maintenance</b></a><br>Shared flags; lanes honour <code>artisan down</code>.</td>
 </tr>
 <tr>
@@ -146,7 +146,7 @@ return [
 <table>
 <tr>
 <td width="33%" valign="top"><img src="art/readme/icons/signed-urls.svg" width="28" alt=""> <a href="docs/features/signed-urls.md"><b>Signed URLs</b></a><br>Make and verify Laravel's signatures.</td>
-<td width="33%" valign="top"><img src="art/readme/icons/crypt.svg" width="28" alt=""> <a href="docs/features/crypt-hash.md"><b>Crypt and Hash</b></a><br><code>APP_KEY</code> encryption, bcrypt and argon2id.</td>
+<td width="33%" valign="top"><img src="art/readme/icons/crypt.svg" width="28" alt=""> <a href="docs/features/signed-urls.md"><b>Crypt and Hash</b></a><br><code>APP_KEY</code> encryption, bcrypt and argon2id.</td>
 <td width="33%" valign="top"><img src="art/readme/icons/validation.svg" width="28" alt=""> <a href="docs/features/validation.md"><b>Validation</b></a><br>A subset of Laravel's rules, with its messages.</td>
 </tr>
 <tr>

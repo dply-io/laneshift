@@ -22,9 +22,8 @@ Follow the [Quick start](/quick-start): install, add one rule per lane, run `php
 
 | You want to | Read |
 |---|---|
-| Understand how it works | [Concepts](/concepts) |
-| Move your first route | [Migration guide](/migration) |
+| Understand how it works and move your first route | [Move a route](/move-a-route) |
 | Use the logged-in user in a lane | [Sessions, auth, CSRF](/features/sessions) |
-| Compare a lane with PHP before switching | [Shadow requests](/features/shadow) |
-| Find out what is misconfigured | [Doctor](/features/doctor) and [Troubleshooting](/troubleshooting) |
+| Compare a lane with PHP before switching | [Shadow requests](/features/shadow#shadow-requests) |
+| Find out what is misconfigured | [Doctor and troubleshooting](/features/doctor) |
 | Try things in the browser | [Playground](/playground) |

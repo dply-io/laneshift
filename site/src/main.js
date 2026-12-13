@@ -60,10 +60,10 @@ const MORE = {
 // [docs page, demo page] for every feature card; paths are relative to the site like the nav links.
 const LINKS = {
   1: ['route-map', 'routes'], 2: ['sessions', 'session'], 3: ['sessions', 'session'], 4: ['sessions', 'session'],
-  5: ['cache', 'cache'], 6: ['cache', 'cache'], 7: ['queue', 'queue'], 8: ['models', 'models'], 9: ['shadow', 'shadow'], 10: ['doctor', 'doctor'],
+  5: ['cache', 'cache'], 6: ['cache', 'cache'], 7: ['cache#queue-bridge', 'queue'], 8: ['models', 'models'], 9: ['shadow#shadow-requests', 'shadow'], 10: ['doctor', 'doctor'],
   11: ['sanctum', '../lane/rust/lab'], 12: ['rate-limit', 'edge'], 13: ['tracing', 'edge'], 14: ['bench', 'bench'], 15: ['make-lane', 'ops'],
-  16: ['streaming', 'edge'], 18: ['flags-maintenance', 'ops'], 19: ['compose', 'ops'], 21: ['canary', 'canary'], 22: ['response-cache', 'rcache'],
-  23: ['console', 'console'], 24: ['signed-urls', 'signed'], 25: ['crypt-hash', 'crypt'], 26: ['validation', 'validation'],
+  16: ['streaming', 'edge'], 18: ['flags-maintenance', 'ops'], 19: ['compose', 'ops'], 21: ['shadow#canary-rollout', 'canary'], 22: ['response-cache', 'rcache'],
+  23: ['console', 'console'], 24: ['signed-urls', 'signed'], 25: ['signed-urls#crypt', 'crypt'], 26: ['validation', 'validation'],
   27: ['resources', 'resources'], 28: ['storage', 'storage'],
 }
 const featLinks = n => { const l = LINKS[n]; if (!l) return ''; const demo = l[1].startsWith('../') ? l[1] : `../demo/${l[1]}`; return `<div class="go"><a href="../docs/features/${l[0]}">Docs <i>→</i></a><a href="${demo}">Demo <i>→</i></a></div>` }

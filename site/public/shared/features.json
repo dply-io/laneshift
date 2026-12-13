@@ -1,24 +1,24 @@
 {"groups": [
   {"key": "routing", "label": "Routing and lanes", "blurb": "Which lane answers, and why", "icon": "route-map", "features": [
     {"slug": "route-map", "title": "Route map", "desc": "One PHP config assigns paths and methods to lanes.", "demo": "/demo/routes", "art": "routes", "lane": "php"},
-    {"slug": "scaffolding", "title": "Lane scaffolding", "desc": "A starting Rust or Go lane, wired and ready.", "demo": "/demo/ops", "art": "f-scaffold", "lane": "rust"},
+    {"slug": "make-lane#starter-lanes", "title": "Lane scaffolding", "desc": "A starting Rust or Go lane, wired and ready.", "demo": "/demo/ops", "art": "f-scaffold", "lane": "rust"},
     {"slug": "proxy", "title": "Proxy rules", "desc": "laneshift-proxy, or snippets for Caddy, Nginx and Traefik.", "demo": "/demo/routes", "art": "f-proxy", "lane": "go"},
-    {"slug": "health", "title": "Health contract", "desc": "How every lane says it is up.", "demo": "/demo/routes", "art": "f-health", "lane": "go"},
+    {"slug": "doctor#health-route", "title": "Health contract", "desc": "How every lane says it is up.", "demo": "/demo/routes", "art": "f-health", "lane": "go"},
     {"slug": "doctor", "title": "Doctor", "desc": "One command that audits config, tables and lanes.", "demo": "/demo/doctor", "art": "doctor", "lane": "php"},
     {"slug": "make-lane", "title": "make:lane and suggest", "desc": "Scaffold a lane and rank which routes to move.", "demo": "/demo/ops", "art": "f-suggest", "lane": "rust"},
-    {"slug": "fallback-lane", "title": "Fallback lane", "desc": "Serve every unmatched route with PHP, Rust or Go.", "demo": "/demo/routes", "art": "fallback", "lane": "php"}
+    {"slug": "shadow#fallback-lane", "title": "Fallback lane", "desc": "Serve every unmatched route with PHP, Rust or Go.", "demo": "/demo/routes", "art": "fallback", "lane": "php"}
   ]},
   {"key": "state", "label": "Auth and state", "blurb": "One login, one cache, one queue", "icon": "sessions", "features": [
     {"slug": "sessions", "title": "Sessions, auth, CSRF", "desc": "Log in once in PHP; Rust and Go see you.", "demo": "/demo/session", "art": "session", "lane": "php"},
     {"slug": "sanctum", "title": "Sanctum token auth", "desc": "Bearer tokens with Sanctum's expiry and abilities.", "demo": "/demo/sanctum", "art": "sanctum", "lane": "rust"},
     {"slug": "cache", "title": "Cache and locks", "desc": "Same Redis keys and serialization as Laravel.", "demo": "/demo/cache", "art": "cache", "lane": "php"},
-    {"slug": "queue", "title": "Queue bridge", "desc": "Push from any lane, run in any lane.", "demo": "/demo/queue", "art": "queue", "lane": "rust"},
+    {"slug": "cache#queue-bridge", "title": "Queue bridge", "desc": "Push from any lane, run in any lane.", "demo": "/demo/queue", "art": "queue", "lane": "rust"},
     {"slug": "models", "title": "Model import", "desc": "Rust and Go structs from your Eloquent models.", "demo": "/demo/models", "art": "models", "lane": "go"},
     {"slug": "rate-limit", "title": "Shared rate limiting", "desc": "PHP, lanes and proxy spend one counter.", "demo": "/demo/edge", "art": "f-rate", "lane": "go"}
   ]},
   {"key": "safety", "label": "Safety and migration", "blurb": "Move a route without a big bang", "icon": "shadow", "features": [
     {"slug": "shadow", "title": "Shadow requests", "desc": "Replay GETs on PHP and diff the answers.", "demo": "/demo/shadow", "art": "shadow", "lane": "rust"},
-    {"slug": "canary", "title": "Canary rollout", "desc": "A percentage first, rolled back on errors.", "demo": "/demo/canary", "art": "canary", "lane": "go"},
+    {"slug": "shadow#canary-rollout", "title": "Canary rollout", "desc": "A percentage first, rolled back on errors.", "demo": "/demo/canary", "art": "canary", "lane": "go"},
     {"slug": "flags-maintenance", "title": "Flags and maintenance", "desc": "artisan down and feature flags, honoured by every lane.", "demo": "/demo/ops", "art": "f-flags", "lane": "php"},
     {"slug": "compose", "title": "Docker compose", "desc": "Compose file and Dockerfiles for every tier.", "demo": "/demo/ops", "art": "f-compose", "lane": "go"}
   ]},
@@ -31,7 +31,7 @@
   ]},
   {"key": "security", "label": "Security and data", "blurb": "Laravel-compatible crypto, files and rules", "icon": "signed-urls", "features": [
     {"slug": "signed-urls", "title": "Signed URLs", "desc": "Laravel signed URLs, made and verified in any lane.", "demo": "/demo/signed", "art": "signed", "lane": "go"},
-    {"slug": "crypt-hash", "title": "Crypt and Hash", "desc": "Encrypt in one lane, decrypt in another.", "demo": "/demo/crypt", "art": "crypt", "lane": "go"},
+    {"slug": "signed-urls#crypt", "title": "Crypt and Hash", "desc": "Encrypt in one lane, decrypt in another.", "demo": "/demo/crypt", "art": "crypt", "lane": "go"},
     {"slug": "validation", "title": "Validation", "desc": "Laravel's rules, messages and 422 JSON.", "demo": "/demo/validation", "art": "validation", "lane": "go"},
     {"slug": "resources", "title": "Resources and pagination", "desc": "JsonResource wrapping and all three paginators.", "demo": "/demo/resources", "art": "resources", "lane": "go"},
     {"slug": "storage", "title": "Storage and broadcasting", "desc": "Local and S3 disks, uploads, Pusher and Reverb events.", "demo": "/demo/storage", "art": "storage", "lane": "rust"}
