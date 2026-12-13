@@ -14,21 +14,21 @@
 
   <h2>Encrypt in one lane, decrypt in the other</h2>
 <p class="sec-sub">Watch the left panel settle into ciphertext, then the right one settle back into your words.</p>
-    <div class="row"><input id="text" value="meet me at the loading dock" size="30" aria-label="Text"> encrypt in <select id="encl"><option>rust</option><option>go</option><option>php</option>@foreach (array_slice(\App\Support\Lane::all(), 3) as $l)<option>{{ $l }}</option>@endforeach</select>
-     decrypt in <select id="decl"><option>php</option><option>rust</option><option>go</option>@foreach (array_slice(\App\Support\Lane::all(), 3) as $l)<option>{{ $l }}</option>@endforeach</select> <button id="enc">Encrypt, then decrypt</button></div>
+    <div class="row"><input id="text" value="meet me at the loading dock" size="30" aria-label="Text"> encrypt in <select id="encl"><option>rust</option><option>go</option><option>php</option></select>
+     decrypt in <select id="decl"><option>php</option><option>rust</option><option>go</option></select> <button id="enc">Encrypt, then decrypt</button></div>
     <div class="lanecols"><div id="eout" class="card out"></div><div id="dout" class="card out"></div></div>
   
   <h2>An encrypted cookie</h2>
 <p class="sec-sub">The cookie is <code>lane_note</code>. PHP's <code>EncryptCookies</code> middleware encrypts what PHP sets; Rust and Go do the same by hand. The browser only ever holds ciphertext. Then corrupt it and see it refused.</p>
-    <div class="row"><input id="note" value="set by the browser's favourite lane" size="30" aria-label="Cookie value"> set it with <select id="cset"><option>rust</option><option>go</option><option>php</option>@foreach (array_slice(\App\Support\Lane::all(), 3) as $l)<option>{{ $l }}</option>@endforeach</select>
-     read it with <select id="cget"><option>php</option><option>rust</option><option>go</option>@foreach (array_slice(\App\Support\Lane::all(), 3) as $l)<option>{{ $l }}</option>@endforeach</select> <button id="ck">Set, then read</button> <button id="ckx" class="alt">Corrupt the cookie, then read</button></div>
+    <div class="row"><input id="note" value="set by the browser's favourite lane" size="30" aria-label="Cookie value"> set it with <select id="cset"><option>rust</option><option>go</option><option>php</option></select>
+     read it with <select id="cget"><option>php</option><option>rust</option><option>go</option></select> <button id="ck">Set, then read</button> <button id="ckx" class="alt">Corrupt the cookie, then read</button></div>
     <div class="lanecols"><div id="cs" class="card out"></div><div id="cg" class="card out"></div></div>
     <div class="card"><strong>What the browser stores</strong> <span class="mut">(HttpOnly, so this is the Set-Cookie value the lane reported)</span><pre id="craw">-</pre></div>
   
   <h2>Password hashes</h2>
 <p class="sec-sub">Right password should verify, wrong one should not. bcrypt takes a moment on purpose.</p>
-    <div class="row"><input id="pw" value="correct horse battery staple" size="28" aria-label="Password"> hash in <select id="hl"><option>rust</option><option>go</option><option>php</option>@foreach (array_slice(\App\Support\Lane::all(), 3) as $l)<option>{{ $l }}</option>@endforeach</select>
-     check in <select id="hc"><option>php</option><option>rust</option><option>go</option>@foreach (array_slice(\App\Support\Lane::all(), 3) as $l)<option>{{ $l }}</option>@endforeach</select> <button id="hs">Hash, then check</button></div>
+    <div class="row"><input id="pw" value="correct horse battery staple" size="28" aria-label="Password"> hash in <select id="hl"><option>rust</option><option>go</option><option>php</option></select>
+     check in <select id="hc"><option>php</option><option>rust</option><option>go</option></select> <button id="hs">Hash, then check</button></div>
     <div class="lanecols"><div id="hout" class="card out"></div><div id="cout" class="card out"></div></div>
   
 <x-what>

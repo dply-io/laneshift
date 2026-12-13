@@ -1,9 +1,0 @@
-<h1>Cart <span class="badge rails">rails</span></h1>
-<% @lines.each do |p, qty, _| %>
-<div class="card"><%= qty %> × <%= p.name %> — $<%= p.price_s %></div>
-<% end %>
-<% if @lines.empty? %> <p class="mut">Empty. <a href="<%= lane_prefix %>/shop">Go shopping.</a></p>
-<% else %>
-<div class="row"><a class="btn" href="<%= lane_prefix %>/checkout">Check out</a>
-<form method="post" action="/cart/clear"><input type="hidden" name="_token" value="<%= @csrf %>" autocomplete="off"><button class="alt">Clear</button></form></div>
-<% end %>

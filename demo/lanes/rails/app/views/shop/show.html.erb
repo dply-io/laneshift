@@ -1,4 +1,0 @@
-<h1><%= @product.name %></h1><p class="lead"><%= @product.description %></p>
-<p>$<%= @product.price_s %> · released <%= @product.released_at.strftime("%b %-d, %Y") %></p>
-<form method="post" action="/cart/add"><input type="hidden" name="_token" value="<%= @csrf %>" autocomplete="off"><input type="hidden" name="product_id" value="<%= @product.id %>"><button>Add to cart</button></form>
-<p><a href="<%= lane_prefix %>/shop">‹ back to the shop</a></p>

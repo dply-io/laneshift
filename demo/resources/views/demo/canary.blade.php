@@ -13,7 +13,7 @@
 
   <h2>Pick the canary lane</h2>
 <p class="sec-sub">PHP stays the stable lane. Choose which other lane is on trial: each choice drives its own route in <code>config/laneshift.php</code>.</p>
-    <div class="row"><label for="cl">Canary lane</label><select id="cl" aria-label="Canary lane"><option value="go">go</option><option value="rust">rust</option>@if(config('laneshift.lanes.node'))<option value="node">node</option>@endif</select></div>
+    <div class="row"><label for="cl">Canary lane</label><select id="cl" aria-label="Canary lane"><option value="go">go</option><option value="rust">rust</option></select></div>
 
   <h2>Move the slice</h2>
 <p class="sec-sub">Pick a share of visitors for the canary. Your lane writes it to Redis, and the proxy picks it up within about 2 seconds.</p>
@@ -34,7 +34,7 @@
 </x-pb.page>
 @endsection
 @push('scripts')<script>
-const ROUTES=@json($routes), CL=['rust','node'].includes(new URLSearchParams(location.search).get('lane'))?new URLSearchParams(location.search).get('lane'):'go';
+const ROUTES=@json($routes), CL=new URLSearchParams(location.search).get('lane')==='rust'?'rust':'go';
 const HERE=document.getElementById('sb-lane').textContent.trim(), ROUTE=ROUTES[CL]?.path??'';
 cl.value=CL;cl.onchange=()=>location.search='?lane='+cl.value;
 document.querySelectorAll('[data-route]').forEach(e=>e.textContent=ROUTE);

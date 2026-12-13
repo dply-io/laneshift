@@ -48,7 +48,7 @@ it('sends unmatched requests to the fallback lane and keeps pins', function () {
 });
 
 it('validates fallback_lane and fallback_failover', function () {
-    $m = new RouteMap(['lanes' => ['rust' => ['url' => 'http://x:1']], 'fallback_lane' => 'go', 'fallback_failover' => 'node']);
+    $m = new RouteMap(['lanes' => ['rust' => ['url' => 'http://x:1']], 'fallback_lane' => 'go', 'fallback_failover' => 'python']);
     expect($m->validate())->toHaveCount(2);
     expect((new RouteMap(['lanes' => ['go' => ['url' => 'http://x:1']], 'fallback_lane' => 'go', 'fallback_failover' => 'php']))->validate())->toBe([]);
 });

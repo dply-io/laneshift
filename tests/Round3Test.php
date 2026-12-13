@@ -49,9 +49,9 @@ it('validates and exports canary and cache options', function () {
         ->and($bad(['cache' => ['ttl' => 0]]))->toHaveCount(1)
         ->and($bad(['cache' => ['ttl' => 5, 'tags' => ['a,b']]]))->toHaveCount(1);
     expect((new RouteMap($lanes + ['routes' => [['path' => '/x', 'lane' => 'rust', 'canary' => ['percent' => 5, 'lane' => 'rust']]]]))->validate())->not->toBeEmpty();
-    // neither side php: any two lanes
+    // one side must be php
     $two = ['lanes' => ['rust' => ['url' => 'http://a'], 'go' => ['url' => 'http://b']], 'routes' => [['path' => '/x', 'lane' => 'rust', 'canary' => ['percent' => 5, 'lane' => 'go']]]];
-    expect((new RouteMap($two))->validate())->toBe([]);
+    expect((new RouteMap($two))->validate())->toHaveCount(1);
 });
 
 it('keeps the canary route key stable: md5 of METHODS|path', function () {

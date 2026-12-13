@@ -19,17 +19,15 @@ type rawConfig struct {
 		URL string `json:"url"`
 	} `json:"lanes"`
 	Routes []struct {
-		Path       string     `json:"path"`
-		Lane       string     `json:"lane"`
-		Methods    []string   `json:"methods"`
-		Shadow     bool       `json:"shadow"`
-		ShadowLane string     `json:"shadow_lane"`
-		Limit      *RateLimit `json:"rate_limit"`
-		Canary     *Canary    `json:"canary"`
-		Cache      *CacheCfg  `json:"cache"`
-		Pinned     string     `json:"pinned"` // why an origin route is pinned; sent as X-Laneshift-Pinned
+		Path    string     `json:"path"`
+		Lane    string     `json:"lane"`
+		Methods []string   `json:"methods"`
+		Shadow  bool       `json:"shadow"`
+		Limit   *RateLimit `json:"rate_limit"`
+		Canary  *Canary    `json:"canary"`
+		Cache   *CacheCfg  `json:"cache"`
+		Pinned  string     `json:"pinned"` // why a php route is pinned; sent as X-Laneshift-Pinned
 	} `json:"routes"`
-	Origin           string `json:"origin"`
 	FallbackLane     string `json:"fallback_lane"`
 	FallbackFailover string `json:"fallback_failover"`
 	FallbackCookie   string `json:"fallback_cookie"`
@@ -61,23 +59,20 @@ type Route struct {
 	Lane    string
 	Methods map[string]bool // empty = any
 	Shadow  bool
-	// ShadowLane is the lane shadow replays are compared against; empty = the origin.
-	ShadowLane string
-	Pinned     string     // non-empty: why this route is on the origin (a pin, or a `pinned` rule)
-	Guarded    bool       // matched a pin (pins.go): not even the forced lane moves it
-	Limit      *RateLimit // nil = inherit RateLimitDefault
-	Canary     *Canary    // ARCHITECTURE.md §21
-	Cache      *CacheCfg  // ARCHITECTURE.md §22
-	Key        string     // md5("<METHODS>|<path>"): canary state key and metrics id
+	Pinned  string     // non-empty: why this route is on php (a pin, or a `pinned` rule)
+	Guarded bool       // matched a pin (pins.go): not even the forced lane moves it
+	Limit   *RateLimit // nil = inherit RateLimitDefault
+	Canary  *Canary    // ARCHITECTURE.md §21
+	Cache   *CacheCfg  // ARCHITECTURE.md §22
+	Key     string     // md5("<METHODS>|<path>"): canary state key and metrics id
 }
 
 type Config struct {
-	Lanes        map[string]*url.URL // includes Origin
-	Origin       string              // the host app: owns sessions/auth, serves pins and unmoved routes
+	Lanes        map[string]*url.URL // includes "php"
 	Routes       []Route
 	Pins         []Pin // §30, built-ins + exported
 	ShadowSample float64
-	// Fallback lane (§29): serves every request no route matches. FallbackFailover names the lane that retries its failed GET/HEAD.
+	// Fallback lane (§29): serves every request no route matches. Failover "php" retries failed GET/HEAD there.
 	FallbackLane, FallbackFailover string
 	// FallbackCookie (opt-in) names a cookie with which one visitor picks their own fallback lane.
 	FallbackCookie string
@@ -115,9 +110,9 @@ func parseLaneURL(name, raw string) (*url.URL, error) {
 	return u, nil
 }
 
-// ParseConfig validates and compiles config JSON. originURL is used when the
-// config does not define a lane for the origin ("php" unless `origin` says otherwise).
-func ParseConfig(data []byte, originURL string) (*Config, error) {
+// ParseConfig validates and compiles config JSON. phpDefault is used when the
+// config does not define lanes.php.
+func ParseConfig(data []byte, phpDefault string) (*Config, error) {
 	var rc rawConfig
 	if err := json.Unmarshal(data, &rc); err != nil {
 		return nil, fmt.Errorf("config json: %w", err)
@@ -134,24 +129,21 @@ func ParseConfig(data []byte, originURL string) (*Config, error) {
 		}
 		c.Lanes[name] = u
 	}
-	if c.Origin = rc.Origin; c.Origin == "" {
-		c.Origin = "php"
-	}
-	if _, ok := c.Lanes[c.Origin]; !ok {
-		u, err := parseLaneURL(c.Origin, originURL)
+	if _, ok := c.Lanes["php"]; !ok {
+		u, err := parseLaneURL("php", phpDefault)
 		if err != nil {
 			return nil, err
 		}
-		c.Lanes[c.Origin] = u
+		c.Lanes["php"] = u
 	}
 	if c.FallbackLane = rc.FallbackLane; c.FallbackLane == "" {
-		c.FallbackLane = c.Origin
+		c.FallbackLane = "php"
 	}
 	if _, ok := c.Lanes[c.FallbackLane]; !ok {
 		return nil, fmt.Errorf("fallback_lane: unknown lane %q", c.FallbackLane)
 	}
-	if c.FallbackFailover = rc.FallbackFailover; c.FallbackFailover != "" && c.Lanes[c.FallbackFailover] == nil {
-		return nil, fmt.Errorf("fallback_failover: unknown lane %q", c.FallbackFailover)
+	if c.FallbackFailover = rc.FallbackFailover; c.FallbackFailover != "" && c.FallbackFailover != "php" {
+		return nil, fmt.Errorf("fallback_failover: must be php or empty, got %q", c.FallbackFailover)
 	}
 	c.FallbackCookie = rc.FallbackCookie
 	for i, r := range rc.Routes {
@@ -161,11 +153,8 @@ func ParseConfig(data []byte, originURL string) (*Config, error) {
 		if _, ok := c.Lanes[r.Lane]; !ok {
 			return nil, fmt.Errorf("route %d (%s): unknown lane %q", i, r.Path, r.Lane)
 		}
-		if r.ShadowLane != "" && c.Lanes[r.ShadowLane] == nil {
-			return nil, fmt.Errorf("route %d (%s): shadow_lane: unknown lane %q", i, r.Path, r.ShadowLane)
-		}
-		rt := Route{Pattern: r.Path, re: globToRegexp(r.Path), Lane: r.Lane, Shadow: r.Shadow, ShadowLane: r.ShadowLane, Methods: map[string]bool{}}
-		if r.Lane == c.Origin {
+		rt := Route{Pattern: r.Path, re: globToRegexp(r.Path), Lane: r.Lane, Shadow: r.Shadow, Methods: map[string]bool{}}
+		if r.Lane == "php" {
 			rt.Pinned = r.Pinned
 		}
 		for _, m := range r.Methods {
@@ -226,12 +215,12 @@ func ParseConfig(data []byte, originURL string) (*Config, error) {
 	return c, nil
 }
 
-func LoadConfig(path, originURL string) (*Config, error) {
+func LoadConfig(path, phpDefault string) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	return ParseConfig(data, originURL)
+	return ParseConfig(data, phpDefault)
 }
 
 // Match returns the first matching route; ok=false means the fallback lane.

@@ -1,5 +1,0 @@
-production:
-  adapter: sqlite3
-  database: <%= ENV.fetch("DEMO_DB") %>
-  pool: 24
-  timeout: 5000

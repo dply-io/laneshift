@@ -71,7 +71,7 @@ if (!location.hash && performance.getEntriesByType('navigation')[0]?.type === 'n
 (function () {
   const hist = document.getElementById('sb-hist'), btn = document.getElementById('cmp-btn'), panel = document.getElementById('cmp');
   if (!hist || !btn || !panel) return;
-  let LANES = ['php', 'rust', 'go']; const KEY = 'ls-timings', here = document.getElementById('sb-lane').textContent.trim();
+  const LANES = ['php', 'rust', 'go'], KEY = 'ls-timings', here = document.getElementById('sb-lane').textContent.trim();
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; } };
   const renderMs = (h) => { const m = /render;dur=([\d.]+)/.exec(h || ''); return m ? +m[1] : null; };
   const fmt = (v) => v == null ? '–' : v < 10 ? v.toFixed(1) : v.toFixed(0);
@@ -88,17 +88,6 @@ if (!location.hash && performance.getEntriesByType('navigation')[0]?.type === 'n
     paint();
   }, 0));
   paint();
-  // lanes the server markup does not name (e.g. node): the proxy says which exist, so add their pill and timings here
-  fetch('/__laneshift/fallback', { cache: 'no-store' }).then((r) => r.json()).then(({ lanes }) => {
-    for (const l of lanes.filter((x) => !LANES.includes(x))) {
-      LANES.push(l);
-      const pill = Object.assign(document.createElement('a'), { className: `pill ${l}`, href: `/lane/${l}${panel.dataset.path}`, textContent: l });
-      pill.dataset.lane = l;
-      if (l === here) pill.setAttribute('aria-current', 'true');
-      document.querySelector('.statusbar .pills')?.append(pill);
-    }
-    paint();
-  }).catch(() => {});
 
   const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.ceil(p / 100 * s.length) - 1)] : null; };
   btn.onclick = async () => {

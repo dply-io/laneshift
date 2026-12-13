@@ -128,7 +128,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	start := time.Now()
-	laneName, route, matched := cfg.Origin, Route{}, false
+	laneName, route, matched := "php", Route{}, false
 	if rt, ok := cfg.MatchPinned(r.Method, r.URL.Path); ok {
 		laneName, route, matched = rt.Lane, rt, true
 	} else {
@@ -264,7 +264,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sse := wantsSSE(r)
-	failable := !matched && cfg.FallbackFailover != "" && laneName != cfg.FallbackFailover && (r.Method == http.MethodGet || r.Method == http.MethodHead)
+	failable := !matched && cfg.FallbackFailover == "php" && laneName != "php" && (r.Method == http.MethodGet || r.Method == http.MethodHead)
 	rp := &httputil.ReverseProxy{
 		Rewrite:   rewrite,
 		Transport: p.transport,

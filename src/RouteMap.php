@@ -6,7 +6,7 @@ use InvalidArgumentException;
 
 class RouteMap
 {
-    /** Lane names are free (rust, go, node, rails...); `php` is the origin app and is configured by `php.url`. */
+    /** Lane names are free (rust, go...); `php` is the app itself and is configured by `php.url`. */
     public const NAME = '/^[a-z][a-z0-9_-]*$/D';
 
     /**
@@ -42,9 +42,6 @@ class RouteMap
             if (! isset($lanes[$r['lane'] ?? '']) && ($r['lane'] ?? null) !== 'php') {
                 $errors[] = "routes.$i.lane: '".($r['lane'] ?? '')."' is not a configured lane";
             }
-            if (isset($r['shadow_lane']) && $r['shadow_lane'] !== 'php' && ! isset($lanes[$r['shadow_lane']])) {
-                $errors[] = "routes.$i.shadow_lane: '{$r['shadow_lane']}' is not php or a configured lane";
-            }
             foreach ($r['methods'] ?? [] as $m) {
                 if (! is_string($m) || ! preg_match('/^[A-Za-z]+$/', $m)) {
                     $errors[] = "routes.$i.methods: invalid method";
@@ -70,9 +67,8 @@ class RouteMap
         if ($fb !== 'php' && ! isset($lanes[$fb])) {
             $errors[] = "fallback_lane: '".(is_string($fb) ? $fb : gettype($fb))."' is not php or a configured lane";
         }
-        $to = $this->config['fallback_failover'] ?? null;
-        if ($to !== null && $to !== 'php' && ! isset($lanes[$to])) {
-            $errors[] = 'fallback_failover: must be null, php or a configured lane';
+        if (($this->config['fallback_failover'] ?? null) !== null && $this->config['fallback_failover'] !== 'php') {
+            $errors[] = 'fallback_failover: must be null or php';
         }
         $sample = $this->config['shadow']['sample'] ?? 0;
         if (! is_numeric($sample) || $sample < 0 || $sample > 1) {
@@ -101,6 +97,8 @@ class RouteMap
             $e[] = "$p.lane: must be php or a configured lane";
         } elseif ($lane === ($r['lane'] ?? null)) {
             $e[] = "$p.lane: must differ from the route's lane";
+        } elseif ($lane !== 'php' && ($r['lane'] ?? null) !== 'php') {
+            $e[] = "$p.lane: one side of a canary must be php";
         }
         if (! in_array($c['sticky'] ?? 'session', ['session', 'ip', 'none'], true)) {
             $e[] = "$p.sticky: session|ip|none";
@@ -203,7 +201,6 @@ class RouteMap
             'path' => $r['path'], 'lane' => $r['lane'],
             'methods' => isset($r['methods']) ? array_values(array_map('strtoupper', $r['methods'])) : null,
             'shadow' => ! empty($r['shadow']) ? true : null,
-            'shadow_lane' => $r['shadow_lane'] ?? null,
             'rate_limit' => $r['rate_limit'] ?? null,
             'pinned' => $r['pinned'] ?? null,
             'canary' => isset($r['canary']) ? self::canary($r['canary']) : null,

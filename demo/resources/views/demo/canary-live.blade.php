@@ -14,7 +14,7 @@
 
 <h2>Choose the canary lane</h2>
 <p class="sec-sub">PHP is always stable. Each canary lane has its own route and its own slice in Redis.</p>
-<div class="row"><label for="cl">Canary lane</label><select id="cl" aria-label="Canary lane"><option value="go">go</option><option value="rust">rust</option>@if(config('laneshift.lanes.node'))<option value="node">node</option>@endif</select><span class="mut" id="clpath"></span></div>
+<div class="row"><label for="cl">Canary lane</label><select id="cl" aria-label="Canary lane"><option value="go">go</option><option value="rust">rust</option></select><span class="mut" id="clpath"></span></div>
 
 <h2>Choose the slice</h2>
 <p class="sec-sub">The bar shows what share of visitors goes to each lane right now.</p>
@@ -53,7 +53,7 @@
 const $=id=>document.getElementById(id), csrf=document.querySelector('meta[name=csrf-token]')?.content||'';
 const H={'X-CSRF-TOKEN':csrf,'Content-Type':'application/json','X-Laneshift-Demo':'1'};
 const PATHS=@json($paths), PCT=@json(array_map(fn($x)=>$x['percent'] ?? 20, array_filter($canaries)));
-let CL=['rust','node'].includes(new URLSearchParams(location.search).get('lane'))?new URLSearchParams(location.search).get('lane'):'go';
+let CL=new URLSearchParams(location.search).get('lane')==='rust'?'rust':'go';
 let c={php:0,can:0,err:0}, failing=false;
 const PATH=()=>PATHS[CL];
 function pickLane(){$('cl').value=CL;$('clpath').innerHTML='route <code>'+PATH()+'</code>';

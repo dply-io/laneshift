@@ -79,7 +79,7 @@ class ShopController extends Controller
             'at' => $start * 1000, 'ms' => ($entered - $start) * 1000, 'data' => []];
 
         // where the shopper came from decides which lane's queue gets the job and which lane shows the order
-        $from = preg_match('#/lane/([a-z]+)/#', (string) $request->headers->get('referer'), $m) ? $m[1] : null;
+        $from = preg_match('#/lane/(php|rust|go)/#', (string) $request->headers->get('referer'), $m) ? $m[1] : null;
         $lane = $from ?? $this->visitorLane($request);
         $queue = $lane === 'php' ? 'default' : $lane;
 

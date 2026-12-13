@@ -22,9 +22,6 @@ const lanes = [
     ['php', '/lane/php/inertia'],
     ['rust', '/lane/rust/inertia'],
     ['go', '/lane/go/inertia'],
-    // only when run.sh started the AdonisJS lane (lane-switch.js lists what the proxy knows)
-    ...(props.lane === 'node' || window.laneshiftLanes?.includes('node') ? [['node', '/lane/node/inertia']] : []),
-    ...(props.lane === 'rails' || window.laneshiftLanes?.includes('rails') ? [['rails', '/lane/rails/inertia']] : []),
 ];
 const flash = computed(() => page.flash?.toast);
 

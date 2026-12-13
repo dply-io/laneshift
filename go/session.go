@@ -151,7 +151,7 @@ func (m *SessionManager) LoadByID(ctx context.Context, id string) (*Session, err
 			return nil, err
 		}
 		if !ok {
-			s.UserID = "" // a guest here; the session itself is the origin's to end
+			s.UserID = "" // a guest here; the session itself is Laravel's to end
 		}
 	}
 	if s.UserID != "" && m.ValidateUser != nil && !m.ValidateUser(s) {

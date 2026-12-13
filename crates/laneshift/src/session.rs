@@ -52,7 +52,7 @@ impl Session {
         if let Some(id) = user_id {
             let stored = data.get("password_hash_web").and_then(|v| v.as_str()).unwrap_or("");
             if cfg.session.authenticate_session && !password_current(ls, id, stored).await? {
-                user_id = None; // a guest here; the session itself is the origin's to end
+                user_id = None; // a guest here; the session itself is Laravel's to end
             }
         }
         let csrf_token = data.get("_token").and_then(|v| v.as_str()).map(String::from);

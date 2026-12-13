@@ -38,12 +38,12 @@ class LaneParityTest extends TestCase
     {
         $html = preg_replace(['#\s+#', '#> <#', '# >#', '# />#'], [' ', '><', '>', '>'], $html);
         $html = preg_replace('#(name="csrf-token" content=|name="_token" value=)"[^"]*"#', '$1"X"', $html);
-        $html = preg_replace('#/lane/(php|rust|go|node|rails)/#', '/lane/L/', $html);
-        $html = preg_replace('#class="(badge|pill) (php|rust|go|node|rails)"#', 'class="$1 L"', $html);
+        $html = preg_replace('#/lane/(php|rust|go)/#', '/lane/L/', $html);
+        $html = preg_replace('#class="(badge|pill) (php|rust|go)"#', 'class="$1 L"', $html);
         $html = preg_replace('#(<a class="pill L" data-lane="[a-z]+" href="[^"]*") aria-current="true"#', '$1', $html);
-        $html = preg_replace('#<span class="badge L" id="sb-lane">(php|rust|go|node|rails)</span>#', '<span class="badge L" id="sb-lane">L</span>', $html);
-        $html = preg_replace('#class="badge L">(php|rust|go|node|rails)</span>#', 'class="badge L">L</span>', $html);
-        $html = preg_replace('#Rendered by (Laravel|Rust|Go|AdonisJS|Rails)#', 'Rendered by L', $html);
+        $html = preg_replace('#<span class="badge L" id="sb-lane">(php|rust|go)</span>#', '<span class="badge L" id="sb-lane">L</span>', $html);
+        $html = preg_replace('#class="badge L">(php|rust|go)</span>#', 'class="badge L">L</span>', $html);
+        $html = preg_replace('#Rendered by (Laravel|Rust|Go)#', 'Rendered by L', $html);
         $html = preg_replace('#data-lane="[a-z]+" href="/lane/L/#', 'href="/lane/L/', $html);
         $html = str_replace(['&#39;', '&#x27;'], '&#039;', $html);
 

@@ -6,13 +6,13 @@ use Illuminate\Support\Facades\Route as Router;
 use Laneshift\Attributes\Routes;
 
 /**
- * Login, logout, registration and password routes stay on the origin: no lane may log anyone in or out
+ * Login, logout, registration and password routes stay on PHP: no lane may log anyone in or out
  * (docs/plans/login-writes.md). The proxy has PATTERN built in (proxy/pins.go, `authPattern`); the pins exported here add
  * the URIs this app actually registers under other names.
  */
 class AuthPins
 {
-    /** Conventional paths of Laravel, Rails/Devise and AdonisJS; use case-insensitively, anchored. Keep in step with pins.go. */
+    /** Conventional auth paths of Laravel apps; use case-insensitively, anchored. Keep in step with pins.go. */
     public const PATTERN = '(?:/index\.php)?(?:/(?:auth|settings|(?:users?|admins?|accounts?)(?:/(?:confirmation|unlock|cancel))?))?'
         .'/(?:log[-_]?in|log[-_]?out|sign[-_]?(?:in|out|up)|register|registration|session|passwords?|(?:forgot|reset|confirm)-password|'
         .'confirmed-password-status|two-factor[a-z-]*|other-browser-sessions|verify-email|email/verification-notification)(?:[/.; ].*)?|'

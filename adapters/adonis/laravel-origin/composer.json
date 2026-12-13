@@ -1,5 +1,0 @@
-{
-  "name": "laneshift-adonis/laravel-origin",
-  "description": "A real-Laravel-components origin and vector generator for testing AdonisJS as a lane.",
-  "require": { "laravel/framework": "^12.0", "predis/predis": "^3.0" }
-}

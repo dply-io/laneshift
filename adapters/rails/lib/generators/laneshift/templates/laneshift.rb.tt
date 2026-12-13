@@ -1,9 +1,0 @@
-# Routes that laneshift-proxy sends to another lane. After editing: bin/rails laneshift:export
-Laneshift.configure do |c|
-  # c.name = "rails"   # this app's lane name
-  c.rails_url = ENV.fetch("LANESHIFT_RAILS_URL", "http://127.0.0.1:3000")
-  # c.lane :rust, "http://127.0.0.1:7001"
-  # c.lane :go,   "http://127.0.0.1:7002"
-  # c.route "/search*", :rust
-  # c.route "/export/*", :go, methods: %w[GET POST]
-end
