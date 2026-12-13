@@ -50,5 +50,3 @@ The [Quick start](/quick-start) has the requirements and how to check that it wo
 | Compare a lane with PHP before switching | [Shadow requests](/features/shadow) |
 | Find out what is misconfigured | [Doctor](/features/doctor) and [Troubleshooting](/troubleshooting) |
 | Try things in the browser | [Playground](/playground) |
-
-Not on Laravel? Start with the [Rails](/frameworks/rails) or [AdonisJS](/frameworks/adonis) page instead.

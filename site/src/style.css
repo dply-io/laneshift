@@ -196,7 +196,6 @@ section{padding:72px 0;border-top:1px solid var(--border)}
 .tabs button:hover{color:var(--foreground)}
 .code .k{color:var(--t-k)}.code .s{color:var(--t-s)}.code .n{color:var(--t-n)}.code .f{color:var(--t-f)}.code .p{color:var(--t-p)}.code .c{color:var(--t-c)}
 .code .pane[hidden]{display:none}
-.beside-h{margin:28px 0 12px;font-size:1.15rem;letter-spacing:-.03em}
 tbody tr:last-child th{border-bottom:0}
 .subnote{margin-top:10px;font-size:.88rem;color:var(--muted-foreground);max-width:52rem}
 .code .foot{display:flex;justify-content:space-between;gap:12px;padding:8px 14px;border-top:1px solid var(--border);font:11px var(--font-mono);color:var(--muted-foreground)}
@@ -269,7 +268,7 @@ footer p{color:var(--muted-foreground);font-size:.88rem;max-width:22rem;margin-t
 .tl{list-style:none;padding:0}.tl li::before{left:-5.5px;top:7px}
 .tl li.on::before{box-shadow:0 0 0 3px color-mix(in srgb,var(--signal) 18%,transparent),0 0 8px var(--signal)}
 
-/* the framework + lane choice, and what it switches */
+/* the lane choice, and what it switches */
 [hidden]{display:none!important}
 .pick{display:flex;flex-wrap:wrap;gap:10px 18px;margin-bottom:22px}
 .pick fieldset{display:flex;flex-wrap:wrap;margin:0;padding:0;border:0;min-width:0}

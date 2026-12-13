@@ -1,5 +1,5 @@
 import './style.css'
-import { APPS, LANES as LANG, DOCS, INSTALL, NEEDS, DEMO, CODE, routeMap, steps } from './stacks.js'
+import { LANES as LANG, INSTALL, NEEDS, DEMO, CODE, routeMap, steps } from './stacks.js'
 import { icon, FEATURE_ICON } from './art.js'
 import { tile, scene, platform } from './iso.js'
 
@@ -208,50 +208,30 @@ function tabbed(box) {
 }
 tabbed($('#codebox'))
 
-/* ---------- one choice of framework + lane language (the docs read the same two keys) ---------- */
+/* ---------- the lane language (the docs read the same key) ---------- */
 const stored = k => { try { return localStorage.getItem(k) } catch { return null } }
-const choice = { framework: stored('ls-framework'), lane: stored('ls-lane') }
+const choice = { lane: stored('ls-lane') }
 function show() {
-  const fw = APPS[choice.framework] ? choice.framework : 'laravel'
-  let lane = LANG[choice.lane] ? choice.lane : 'rust'
-  if (fw === 'laravel' && lane === 'php') lane = 'rust' // PHP is the app itself: show Rust, keep what was stored
-  document.documentElement.dataset.framework = fw
-  $(`input[name=fw][value=${fw}]`).checked = $(`input[name=lane][value=${lane}]`).checked = true
-  $('input[name=lane][value=php]').disabled = fw === 'laravel'
-  const [mapFile, map] = routeMap(fw, lane), [file, hl, code] = CODE[fw][lane]
-  const text = { app: APPS[fw], lane: LANG[lane], map: mapFile }
-  $$('[data-t]').forEach(e => (e.textContent = text[e.dataset.t]))
-  $$('[data-only]').forEach(e => (e.hidden = (e.dataset.only === 'laravel') !== (fw === 'laravel')))
-  $$('[data-docs]').forEach(a => (a.href = DOCS[fw]))
-  $('#inst').textContent = INSTALL[fw]
-  $('#needs').textContent = NEEDS[fw][lane]
-  $('#run').innerHTML = steps(fw, lane).map(([title, cmd], i) => `<li><h3>${i + 1}. ${title}</h3><div class="shot"><pre data-hl="${title.startsWith('In ') ? 'php' : 'shell'}"><code id="run${i}">${esc(cmd)}</code></pre><button class="copy" data-copy="#run${i}">Copy</button></div></li>`).join('')
-  $('#demo-cmd').textContent = DEMO[fw][0]
-  $('#demo-note').textContent = `${DEMO[fw][1]} It runs every lane at once.`
-  $('#t0').textContent = mapFile; $('#t1').textContent = file
-  $('#c0 code').textContent = map
-  $('#c0 pre').dataset.hl = fw === 'adonis' ? 'js' : fw === 'rails' ? 'ruby' : 'php'
+  const lane = LANG[choice.lane] ? choice.lane : 'rust' // a stored 'php' (a docs tab): PHP is the app itself, show Rust
+  $(`input[name=lane][value=${lane}]`).checked = true
+  const [file, hl, code] = CODE[lane]
+  $$('[data-t=lane]').forEach(e => (e.textContent = LANG[lane]))
+  $('#inst').textContent = INSTALL
+  $('#needs').textContent = NEEDS[lane]
+  $('#run').innerHTML = steps(lane).map(([title, cmd], i) => `<li><h3>${i + 1}. ${title}</h3><div class="shot"><pre data-hl="${title.startsWith('In ') ? 'php' : 'shell'}"><code id="run${i}">${esc(cmd)}</code></pre><button class="copy" data-copy="#run${i}">Copy</button></div></li>`).join('')
+  $('#demo-cmd').textContent = DEMO[0]
+  $('#demo-note').textContent = `${DEMO[1]} It runs every lane at once.`
+  $('#t1').textContent = file
+  $('#c0 code').textContent = routeMap(lane)
   $('#c1 pre').dataset.hl = hl; $('#c1 code').textContent = code
 }
 $('#pick').addEventListener('change', e => {
-  const key = e.target.name === 'fw' ? 'framework' : 'lane'
-  choice[key] = e.target.value
-  try { localStorage.setItem(`ls-${key}`, e.target.value) } catch {}
+  choice.lane = e.target.value
+  try { localStorage.setItem('ls-lane', choice.lane) } catch {}
   show()
 })
-addEventListener('storage', e => { if (e.key === 'ls-framework' || e.key === 'ls-lane') { choice[e.key.slice(3)] = e.newValue; show() } }) // changed in another tab
+addEventListener('storage', e => { if (e.key === 'ls-lane') { choice.lane = e.newValue; show() } }) // changed in another tab
 show()
-
-/* ---------- which lane works beside which origin ---------- */
-// One row per origin. When a combination lands, add the lane to its origin's row: 'yes', or what it is limited to.
-const READ = 'read-only session, CSRF check'
-const BESIDE = {
-  Laravel: { Rust: 'yes', Go: 'yes', Rails: READ, AdonisJS: READ },
-  Rails: { Rust: 'yes', Go: 'yes', Laravel: READ, AdonisJS: READ },
-  AdonisJS: { Rust: 'yes', Go: 'yes', Laravel: READ, Rails: READ },
-}
-const LANES = ['Rust', 'Go', 'Laravel', 'Rails', 'AdonisJS']
-$('#beside').innerHTML = `<thead><tr><th scope="col">origin \\ lane</th>${LANES.map(l => `<th scope="col">${l}</th>`).join('')}</tr></thead><tbody>${Object.entries(BESIDE).map(([origin, can]) => `<tr><th scope="row">${origin}</th>${LANES.map(l => `<td>${can[l] || (l === origin ? '—' : 'not yet')}</td>`).join('')}</tr>`).join('')}</tbody>`
 
 /* ---------- bench: show real results if the harness wrote them, else the measure-it-yourself block ---------- */
 const found = Object.values(import.meta.glob('../../docs/bench/results.json', { eager: true, import: 'default' }))[0]
