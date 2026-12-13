@@ -30,15 +30,14 @@
 <section class="hero" id="top"><div class="wrap hero-grid">
   <div>
     <div class="pick" id="pick">
-      <fieldset><legend>Your app</legend><label><input type="radio" name="fw" value="laravel" checked><span>Laravel</span></label><label><input type="radio" name="fw" value="rails"><span>Rails</span></label><label><input type="radio" name="fw" value="adonis"><span>AdonisJS</span></label></fieldset>
-      <fieldset><legend>Fast lane in</legend><label><input type="radio" name="lane" value="rust" checked><span>Rust</span></label><label><input type="radio" name="lane" value="go"><span>Go</span></label><label><input type="radio" name="lane" value="php"><span>PHP</span></label></fieldset>
-      <p class="pick-note" id="pick-note" data-only="laravel">PHP is your Laravel app already.</p>
+      <fieldset><legend>Fast lane in</legend><label><input type="radio" name="lane" value="rust" checked><span>Rust</span></label><label><input type="radio" name="lane" value="go"><span>Go</span></label><label><input type="radio" name="lane" value="php" disabled><span>PHP</span></label></fieldset>
+      <p class="pick-note" id="pick-note">PHP is your Laravel app already.</p>
     </div>
-    <h1>Keep <span data-t="app">Laravel</span>. Move the hot routes to <span data-t="lane">Rust</span><span class="cur" aria-hidden="true"></span></h1>
-    <p class="lede">A proxy sits in front of your app. The routes you pick go to <span data-t="lane">Rust</span>. <span data-t="app">Laravel</span> serves the rest. One domain, no rewrite.</p>
+    <h1>Keep Laravel. Move the hot routes to <span data-t="lane">Rust</span><span class="cur" aria-hidden="true"></span></h1>
+    <p class="lede">A proxy sits in front of your app. The routes you pick go to <span data-t="lane">Rust</span>. Laravel serves the rest. One domain, no rewrite.</p>
     <div class="install"><pre><code id="inst">composer config repositories.laneshift git https://github.com/dply-io/laneshift
 composer require dply-io/laneshift:dev-main</code></pre><button class="copy" data-copy="#inst">Copy</button></div>
-    <div class="cta"><a class="btn" href="#how">Run it all</a><a class="btn ghost" data-docs href="../docs/frameworks/laravel"><span data-t="app">Laravel</span> docs</a><a class="btn ghost" href="../docs/send-work">Send work between languages</a><a class="btn ghost" href="https://github.com/dply-io/laneshift">GitHub</a></div>
+    <div class="cta"><a class="btn" href="#how">Run it all</a><a class="btn ghost" href="../docs/frameworks/laravel">Laravel docs</a><a class="btn ghost" href="../docs/send-work">Send work between languages</a><a class="btn ghost" href="https://github.com/dply-io/laneshift">GitHub</a></div>
     <p class="hint">press <kbd>/</kbd> or <kbd>⌘K</kbd> to jump anywhere</p>
   </div>
   <div class="frame router glow" id="router" aria-label="Animated routing diagram">
@@ -50,12 +49,10 @@ composer require dply-io/laneshift:dev-main</code></pre><button class="copy" dat
 </div></section>
 
 <section id="how"><div class="wrap">
-  <div class="head"><p class="eyebrow"><b>01</b> · run it all</p><h2><span data-t="app">Laravel</span> + <span data-t="lane">Rust</span>, from an empty folder</h2><p>Needs <span id="needs">PHP 8.2+, Composer, Go, Rust</span>. <a data-docs href="../docs/frameworks/laravel"><span data-t="app">Laravel</span> docs</a></p></div>
+  <div class="head"><p class="eyebrow"><b>01</b> · run it all</p><h2>Laravel + <span data-t="lane">Rust</span>, from an empty folder</h2><p>Needs <span id="needs">PHP 8.2+, Composer, Go, Rust</span>. <a href="../docs/frameworks/laravel">Laravel docs</a></p></div>
   <ol class="run" id="run"></ol>
-  <details class="demo"><summary>Or just run our <span data-t="app">Laravel</span> demo</summary><div class="shot"><pre data-hl="shell"><code id="demo-cmd"></code></pre><button class="copy" data-copy="#demo-cmd">Copy</button></div><p id="demo-note"></p></details>
-  <h3 class="beside-h reveal">Which lane works beside which origin</h3>
-  <div class="tablewrap reveal"><table id="beside"></table></div>
-  <p class="subnote reveal">The origin is your app, the one that answers everything you have not moved. Only the origin can log a user in or write the session. One exception: beside Laravel, Rust and Go Inertia lanes can write flash data (Redis sessions only).</p>
+  <details class="demo"><summary>Or just run our Laravel demo</summary><div class="shot"><pre data-hl="shell"><code id="demo-cmd"></code></pre><button class="copy" data-copy="#demo-cmd">Copy</button></div><p id="demo-note"></p></details>
+  <p class="subnote reveal">Only Laravel can log a user in or write the session. One exception: Rust and Go Inertia lanes can write flash data (Redis sessions only).</p>
   <div class="hdrs reveal">
     <div class="frame"><div class="bar">proxy → lane · headers added</div><pre class="jl" data-hl="http">X-Laneshift-Lane: rust
 X-Laneshift-Request-Id: &lt;id&gt;
@@ -68,7 +65,7 @@ X-Forwarded-*: client address, host, proto
 </div></section>
 
 <section id="playground"><div class="wrap">
-  <div class="head reveal"><p class="eyebrow"><b>02</b> · playground</p><h2>Edit the route map. See where a request lands.</h2><p>Same rules as <code data-t="map">config/laneshift.php</code>: <code>*</code> matches any characters including <code>/</code>, first match wins, PHP is the fallback. One rule per line: <code>pattern lane [GET,POST] [shadow]</code>.</p><p data-only="other">The playground uses Laravel’s names: read “php” as your app.</p></div>
+  <div class="head reveal"><p class="eyebrow"><b>02</b> · playground</p><h2>Edit the route map. See where a request lands.</h2><p>Same rules as <code>config/laneshift.php</code>: <code>*</code> matches any characters including <code>/</code>, first match wins, PHP is the fallback. One rule per line: <code>pattern lane [GET,POST] [shadow]</code>.</p></div>
   <div class="pg reveal">
     <div class="frame">
       <div class="bar">route map<span class="sp">editable</span></div>
@@ -92,7 +89,7 @@ X-Forwarded-*: client address, host, proto
 </div></section>
 
 <section id="code"><div class="wrap">
-  <div class="head reveal"><p class="eyebrow"><b>03</b> · code</p><h2><span data-t="app">Laravel</span> + <span data-t="lane">Rust</span>: the code</h2><p>The route map, and how your lane reads who is signed in.</p></div>
+  <div class="head reveal"><p class="eyebrow"><b>03</b> · code</p><h2>Laravel + <span data-t="lane">Rust</span>: the code</h2><p>The route map, and how your lane reads who is signed in.</p></div>
   <div class="frame code glow reveal" id="codebox">
     <div class="tabs" role="tablist" aria-label="Code examples">
       <button role="tab" id="t0" aria-selected="true" aria-controls="c0">config/laneshift.php</button>
@@ -100,12 +97,12 @@ X-Forwarded-*: client address, host, proto
     </div>
     <div class="pane" role="tabpanel" id="c0" aria-labelledby="t0"><pre data-hl="php"><code></code></pre></div>
     <div class="pane" role="tabpanel" id="c1" aria-labelledby="t1" hidden><pre data-hl="rust"><code></code></pre></div>
-    <div class="foot"><span>part of a lane, not a whole program</span><a data-docs href="../docs/frameworks/laravel"><span data-t="app">Laravel</span> docs →</a></div>
+    <div class="foot"><span>part of a lane, not a whole program</span><a href="../docs/frameworks/laravel">Laravel docs →</a></div>
   </div>
 </div></section>
 
 <section id="features"><div class="wrap">
-  <div class="head reveal"><p class="eyebrow"><b>04</b> · feature set</p><h2>Everything a lane needs to feel like Laravel</h2><p data-only="other">These cards are about Laravel. <span data-t="app">Rails</span> lanes get less: see <a data-docs href="../docs/frameworks/rails">the docs</a>.</p></div>
+  <div class="head reveal"><p class="eyebrow"><b>04</b> · feature set</p><h2>Everything a lane needs to feel like Laravel</h2></div>
   <div class="grid reveal" id="feat"></div>
 </div></section>
 
@@ -134,7 +131,7 @@ X-Forwarded-*: client address, host, proto
   "latency_delta_ms": &lt;int&gt;
 }
 
-<span data-only="laravel">$ php artisan laneshift:shadow:report
+<span>$ php artisan laneshift:shadow:report
   match rate · slow routes · mismatches</span></pre></div>
 </div></section>
 
@@ -148,7 +145,7 @@ X-Forwarded-*: client address, host, proto
 </div></section>
 
 <section id="lanes"><div class="wrap">
-  <div class="head reveal"><p class="eyebrow"><b>07</b> · lane comparison</p><h2>Which lane for which route</h2><p>Qualitative, on purpose. Pick by team and workload, then measure.</p><p data-only="other">This table is about a Laravel app.</p></div>
+  <div class="head reveal"><p class="eyebrow"><b>07</b> · lane comparison</p><h2>Which lane for which route</h2><p>Qualitative, on purpose. Pick by team and workload, then measure.</p></div>
   <div class="tablewrap reveal"><table>
     <thead><tr><th>&nbsp;</th><th><span class="tag php">php</span></th><th><span class="tag rust">rust</span></th><th><span class="tag go">go</span></th></tr></thead>
     <tbody>
@@ -162,7 +159,7 @@ X-Forwarded-*: client address, host, proto
 </div></section>
 
 <section id="faq"><div class="wrap">
-  <div class="head reveal"><p class="eyebrow"><b>08</b> · faq</p><h2>Questions</h2><p data-only="other">These answers are about Laravel.</p></div>
+  <div class="head reveal"><p class="eyebrow"><b>08</b> · faq</p><h2>Questions</h2></div>
   <div class="reveal" style="max-width:52rem">
     <details><summary>Do I have to rewrite my app?</summary><p>No. Only the routes you map move. Everything else stays in Laravel, untouched.</p></details>
     <details><summary>How do lanes know who is logged in?</summary><p>They decrypt Laravel's session cookie with your <code>APP_KEY</code> (and <code>APP_PREVIOUS_KEYS</code>) and read the Redis or database session. Unsupported session formats are listed in compatibility and caught by doctor.</p></details>
@@ -176,9 +173,9 @@ X-Forwarded-*: client address, host, proto
 
 <footer><div class="wrap">
   <div class="fgrid">
-    <div><a class="brand" href="#top"><svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><g transform="translate(12.56 9.68) scale(0.8)"><path d="M-7.45 -4.2L0 0.1L0 9.3L-7.45 5z" fill="currentColor" fill-opacity="0.72"/><path d="M0 0.1L7.45 -4.2L7.45 5L0 9.3z" fill="currentColor" fill-opacity="0.46"/><path d="M0 -8.5L7.45 -4.2L0 0.1L-7.45 -4.2z" fill="currentColor" fill-opacity="1"/><path d="M1.21 0.8L8.66 5.1L8.66 14.3L1.21 10z" fill="currentColor" fill-opacity="0.72"/><path d="M8.66 5.1L16.11 0.8L16.11 10L8.66 14.3z" fill="currentColor" fill-opacity="0.46"/><path d="M8.66 -3.5L16.11 0.8L8.66 5.1L1.21 0.8z" fill="currentColor" fill-opacity="1"/><path d="M1.21 10.8L8.66 15.1L8.66 24.3L1.21 20z" fill="var(--signal-ink)" fill-opacity="0.78"/><path d="M8.66 15.1L16.11 10.8L16.11 20L8.66 24.3z" fill="var(--signal-ink)" fill-opacity="0.56"/><path d="M8.66 6.5L16.11 10.8L8.66 15.1L1.21 10.8z" fill="var(--signal-ink)" fill-opacity="1"/></g></svg>laneshift</a><p>Run selected <span data-t="app">Laravel</span> routes in <span data-t="lane">Rust</span> behind one domain. <span data-t="app">Laravel</span> keeps serving the rest.</p></div>
+    <div><a class="brand" href="#top"><svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><g transform="translate(12.56 9.68) scale(0.8)"><path d="M-7.45 -4.2L0 0.1L0 9.3L-7.45 5z" fill="currentColor" fill-opacity="0.72"/><path d="M0 0.1L7.45 -4.2L7.45 5L0 9.3z" fill="currentColor" fill-opacity="0.46"/><path d="M0 -8.5L7.45 -4.2L0 0.1L-7.45 -4.2z" fill="currentColor" fill-opacity="1"/><path d="M1.21 0.8L8.66 5.1L8.66 14.3L1.21 10z" fill="currentColor" fill-opacity="0.72"/><path d="M8.66 5.1L16.11 0.8L16.11 10L8.66 14.3z" fill="currentColor" fill-opacity="0.46"/><path d="M8.66 -3.5L16.11 0.8L8.66 5.1L1.21 0.8z" fill="currentColor" fill-opacity="1"/><path d="M1.21 10.8L8.66 15.1L8.66 24.3L1.21 20z" fill="var(--signal-ink)" fill-opacity="0.78"/><path d="M8.66 15.1L16.11 10.8L16.11 20L8.66 24.3z" fill="var(--signal-ink)" fill-opacity="0.56"/><path d="M8.66 6.5L16.11 10.8L8.66 15.1L1.21 10.8z" fill="var(--signal-ink)" fill-opacity="1"/></g></svg>laneshift</a><p>Run selected Laravel routes in <span data-t="lane">Rust</span> behind one domain. Laravel keeps serving the rest.</p></div>
     <div><h4>Product</h4><ul><li><a href="#playground">Playground</a></li><li><a href="#features">Features</a></li><li><a href="#shadow">Shadow</a></li></ul></div>
-    <div><h4>Learn</h4><ul><li><a data-docs href="../docs/">Docs</a></li><li><a href="../demo/routes">Live demo</a></li><li><a href="#faq">FAQ</a></li></ul></div>
+    <div><h4>Learn</h4><ul><li><a href="../docs/">Docs</a></li><li><a href="../demo/routes">Live demo</a></li><li><a href="#faq">FAQ</a></li></ul></div>
     <div><h4>Project</h4><ul><li><a href="https://github.com/dply-io/laneshift">GitHub</a></li></ul></div>
   </div>
   <div class="legal"><span>© laneshift</span><span class="lane-row" id="lane-row" aria-label="Lanes: Rust, Go, PHP"></span><span><button class="iconbtn" id="theme2" aria-label="Toggle theme">◐ theme</button></span></div>

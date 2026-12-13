@@ -1,16 +1,15 @@
 <script setup lang="ts">
 import DefaultTheme from 'vitepress/theme'
-import { useData, useRoute, withBase } from 'vitepress'
+import { useData, useRoute } from 'vitepress'
 import { nextTick, onMounted, watch } from 'vue'
 import ArtHero from './ArtHero.vue'
 import SharedHeader from './SharedHeader.vue'
 import OutlineBar from './OutlineBar.vue'
 import Picker from './Picker.vue'
-import { laneOf, loadPick, pick, savePick, syncGroups } from './pick'
+import { laneOf, loadPick, savePick, syncGroups } from './pick'
 
 const { isDark } = useData()
 const route = useRoute()
-const forLaravel = () => !/\/(frameworks\/|send-work)/.test(route.path)
 
 // shared tokens key off html[data-theme]; VitePress keys off html.dark. Keep them in step.
 watch(isDark, (d) => { if (typeof document === 'undefined') return; document.documentElement.dataset.theme = d ? 'dark' : 'light' }, { immediate: true })
@@ -63,15 +62,9 @@ watch(() => route.path, () => nextTick(() => setTimeout(applyPick, 50)))
   <DefaultTheme.Layout>
     <template #doc-top><OutlineBar /></template>
     <template #doc-before>
-      <p v-if="pick.framework !== 'laravel' && forLaravel()" class="custom-block warning ls-lv">
-        This page is written for <b>Laravel</b>. For {{ pick.framework === 'rails' ? 'Rails' : 'AdonisJS' }}, see
-        <a :href="withBase(`/frameworks/${pick.framework}`)">the {{ pick.framework === 'rails' ? 'Rails' : 'AdonisJS' }} page</a>.
-      </p>
       <ArtHero />
     </template>
     <template #layout-top><SharedHeader /></template>
     <template #sidebar-nav-before><Picker @lane="applyPick" /></template>
   </DefaultTheme.Layout>
 </template>
-
-<style>.ls-lv { padding: 10px 14px; margin-bottom: 20px; } .ls-lv a { text-decoration: underline; }</style>
