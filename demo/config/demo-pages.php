@@ -1,7 +1,7 @@
 <?php
 
 /*
- * THE list of demo pages. The DEMO mega-menu (site/public/shared/demo-menu.js), the breadcrumb, the /demo/home hub and
+ * THE list of demo pages. The /demo/home hub, the demo page badges and
  * the exported site/public/shared/demo-pages.json all read this file: a new demo page is ONE entry below.
  *
  *   key      unique id (also the icon symbol: dmi-<key> in site/public/art/demo-iso.svg, built by scripts/art/demo-iso.mjs)

@@ -4,7 +4,7 @@ namespace App\Support;
 
 use Illuminate\Support\Facades\Route;
 
-/** config/demo-pages.php -> the JSON the shared header (demo mega-menu, breadcrumb) and the hub read. */
+/** config/demo-pages.php -> the JSON the /demo/home hub and demo page badges read. */
 class DemoMenu
 {
     public static function data(): array

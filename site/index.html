@@ -3,16 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>laneshift: serve Laravel routes from Rust or Go</title>
-<meta name="description" content="Move hot Laravel routes to Rust or Go behind one domain. PHP keeps everything else. Shared sessions, cache, queues and shadow-diffed rollouts.">
+<title>laneshift: move routes to another language</title>
+<meta name="description" content="Move busy routes from your Laravel, Rails or AdonisJS app to another language, behind one domain. Your app keeps the rest.">
 <meta name="color-scheme" content="dark light">
 <link rel="stylesheet" href="./shared/highlight.css">
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./art/apple-touch-icon.png">
 <meta property="og:image" content="./art/og-home.png"><meta name="twitter:card" content="summary_large_image">
-<script>try{var t=localStorage.getItem('vitepress-theme-appearance');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}document.documentElement.classList.add('js')</script>
+<script>try{var t=localStorage.getItem('vitepress-theme-appearance');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="./shared/header.css">
-<link rel="stylesheet" href="./shared/demo-iso.css">
 <script type="module" src="/src/main.js"></script>
 <script src="./shared/header.js" defer></script>
 </head>
@@ -20,169 +19,38 @@
 <a class="skip" href="#main">Skip to content</a>
 <!--lsh-->
 
-<dialog class="palette" id="palette" aria-label="Command bar">
-  <input id="pq" type="text" placeholder="Jump to a section…" autocomplete="off" role="combobox" aria-controls="plist" aria-expanded="true">
-  <ul id="plist" role="listbox"></ul>
-  <div class="foot"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>↵</kbd> go</span><span><kbd>esc</kbd> close</span></div>
-</dialog>
-
 <main id="main">
-<section class="hero" id="top"><div class="wrap hero-grid">
+<section class="hero"><div class="wrap hero-grid">
   <div>
+    <h1>Keep <span data-t="app">Laravel</span>. Move busy routes to <span data-t="lane">Rust</span>.</h1>
+    <p class="lede">Your app is your Laravel, Rails or AdonisJS code, and a lane is another language that takes over the routes you move.</p>
     <div class="pick" id="pick">
       <fieldset><legend>Your app</legend><label><input type="radio" name="fw" value="laravel" checked><span>Laravel</span></label><label><input type="radio" name="fw" value="rails"><span>Rails</span></label><label><input type="radio" name="fw" value="adonis"><span>AdonisJS</span></label></fieldset>
-      <fieldset><legend>Fast lane in</legend><label><input type="radio" name="lane" value="rust" checked><span>Rust</span></label><label><input type="radio" name="lane" value="go"><span>Go</span></label><label><input type="radio" name="lane" value="php"><span>PHP</span></label></fieldset>
-      <p class="pick-note" id="pick-note" data-only="laravel">PHP is your Laravel app already.</p>
+      <fieldset><legend>Lane</legend><label><input type="radio" name="lane" value="rust" checked><span>Rust</span></label><label><input type="radio" name="lane" value="go"><span>Go</span></label><label><input type="radio" name="lane" value="php"><span>PHP</span></label></fieldset>
     </div>
-    <h1>Keep <span data-t="app">Laravel</span>. Move the hot routes to <span data-t="lane">Rust</span><span class="cur" aria-hidden="true"></span></h1>
-    <p class="lede">A proxy sits in front of your app. The routes you pick go to <span data-t="lane">Rust</span>. <span data-t="app">Laravel</span> serves the rest. One domain, no rewrite.</p>
-    <div class="install"><pre><code id="inst">composer config repositories.laneshift git https://github.com/dply-io/laneshift
-composer require dply-io/laneshift:dev-main</code></pre><button class="copy" data-copy="#inst">Copy</button></div>
-    <div class="cta"><a class="btn" href="#how">Run it all</a><a class="btn ghost" data-docs href="../docs/frameworks/laravel"><span data-t="app">Laravel</span> docs</a><a class="btn ghost" href="../docs/send-work">Send work between languages</a><a class="btn ghost" href="https://github.com/dply-io/laneshift">GitHub</a></div>
-    <p class="hint">press <kbd>/</kbd> or <kbd>⌘K</kbd> to jump anywhere</p>
+    <a class="btn" href="../docs/quick-start">Get started</a>
   </div>
-  <div class="frame router glow" id="router" aria-label="Animated routing diagram">
-    <div class="bar"><span class="dot pulse"></span>route platform<span class="sp" id="rt-count">0 routed</span></div>
-    <div class="plat-wrap" id="plat-wrap"><svg class="iso plat" id="plat" viewBox="0 0 520 330" role="group" aria-label="Route platform: each tile is a route from the route map. Click a tile to move it to the next lane."></svg><div class="ptip" id="ptip" role="status" aria-live="polite" hidden></div></div>
-    <ul class="rt" id="rt" aria-live="off"></ul>
-    <p class="note"><b>Click a tile</b> to move its route php → rust → go. The route map below follows. Simulated routing, no timings on purpose.</p>
-  </div>
+  <figure class="frame">
+    <svg class="iso plat" id="plat" viewBox="0 0 520 330" role="group" aria-label="Your routes. Press one to move it."></svg>
+    <figcaption>Coloured routes run in <span data-t="lane">Rust</span>. Grey ones stay in your app. Click one to move it.</figcaption>
+  </figure>
 </div></section>
 
-<section id="how"><div class="wrap">
-  <div class="head"><p class="eyebrow"><b>01</b> · run it all</p><h2><span data-t="app">Laravel</span> + <span data-t="lane">Rust</span>, from an empty folder</h2><p>Needs <span id="needs">PHP 8.2+, Composer, Go, Rust</span>. <a data-docs href="../docs/frameworks/laravel"><span data-t="app">Laravel</span> docs</a></p></div>
+<section id="run-it"><div class="wrap">
+  <h2>Run it</h2>
+  <p class="intro">From an empty folder. Needs <span id="needs">PHP 8.2+, Composer, Go, Rust</span>.</p>
   <ol class="run" id="run"></ol>
-  <details class="demo"><summary>Or just run our <span data-t="app">Laravel</span> demo</summary><div class="shot"><pre data-hl="shell"><code id="demo-cmd"></code></pre><button class="copy" data-copy="#demo-cmd">Copy</button></div><p id="demo-note"></p></details>
-  <h3 class="beside-h reveal">Which lane works beside which origin</h3>
-  <div class="tablewrap reveal"><table id="beside"></table></div>
-  <p class="subnote reveal">The origin is your app, the one that answers everything you have not moved. Only the origin can log a user in or write the session. One exception: beside Laravel, Rust and Go Inertia lanes can write flash data (Redis sessions only).</p>
-  <div class="hdrs reveal">
-    <div class="frame"><div class="bar">proxy → lane · headers added</div><pre class="jl" data-hl="http">X-Laneshift-Lane: rust
-X-Laneshift-Request-Id: &lt;id&gt;
-X-Forwarded-*: client address, host, proto
-# the original request is otherwise forwarded unchanged</pre></div>
-    <div class="frame"><div class="bar">every lane · health contract</div><pre class="jl" data-hl="http">GET /__laneshift/health
-200 {"ok":true,"lane":"rust"}
-# doctor and the proxy poll this on every lane</pre></div>
-  </div>
+  <p class="more"><a data-docs href="../docs/frameworks/laravel"><span data-t="app">Laravel</span> docs →</a></p>
 </div></section>
 
-<section id="playground"><div class="wrap">
-  <div class="head reveal"><p class="eyebrow"><b>02</b> · playground</p><h2>Edit the route map. See where a request lands.</h2><p>Same rules as <code data-t="map">config/laneshift.php</code>: <code>*</code> matches any characters including <code>/</code>, first match wins, PHP is the fallback. One rule per line: <code>pattern lane [GET,POST] [shadow]</code>.</p><p data-only="other">The playground uses Laravel’s names: read “php” as your app.</p></div>
-  <div class="pg reveal">
-    <div class="frame">
-      <div class="bar">route map<span class="sp">editable</span></div>
-      <label class="eyebrow" for="map" style="position:absolute;left:-9999px">Route map</label>
-      <textarea id="map" spellcheck="false" autocomplete="off"></textarea>
-      <div class="try">
-        <label class="eyebrow" for="meth" style="position:absolute;left:-9999px">Method</label>
-        <select id="meth"><option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option><option>HEAD</option></select>
-        <label for="path" style="position:absolute;left:-9999px">Request path</label>
-        <input id="path" type="text" value="/search?q=lamp" spellcheck="false" autocomplete="off">
-      </div>
-      <div class="chips" id="chips" aria-label="Sample requests"></div>
-    </div>
-    <div class="frame" aria-live="polite">
-      <div class="bar">result<span class="sp" id="pg-rules"></span></div>
-      <div class="verdict" id="verdict"></div>
-      <ul class="trace" id="trace"></ul>
-      <p class="err" id="pg-err" hidden></p>
-    </div>
-  </div>
-</div></section>
-
-<section id="code"><div class="wrap">
-  <div class="head reveal"><p class="eyebrow"><b>03</b> · code</p><h2><span data-t="app">Laravel</span> + <span data-t="lane">Rust</span>: the code</h2><p>The route map, and how your lane reads who is signed in.</p></div>
-  <div class="frame code glow reveal" id="codebox">
-    <div class="tabs" role="tablist" aria-label="Code examples">
-      <button role="tab" id="t0" aria-selected="true" aria-controls="c0">config/laneshift.php</button>
-      <button role="tab" id="t1" aria-selected="false" aria-controls="c1" tabindex="-1">session.rs</button>
-    </div>
-    <div class="pane" role="tabpanel" id="c0" aria-labelledby="t0"><pre data-hl="php"><code></code></pre></div>
-    <div class="pane" role="tabpanel" id="c1" aria-labelledby="t1" hidden><pre data-hl="rust"><code></code></pre></div>
-    <div class="foot"><span>part of a lane, not a whole program</span><a data-docs href="../docs/frameworks/laravel"><span data-t="app">Laravel</span> docs →</a></div>
-  </div>
-</div></section>
-
-<section id="features"><div class="wrap">
-  <div class="head reveal"><p class="eyebrow"><b>04</b> · feature set</p><h2>Everything a lane needs to feel like Laravel</h2><p data-only="other">These cards are about Laravel. <span data-t="app">Rails</span> lanes get less: see <a data-docs href="../docs/frameworks/rails">the docs</a>.</p></div>
-  <div class="grid reveal" id="feat"></div>
-</div></section>
-
-<section id="shadow"><div class="wrap shadow-grid">
-  <div class="reveal">
-    <p class="eyebrow"><b>05</b> · shadow migration</p>
-    <h2 style="font-size:clamp(1.7rem,4vw,2.5rem);margin:12px 0 28px">Prove it before users see it</h2>
-    <ol class="tl">
-      <li class="on"><h3>Write the lane</h3><p>Rebuild one route in Rust or Go. Mark it <code>shadow: true</code>.</p></li>
-      <li class="on"><h3>Rust answers, PHP is replayed</h3><p>The user gets the lane's response. For a sampled slice of GET and HEAD requests, the proxy also replays to PHP. Safe methods only, so no duplicated writes.</p></li>
-      <li class="on"><h3>Diff what matters</h3><p>Status, body (gzip decoded, JSON keys sorted, over 1 MiB skipped) and latency of both sides, appended to a JSONL report.</p></li>
-      <li><h3>Cut over</h3><p>Match rate clean? Drop <code>shadow</code> and PHP stops being asked. Not clean? Nobody noticed.</p></li>
-    </ol>
-  </div>
-  <div class="frame glow reveal"><div class="bar">storage/laneshift/shadow.jsonl<span class="sp">shape only</span></div>
-<pre class="jl" data-hl="json">{
-  "ts": "…",
-  "request_id": "…",
-  "method": "GET",
-  "path": "/api/v2/products",
-  "route": "/api/v2/*",
-  "primary": { "lane": "rust", "status": &lt;int&gt;, "ms": &lt;int&gt; },
-  "shadow": { "lane": "php", "status": &lt;int&gt;, "ms": &lt;int&gt; },
-  "status_match": true,
-  "body_match": true,
-  "latency_delta_ms": &lt;int&gt;
-}
-
-<span data-only="laravel">$ php artisan laneshift:shadow:report
-  match rate · slow routes · mismatches</span></pre></div>
-</div></section>
-
-<section id="bench"><div class="wrap">
-  <div class="head reveal"><p class="eyebrow"><b>06</b> · numbers</p><h2 id="bench-h">Measure it yourself</h2><p id="bench-p">We don't publish numbers we haven't measured on your hardware and your routes. Same query, three paths:</p></div>
-  <div id="bench-body" class="bench reveal">
-    <div class="frame"><div class="bar">PHP lane</div><pre class="jl" data-hl="shell">oha -z 10s 'http://127.0.0.1:8080/lane/php/search?q=lamp'</pre></div>
-    <div class="frame"><div class="bar">Rust lane, through the proxy</div><pre class="jl" data-hl="shell">oha -z 10s 'http://127.0.0.1:8080/search?q=lamp'</pre></div>
-    <div class="frame" style="grid-column:1/-1"><div class="bar">needs</div><p class="pad">Start the demo (<code>demo/run.sh</code>), install <a href="https://github.com/hatoo/oha" style="color:var(--signal-ink)">oha</a> or any load tool, and compare requests per second and p99. When a bench harness writes <code>docs/bench/results.json</code>, this block shows its results at the next site build.</p></div>
-  </div>
-</div></section>
-
-<section id="lanes"><div class="wrap">
-  <div class="head reveal"><p class="eyebrow"><b>07</b> · lane comparison</p><h2>Which lane for which route</h2><p>Qualitative, on purpose. Pick by team and workload, then measure.</p><p data-only="other">This table is about a Laravel app.</p></div>
-  <div class="tablewrap reveal"><table>
-    <thead><tr><th>&nbsp;</th><th><span class="tag php">php</span></th><th><span class="tag rust">rust</span></th><th><span class="tag go">go</span></th></tr></thead>
-    <tbody>
-      <tr><td>Best for</td><td>Everything you have today</td><td>CPU-bound or latency-sensitive paths: search, parsing, heavy serialization</td><td>I/O-heavy and streaming paths: exports, fan-out, webhooks</td></tr>
-      <tr><td>Session, auth, CSRF</td><td>Native</td><td><code>Session::load</code>, <code>verify_csrf</code></td><td><code>LoadSession</code>, <code>VerifyCSRF</code></td></tr>
-      <tr><td>Cache and locks</td><td><code>Cache</code>, <code>Cache::lock</code></td><td>Same Redis keys and lock protocol</td><td>Same Redis keys and lock protocol</td></tr>
-      <tr><td>Queue</td><td>Laravel workers</td><td>Push and consume Laravel-format jobs</td><td>Push and consume Laravel-format jobs</td></tr>
-      <tr><td>Models</td><td>Eloquent</td><td>Generated serde + sqlx structs</td><td>Generated structs with <code>db</code> and <code>json</code> tags</td></tr>
-      <tr><td>Cost to adopt</td><td>None</td><td>Rust toolchain, compile step</td><td>Go toolchain, quick builds</td></tr>
-    </tbody></table></div>
-</div></section>
-
-<section id="faq"><div class="wrap">
-  <div class="head reveal"><p class="eyebrow"><b>08</b> · faq</p><h2>Questions</h2><p data-only="other">These answers are about Laravel.</p></div>
-  <div class="reveal" style="max-width:52rem">
-    <details><summary>Do I have to rewrite my app?</summary><p>No. Only the routes you map move. Everything else stays in Laravel, untouched.</p></details>
-    <details><summary>How do lanes know who is logged in?</summary><p>They decrypt Laravel's session cookie with your <code>APP_KEY</code> (and <code>APP_PREVIOUS_KEYS</code>) and read the Redis or database session. Unsupported session formats are listed in compatibility and caught by doctor.</p></details>
-    <details><summary>What if a lane is down?</summary><p>Doctor and the proxy check <code>/__laneshift/health</code> on every lane. Routes with no healthy lane are a deploy-time failure for doctor, not a surprise in production.</p></details>
-    <details><summary>Is shadow mode safe?</summary><p>Only GET and HEAD are replayed, only for a sampled fraction, and users never see the shadow response. Bodies over 1 MiB are not diffed.</p></details>
-    <details><summary>Do I need the Go proxy?</summary><p>No. <code>laneshift:proxy</code> also generates Caddy, Nginx and Traefik rules from the same route map. The binary adds hot reload and shadow requests.</p></details>
-    <details><summary>Why no benchmark charts?</summary><p>Because they depend on your routes. The bench section shows measured results when a harness has produced them, and the exact commands to measure otherwise.</p></details>
-  </div>
+<section id="works"><div class="wrap">
+  <h2>What works</h2>
+  <p class="intro">Find your app on the left and the lane along the top.</p>
+  <div class="tablewrap"><table id="beside"></table></div>
+  <p class="subnote">Only your app can log a user in or write the session. One exception: beside Laravel, Rust and Go Inertia lanes can write flash data (Redis sessions only).</p>
+  <p class="more"><a href="../docs/move-a-route">Move a route →</a><a href="../docs/data">Share login and data →</a><a href="../docs/send-work">Send work to a lane →</a></p>
 </div></section>
 </main>
-
-<footer><div class="wrap">
-  <div class="fgrid">
-    <div><a class="brand" href="#top"><svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><g transform="translate(12.56 9.68) scale(0.8)"><path d="M-7.45 -4.2L0 0.1L0 9.3L-7.45 5z" fill="currentColor" fill-opacity="0.72"/><path d="M0 0.1L7.45 -4.2L7.45 5L0 9.3z" fill="currentColor" fill-opacity="0.46"/><path d="M0 -8.5L7.45 -4.2L0 0.1L-7.45 -4.2z" fill="currentColor" fill-opacity="1"/><path d="M1.21 0.8L8.66 5.1L8.66 14.3L1.21 10z" fill="currentColor" fill-opacity="0.72"/><path d="M8.66 5.1L16.11 0.8L16.11 10L8.66 14.3z" fill="currentColor" fill-opacity="0.46"/><path d="M8.66 -3.5L16.11 0.8L8.66 5.1L1.21 0.8z" fill="currentColor" fill-opacity="1"/><path d="M1.21 10.8L8.66 15.1L8.66 24.3L1.21 20z" fill="var(--signal-ink)" fill-opacity="0.78"/><path d="M8.66 15.1L16.11 10.8L16.11 20L8.66 24.3z" fill="var(--signal-ink)" fill-opacity="0.56"/><path d="M8.66 6.5L16.11 10.8L8.66 15.1L1.21 10.8z" fill="var(--signal-ink)" fill-opacity="1"/></g></svg>laneshift</a><p>Run selected <span data-t="app">Laravel</span> routes in <span data-t="lane">Rust</span> behind one domain. <span data-t="app">Laravel</span> keeps serving the rest.</p></div>
-    <div><h4>Product</h4><ul><li><a href="#playground">Playground</a></li><li><a href="#features">Features</a></li><li><a href="#shadow">Shadow</a></li></ul></div>
-    <div><h4>Learn</h4><ul><li><a data-docs href="../docs/">Docs</a></li><li><a href="../demo/routes">Live demo</a></li><li><a href="#faq">FAQ</a></li></ul></div>
-    <div><h4>Project</h4><ul><li><a href="https://github.com/dply-io/laneshift">GitHub</a></li></ul></div>
-  </div>
-  <div class="legal"><span>© laneshift</span><span class="lane-row" id="lane-row" aria-label="Lanes: Rust, Go, PHP"></span><span><button class="iconbtn" id="theme2" aria-label="Toggle theme">◐ theme</button></span></div>
-</div></footer>
 <script src="./shared/highlight.js" defer></script>
 </body>
 </html>

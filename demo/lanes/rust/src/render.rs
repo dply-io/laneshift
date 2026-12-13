@@ -84,6 +84,7 @@ fn layout(c: &Ctx, title: &str, content: Markup) -> Markup {
                     span class="who-am-i" { (e(email)) }
                     form method="post" action="/logout" { (csrf(c)) button class="lsh-btn logout" type="submit" { "log out" } }
                 } @else { a class="lsh-btn logout" href="/login" { "log in" } }
+                a class="lsh-btn logout" href={ (c.p) "/shop" } { "Shop" }
                 a class="lsh-btn logout" href={ (c.p) "/cart" } { (e(&cart_label)) }
                 (PreEscaped(HEADER.split("<!--/acct-->").nth(1).unwrap_or_default()))
                 main id="main" { (content) }

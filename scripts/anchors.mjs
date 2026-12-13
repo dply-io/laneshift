@@ -25,7 +25,7 @@ for (const f of walk(`${root}/docs/.vitepress/theme/widgets/meta`)) {
 }
 for (const m of read(`${root}/demo/config/demo-pages.php`).matchAll(/'docs' => '([^']+)'/g)) check('/docs/' + m[1], '/demo-pages.php')
 for (const m of read(`${root}/site/src/main.js`).matchAll(/\d+: \['([a-z-]+)', '/g)) check('/docs/features/' + m[1], '/site/src/main.js')
-for (const m of (read(`${root}/site/index.html`) + read(`${root}/site/src/nav.js`)).matchAll(/(?:href="\.\.\/docs\/|D \+ ')([^"'$]*)/g)) check('/docs/' + m[1], '/site')
+for (const m of read(`${root}/site/index.html`).matchAll(/(?:href="\.\.\/docs\/|D \+ ')([^"'$]*)/g)) check('/docs/' + m[1], '/site')
 console.log(`${pages.size} pages, ${n} internal links, ${bad.length} broken`)
 for (const b of [...new Set(bad)]) console.log(b)
 process.exit(bad.length ? 1 : 0)

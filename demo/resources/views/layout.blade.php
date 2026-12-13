@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/shared/header.css">
 <link rel="stylesheet" href="/shared/highlight.css">
 </head>
-<body{!! request()->is('demo/home', 'login') ? ' class="no-crumb"' : '' !!}>
+<body>
 @use('App\Support\Lane')
 @php
   $lane = Lane::current(); $sw = Lane::switchPath();

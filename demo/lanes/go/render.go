@@ -197,7 +197,7 @@ func (r *renderer) fill(req *http.Request, d *pageData) {
 	if cartN > 0 {
 		cart += fmt.Sprintf(" (%d)", cartN)
 	}
-	d.Nav = []navLink{{Href: d.P + "/cart", Label: cart}} // the header's cart link (the page list lives in the shared demo menu now)
+	d.Nav = []navLink{{Href: d.P + "/shop", Label: "Shop"}, {Href: d.P + "/cart", Label: cart}} // the header's demo links
 	if d.Switch != "" {
 		for _, l := range []string{"php", "rust", "go"} {
 			d.Pills = append(d.Pills, pill{Lane: l, Href: "/lane/" + l + d.Switch, Current: l == "go"})

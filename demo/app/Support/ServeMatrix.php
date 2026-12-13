@@ -62,7 +62,6 @@ class ServeMatrix
     /** [path, methods, lane that answers, why] for what no lane can render. Order = first match in config/laneshift.php. */
     public const PINNED = [
         ['/lane/php/*', 'any', 'it IS the PHP lane API the session/cache pages compare against'],
-        ['/shared/account', 'GET', 'the header account links on the static docs and site: needs the Laravel session'],
         ['/lane/boot', 'GET', 'creates the Laravel session and CSRF token a lane cannot mint'],
         ['/demo/doctor/data', 'GET', 'needs artisan: runs `php artisan laneshift:doctor`'],
         ['/demo/ops/*', 'any', 'needs artisan (`laneshift:suggest`, `laneshift:compose`) or PHP `Laneshift\\Flags` (flag writes from the rust lane, forget)'],

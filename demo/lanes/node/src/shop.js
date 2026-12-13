@@ -37,7 +37,8 @@ async function render(ctx, started, title, sw, content) {
 <form method="post" action="/logout">${token(csrf)} <button class="lsh-btn logout" type="submit">log out</button></form>
 `
     : `<a class="lsh-btn logout" href="/login">log in</a>
-`}<a class="lsh-btn logout" href="${prefix(request)}/cart">Cart${count > 0 ? ` (${count})` : ''}</a>`
+`}<a class="lsh-btn logout" href="${prefix(request)}/shop">Shop</a>
+<a class="lsh-btn logout" href="${prefix(request)}/cart">Cart${count > 0 ? ` (${count})` : ''}</a>`
   const pills = ['php', 'rust', 'go'].map((l) => `<a class="pill ${l}" data-lane="${l}" href="/lane/${l}${e(sw)}">${l}</a>`).join('')
   const badge = `<span class="badge ${LANE}">${LANE}</span>`
   const html = `<!doctype html>

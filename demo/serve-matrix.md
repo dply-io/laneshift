@@ -78,7 +78,6 @@ whatever the visitor picked; the header badge says why.
 | Route | Methods | php | rust | go | node | rails | Why it is pinned |
 |---|---|---|---|---|---|---|---|
 | `/lane/php/*` | any | yes | no | no | no | no | it IS the PHP lane API the session/cache pages compare against |
-| `/shared/account` | GET | yes | no | no | no | no | the header account links on the static docs and site: needs the Laravel session |
 | `/lane/boot` | GET | yes | no | no | no | no | creates the Laravel session and CSRF token a lane cannot mint |
 | `/demo/doctor/data` | GET | yes | no | no | no | no | needs artisan: runs `php artisan laneshift:doctor` |
 | `/demo/ops/*` | any | yes | no | no | no | no | needs artisan (`laneshift:suggest`, `laneshift:compose`) or PHP `Laneshift\Flags` (flag writes from the rust lane, forget) |

@@ -1,4 +1,4 @@
-/* What the home page says for each choice of framework + lane language. Every command and snippet here was run or compiled
+/* What the home page says for each choice of app + lane language. Every command here was run or compiled
    for that exact pair: if you change one, run it again. */
 export const APPS = { laravel: 'Laravel', rails: 'Rails', adonis: 'AdonisJS' }
 export const LANES = { rust: 'Rust', go: 'Go', php: 'PHP' }
@@ -96,59 +96,4 @@ ${exp}`],
     ['Terminal 3: the proxy', `vendor/laneshift/proxy/laneshift-proxy --config ${config}`],
     ['Try it, in a fourth terminal', CURL(l)],
   ]
-}
-
-/** Our own demo of each framework: every lane at once. */
-export const DEMO = {
-  laravel: [`git clone ${REPO}\ncd laneshift\n./run.sh`, 'Site, docs and demo on http://localhost:8080. Log in: demo@example.com / password. Needs PHP 8.2+ (with redis), Composer, Go, Rust, Node and redis-server.'],
-  rails: [`git clone ${REPO}\ncd laneshift\nadapters/rails/demo/run.sh`, 'Demo on http://127.0.0.1:3920. Needs Ruby 3.2+, Go, Rust, PHP, Composer, Node 24+ and Redis.'],
-  adonis: [`git clone ${REPO}\ncd laneshift\n./adapters/adonis/demo/run.sh`, 'Demo on http://127.0.0.1:18620. Needs Node 24+, Go, Rust, curl and Redis running on port 6379.'],
-}
-
-/** How a lane reads who is signed in: [file, highlighter, code]. */
-export const CODE = {
-  laravel: {
-    rust: ['main.rs', 'rust', `use laneshift::{verify_csrf, Config, Laneshift, Session};
-
-let ls = Laneshift::connect(Config::load("../../storage/laneshift/config.json")?).await?;
-let session = Session::load(&ls, &headers).await?;      // user_id, csrf_token, get(key)
-let ok = verify_csrf(&ls, &headers, None, &session);    // None: no \`_token\` form field`],
-    go: ['main.go', 'go', `import laneshift "github.com/dply-io/laneshift/go"
-
-cfg, err := laneshift.LoadConfig("../../storage/laneshift/config.json")
-sessions, err := laneshift.NewSessionManager(cfg, rdb, nil)   // rdb: your Redis client
-// serve with sessions.Middleware(mux), then in a handler:
-s := laneshift.FromContext(r.Context())   // nil for a guest; UserID, Get(key)
-ok := s != nil && sessions.VerifyCSRF(r, s)`],
-  },
-  rails: {
-    rust: ['main.rs', 'rust', `use laneshift_rails::Rails;
-
-let rails = Rails::open("../../storage/laneshift/config.json").await?;
-let session = rails.session(&headers).await?;    // None for guests`],
-    go: ['main.go', 'go', `import rails "github.com/dply-io/laneshift/adapters/rails/go"
-
-app, err := rails.Open("../../storage/laneshift/config.json")
-s, err := app.Session(r)      // ErrNoSession for guests
-ok := app.VerifyCSRF(r, s)    // true for GET and HEAD`],
-    php: ['index.php', 'php', `require __DIR__.'/../../vendor/laneshift/adapters/rails/php/Rails.php';
-
-$rails = Laneshift\\Rails\\Rails::open(__DIR__.'/../../storage/laneshift/config.json'); // needs ext-redis
-$session = $rails->session($_SERVER['HTTP_COOKIE'] ?? '');   // null for guests`],
-  },
-  adonis: {
-    rust: ['main.rs', 'rust', `use laneshift_adonis::{Adonis, Config, Driver};
-
-let app = Adonis::new(Config::new(std::env::var("APP_KEY")?, Driver::Cookie))?;
-let user = app.session(&headers).await?.user_id();`],
-    go: ['main.go', 'go', `import adonis "github.com/dply-io/laneshift/adapters/adonis/go"
-
-app, err := adonis.New(adonis.Config{AppKeys: []string{os.Getenv("APP_KEY")}, Driver: "cookie"})
-s, err := app.Session(r)      // ErrNoSession for guests
-user, ok := s.UserID()`],
-    php: ['index.php', 'php', `require __DIR__.'/../../vendor/laneshift/adapters/adonis/php/Adonis.php';
-
-$adonis = new Laneshift\\Adonis\\Adonis([getenv('APP_KEY')], 'cookie');
-$user = $adonis->session($_SERVER['HTTP_COOKIE'] ?? '')?->userId();`],
-  },
 }

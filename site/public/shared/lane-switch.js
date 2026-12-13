@@ -9,10 +9,10 @@
   const LABELS = { node: 'AdonisJS' } // lane name -> the runtime people know it by
   const label = (lane) => LABELS[lane] || lane
   const NAMES = { livewire: 'Livewire components are PHP objects; no lane can run them' }
-  let state = null, answered = null, href = location.pathname + location.search
+  let state = null, answered = null
 
   // The page's own response headers are unreadable from script, so the proxy mirrors X-Laneshift-* into Server-Timing.
-  // Client-side navigation (docs) and browsers without serverTiming re-ask for the URL and read the header itself.
+  // Browsers without serverTiming re-ask for the URL and read the header itself.
   const fromNavigation = () => {
     const t = performance.getEntriesByType('navigation')[0]?.serverTiming || [], get = (n) => t.find((e) => e.name === n)?.description
     return get('lane') ? { lane: get('lane'), pin: get('pin'), failover: get('failover') } : null
@@ -61,12 +61,12 @@
     el.querySelector('summary').title = why(answered)
   }
   function mount() {
-    const bar = document.querySelector('#lsh .lsh-in')
+    const bar = document.querySelector('#lsh .lsh-acct')
     el.classList.toggle('lsw-float', !bar)
-    if (bar) bar.insertBefore(el, bar.querySelector('.lsh-gh'))
+    if (bar) bar.prepend(el)
     else document.body.append(el)
     if (!style.isConnected) document.head.append(style)
-    // the home page's route table: its last row follows the visitor's lane
+    // the demo hub's route table: its last row follows the visitor's lane
     const row = document.querySelector('#rt tr[data-i=fallback]')
     if (row) { row.className = state.lane; const b = row.querySelector('.badge'); b.className = 'badge ' + state.lane; b.textContent = state.lane }
   }
@@ -98,14 +98,6 @@
     document.querySelectorAll('a.pill[data-lane]').forEach((a) => { a.hidden = a.dataset.lane !== s.origin && !s.lanes.includes(a.dataset.lane) })
     answered = fromNavigation() || await fromHeaders().catch(() => null)
     mount(); paint()
-    // VitePress re-renders the header on hydration and swaps pages without a document load
-    new MutationObserver(() => {
-      if (!el.isConnected) mount()
-      const now = location.pathname + location.search
-      if (now === href) return
-      href = now; badge.open = false
-      fromHeaders().then((a) => { answered = a; paint() }).catch(() => {})
-    }).observe(document.body, { childList: true, subtree: true })
     // the Compare panel times "php": say which PHP server that is, from its header
     const cmp = document.getElementById('cmp')
     if (cmp) fetch('/lane/php/ping', { cache: 'no-store', headers: { Accept: 'application/json' } }).then((r) => {
