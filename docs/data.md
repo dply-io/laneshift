@@ -187,7 +187,7 @@ Locks are not shared.
 
 <div data-for-app="laravel">
 
-Lanes use the same database (`DATABASE_URL`). Generate Rust and Go structs from your Eloquent models, so you do not type them twice:
+Lanes use the same database (`DATABASE_URL`). Generate structs from your Eloquent models, so you do not type them twice:
 
 ```bash
 php artisan laneshift:models

@@ -14,7 +14,8 @@ const ready = ref(false) // the server does not know the reader's choice
 watch(isDark, (d) => { if (typeof document === 'undefined') return; document.documentElement.dataset.theme = d ? 'dark' : 'light' }, { immediate: true })
 
 // a page about one app or lane (frontmatter `app:` / `lane:`) switches the reader to it
-const follow = () => setPick(frontmatter.value.app, frontmatter.value.lane, Boolean(frontmatter.value.app || frontmatter.value.lane))
+// (only an app page is remembered; a visit to a Laravel reference page is not a choice)
+const follow = () => setPick(frontmatter.value.app, frontmatter.value.lane, route.path.includes('/frameworks/'))
 onMounted(() => {
   loadPick()
   follow()

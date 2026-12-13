@@ -34,7 +34,7 @@ export function reveal() {
     if (!el || el.offsetParent) return
     const app = el.closest<HTMLElement>('[data-for-app]')?.dataset.forApp?.split(' ')
     const lane = el.closest<HTMLElement>('[data-for-lane]')?.dataset.forLane?.split(' ')
-    setPick(app && !app.includes(pick.app) ? app[0] : pick.app, lane && !lane.includes(pick.lane) ? lane[0] : pick.lane)
+    setPick(app && !app.includes(pick.app) ? app[0] : pick.app, lane && !lane.includes(pick.lane) ? lane[0] : pick.lane, false)
     el.scrollIntoView()
   }, 50)
 }

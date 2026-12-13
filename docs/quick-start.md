@@ -105,6 +105,9 @@ In `config/laneshift.php`, add to `routes`:
 ```
 
 </div>
+
+Under `lanes` in the same file, keep only your lane. A listed lane that is not running fails the health check.
+
 </div>
 
 <div data-for-app="rails">

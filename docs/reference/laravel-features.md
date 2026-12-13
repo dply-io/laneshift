@@ -8,7 +8,7 @@ How a lane does what a Laravel controller does: validation, JSON resources, sign
 
 ## Validation
 
-Check input in a Rust or Go lane with the same rules you write in Laravel, and get the same error messages back.
+Check input in a lane with the same rules you write in Laravel, and get the same error messages back.
 
 ```php
 $data = $request->validate([
@@ -57,7 +57,7 @@ if errs != nil {
 
 ## Resources and pagination
 
-Return lists and pages of results from a Rust or Go lane in the same JSON shape Laravel uses.
+Return lists and pages of results from a lane in the same JSON shape Laravel uses.
 
 ```php
 return ProductResource::collection(Product::orderBy('id')->paginate(5)->withQueryString());
@@ -160,11 +160,11 @@ v, err := crypt.Decrypt(payloadFromCryptEncrypt) // arrays come back as *laneshi
 
 </div>
 
-**Check:** Encrypt `secret` in PHP (`php artisan tinker`), paste the result into your Rust or Go lane and decrypt it. You get `secret` back.
+**Check:** Encrypt `secret` in PHP (`php artisan tinker`), paste the result into your lane and decrypt it. You get `secret` back.
 
 ## Inertia
 
-A Rust or Go lane can serve Inertia pages, using the same frontend as your Laravel app.
+A lane can serve Inertia pages, using the same frontend as your Laravel app.
 
 Render the page from the lane you route it to:
 
@@ -218,7 +218,7 @@ The lane is `rust` or `go`, and the page data is in the HTML. Then click to it i
 
 ## Livewire
 
-Livewire pages keep running on PHP while your other routes move to Rust or Go.
+Livewire pages keep running on PHP while your other routes move to a lane.
 
 If a Blade page embeds a component (`<livewire:stats />`), pin that page to PHP, then run `php artisan laneshift:export-config`:
 

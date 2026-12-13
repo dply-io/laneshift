@@ -2,7 +2,7 @@
 
 Your users log in to your app as before, and your lane knows who they are.
 
-Do the [Quick start](/quick-start) first. Then send a path to the lane: `/whoami` here (in Rails and AdonisJS, `/api/whoami`).
+Do the [Quick start](/quick-start) first. Then send a path to the lane.
 
 <div data-for-app="laravel">
 
@@ -17,13 +17,13 @@ Lanes need the same `APP_KEY` and Redis as your app: [set that up once](/framewo
 
 <div data-for-app="rails">
 
-Change the route to `c.route "/api/*", :your_lane` in `config/initializers/laneshift.rb`, then run `bin/rails laneshift:export`. These examples use Rails 8 authentication (`bin/rails generate authentication`). For Devise, see the [adapter README](https://github.com/dply-io/laneshift/blob/main/adapters/rails/README.md).
+The path here is `/api/whoami`. Change the route to `c.route "/api/*", :your_lane` in `config/initializers/laneshift.rb`, then run `bin/rails laneshift:export`. These examples use Rails 8 authentication (`bin/rails generate authentication`). For Devise, see the [adapter README](https://github.com/dply-io/laneshift/blob/main/adapters/rails/README.md).
 
 </div>
 
 <div data-for-app="adonis">
 
-Change the route to `{ path: '/api/*', lane: 'your lane' }` in `config/laneshift.ts`, then run `node ace laneshift:export-config`. These examples use `SESSION_DRIVER=cookie`. For Redis and database sessions see the [adapter README](https://github.com/dply-io/laneshift/blob/main/adapters/adonis/README.md#lanes-next-to-adonisjs).
+The path here is `/api/whoami`. Change the route to `{ path: '/api/*', lane: 'your lane' }` in `config/laneshift.ts`, then run `node ace laneshift:export-config`. These examples use `SESSION_DRIVER=cookie`. For Redis and database sessions see the [adapter README](https://github.com/dply-io/laneshift/blob/main/adapters/adonis/README.md#lanes-next-to-adonisjs).
 
 </div>
 
@@ -509,7 +509,29 @@ Send the `X-XSRF-TOKEN` header from the browser. Without it you get `419`.
 
 <div data-for-app="rails">
 
-Call `verify_csrf` (Rust), `VerifyCSRF` (Go), `validCsrf` (PHP) or `verifyCsrf` (Node) from the adapter. See [the formats](https://github.com/dply-io/laneshift/blob/main/adapters/rails/DESIGN.md#_4-csrf).
+<div data-for-lane="rust">
+
+Call `verify_csrf` from the adapter. See [the formats](https://github.com/dply-io/laneshift/blob/main/adapters/rails/DESIGN.md#_4-csrf).
+
+</div>
+
+<div data-for-lane="go">
+
+Call `VerifyCSRF` from the adapter. See [the formats](https://github.com/dply-io/laneshift/blob/main/adapters/rails/DESIGN.md#_4-csrf).
+
+</div>
+
+<div data-for-lane="php">
+
+Call `validCsrf` from the adapter. See [the formats](https://github.com/dply-io/laneshift/blob/main/adapters/rails/DESIGN.md#_4-csrf).
+
+</div>
+
+<div data-for-lane="node">
+
+Call `verifyCsrf` from the adapter. See [the formats](https://github.com/dply-io/laneshift/blob/main/adapters/rails/DESIGN.md#_4-csrf).
+
+</div>
 
 </div>
 

@@ -83,7 +83,13 @@ return http.ListenAndServe("127.0.0.1:7002", tr.Middleware(mux))
 
 </div>
 
-Set `OTEL_EXPORTER_OTLP_ENDPOINT` to export traces (the Rust crate supports `http://` only).
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` to export traces.
+
+<div data-for-lane="rust">
+
+The Rust crate exports to `http://` only.
+
+</div>
 
 </div>
 
@@ -202,7 +208,13 @@ c.route "/api/*", :node, rate_limit: { max: 60, window: 60 }
 
 ## Maintenance
 
-`php artisan down` takes lane routes down too, in lanes built with `make:lane` or with the maintenance middleware of the Rust crate or Go module. Set `LANESHIFT_DOWN_FILE` if a lane does not run under `laneshift:dev` or Docker.
+`php artisan down` takes lane routes down too, in lanes built with `make:lane` or with the maintenance middleware of the lane library. Set `LANESHIFT_DOWN_FILE` if a lane does not run under `laneshift:dev` or Docker.
+
+<div data-for-lane="go">
+
+The Go middleware also takes health down: add `/__laneshift/*` to `Maintenance.Except`.
+
+</div>
 
 **Check:** run `php artisan down`, call a lane route (`503`), then `php artisan up`.
 
@@ -274,6 +286,5 @@ Start with `php artisan laneshift:doctor`.
 | `429` from the proxy | The edge `rate_limit` in the route map tripped. Raise it, or `redis-cli DEL` the `<prefix><hash>` key. |
 | A lane flag never turns on | The flag store is not Redis, the prefix differs, or `export-config` has not run since the Redis connections changed.  |
 | Lane answers while `php artisan down` | The lane has no maintenance middleware, or its down-file path is wrong (`LANESHIFT_DOWN_FILE`). |
-| `503` on health during `down` (Go) | Add `/__laneshift/*` to `Maintenance.Except`. |
 
 </div>

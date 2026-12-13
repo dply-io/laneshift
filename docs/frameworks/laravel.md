@@ -61,5 +61,3 @@ go mod tidy
 
 - Laravel middleware does not run on lane routes. Do auth, throttling, policies and logging in the lane.
 - Lanes read sessions. They never write them.
-
-Rails or AdonisJS can also be a lane next to a Laravel app: see their adapter READMEs for [Rails](https://github.com/dply-io/laneshift/blob/main/adapters/rails/DESIGN.md#rails-as-a-lane-next-to-a-laravel-origin) and [AdonisJS](https://github.com/dply-io/laneshift/blob/main/adapters/adonis/README.md#adonisjs-as-a-lane-laravel-origin).

@@ -13,7 +13,7 @@
 | `laneshift:models` | Generate Rust and Go structs from Eloquent models and the schema. | [Model import](/data#database) |
 | `laneshift:shadow:report` | Summarize the shadow JSONL report. | [Shadow](/rollout#shadow) |
 | `laneshift:doctor` | Run checks; non-zero exit on failure. | [Doctor](/operate#doctor) |
-| `laneshift:make:lane` | Scaffold a Rust or Go lane project at `lanes/<name>`. | [make:lane](/move-a-route#start-a-lane) |
+| `laneshift:make:lane` | Scaffold a lane project at `lanes/<name>`. | [make:lane](/move-a-route#start-a-lane) |
 | `laneshift:suggest` | Rank routes by how safe and valuable they are to move. | [suggest](/move-a-route#start-a-lane) |
 | `laneshift:compose` | Write `docker-compose.laneshift.yml` and Dockerfiles. | [Compose](/operate#docker-compose) |
 | `laneshift:flags` | List, set or forget shared feature flags. | [Flags](/rollout#feature-flags) |

@@ -38,7 +38,12 @@ node ace laneshift:export-config    # tmp/laneshift/config.json
 - Lanes cannot write sessions (login, logout, flash). A remember-me user whose session expired is a guest to a lane.
 - No locks, queues, API tokens, maintenance mode, feature flags, rate limits or database models in lanes.
 - `dynamodb`, `file` and `memory` session stores are not supported.
-- Go and Rust do not read `_csrf` from a JSON body or the query string: send the `x-csrf-token` header.
 - Share the cache only through a Redis-only store (no memory layer).
+
+<div data-for-lane="rust go">
+
+The lane does not read `_csrf` from a JSON body or the query string: send the `x-csrf-token` header.
+
+</div>
 
 The full list is in [DESIGN.md](https://github.com/dply-io/laneshift/blob/main/adapters/adonis/DESIGN.md#not-supported).
