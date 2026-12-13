@@ -72,7 +72,7 @@ type Config struct {
 	Routes       []Route
 	Pins         []Pin // §30, built-ins + exported
 	ShadowSample float64
-	// Fallback lane (§29): serves every request no route matches. FallbackFailover names the lane that retries its failed GET/HEAD.
+	// Fallback lane (§29): serves every request no route matches. Failover "php" retries failed GET/HEAD there.
 	FallbackLane, FallbackFailover string
 	// FallbackCookie (opt-in) names a cookie with which one visitor picks their own fallback lane.
 	FallbackCookie string
@@ -142,8 +142,8 @@ func ParseConfig(data []byte, phpDefault string) (*Config, error) {
 	if _, ok := c.Lanes[c.FallbackLane]; !ok {
 		return nil, fmt.Errorf("fallback_lane: unknown lane %q", c.FallbackLane)
 	}
-	if c.FallbackFailover = rc.FallbackFailover; c.FallbackFailover != "" && c.Lanes[c.FallbackFailover] == nil {
-		return nil, fmt.Errorf("fallback_failover: unknown lane %q", c.FallbackFailover)
+	if c.FallbackFailover = rc.FallbackFailover; c.FallbackFailover != "" && c.FallbackFailover != "php" {
+		return nil, fmt.Errorf("fallback_failover: must be php or empty, got %q", c.FallbackFailover)
 	}
 	c.FallbackCookie = rc.FallbackCookie
 	for i, r := range rc.Routes {

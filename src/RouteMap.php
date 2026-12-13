@@ -67,9 +67,8 @@ class RouteMap
         if ($fb !== 'php' && ! isset($lanes[$fb])) {
             $errors[] = "fallback_lane: '".(is_string($fb) ? $fb : gettype($fb))."' is not php or a configured lane";
         }
-        $to = $this->config['fallback_failover'] ?? null;
-        if ($to !== null && $to !== 'php' && ! isset($lanes[$to])) {
-            $errors[] = 'fallback_failover: must be null, php or a configured lane';
+        if (($this->config['fallback_failover'] ?? null) !== null && $this->config['fallback_failover'] !== 'php') {
+            $errors[] = 'fallback_failover: must be null or php';
         }
         $sample = $this->config['shadow']['sample'] ?? 0;
         if (! is_numeric($sample) || $sample < 0 || $sample > 1) {
@@ -98,6 +97,8 @@ class RouteMap
             $e[] = "$p.lane: must be php or a configured lane";
         } elseif ($lane === ($r['lane'] ?? null)) {
             $e[] = "$p.lane: must differ from the route's lane";
+        } elseif ($lane !== 'php' && ($r['lane'] ?? null) !== 'php') {
+            $e[] = "$p.lane: one side of a canary must be php";
         }
         if (! in_array($c['sticky'] ?? 'session', ['session', 'ip', 'none'], true)) {
             $e[] = "$p.sticky: session|ip|none";

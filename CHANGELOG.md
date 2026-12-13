@@ -2,13 +2,14 @@
 
 ## Unreleased
 
-### Removed (breaking): Rails, AdonisJS and the "any to any" options
+### Removed (breaking): Rails, AdonisJS and "any to any"
 
 laneshift is for Laravel with Rust, Go and PHP lanes. The removed code is kept on the `archive/rails-adonis` branch.
 
 - The Rails and AdonisJS adapters (`adapters/`), the demo's Rails and AdonisJS lanes and their lane pills.
-- The proxy's top-level `origin` setting: the app is always the `php` lane. `GET /__laneshift/fallback` no longer
-  returns `origin`.
+- The proxy's top-level `origin` setting: the app is always the `php` lane.
+- One side of a canary must be `php` again (`laneshift:export-config` refuses a Rust/Go pair), and
+  `fallback_failover` is `php` or off.
 - The route option `shadow_lane` and the `laneshift:matrix` command.
 
 Re-run `php artisan laneshift:export-config` and redeploy the proxy

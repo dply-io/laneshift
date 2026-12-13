@@ -47,7 +47,7 @@ func TestFallbackCookiePerVisitor(t *testing.T) {
 	}
 	status, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if !strings.Contains(string(status), `"lanes":["php","rust"]`) {
+	if !strings.Contains(string(status), `"lanes":["php","rust"]`) || !strings.Contains(string(status), `"origin":"php"`) {
 		t.Fatalf("status names the lanes and the origin: %s", status)
 	}
 	off, _ := newProxyServer(t, route, lanes, ``, nil)

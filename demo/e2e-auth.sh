@@ -31,6 +31,8 @@ for tool in php composer go cargo curl redis-server; do command -v $tool >/dev/n
 for p in $PORT $PHP_PORT $RUST_PORT $GO_PORT $REDIS_PORT; do ! listening $p || die "port $p is in use; set PORT_BASE"; done
 
 # Everything the app and the lanes read, so this never depends on (or touches) a .env file.
+# one worker: `artisan serve` workers outlive the stop between the two session drivers
+export PHP_CLI_SERVER_WORKERS=1
 export APP_ENV=local APP_DEBUG=true APP_KEY="base64:$(head -c 32 /dev/urandom | base64)" APP_URL=http://127.0.0.1:$PORT
 export DB_CONNECTION=sqlite DB_DATABASE="$WORK/db.sqlite" DEMO_DB="$WORK/db.sqlite" DATABASE_URL="sqlite://$WORK/db.sqlite"
 export REDIS_HOST=127.0.0.1 REDIS_PORT REDIS_PREFIX= REDIS_URL=redis://127.0.0.1:$REDIS_PORT/0 REDIS_DB=0 REDIS_CACHE_DB=0

@@ -83,7 +83,7 @@ func TestAuthRoutesNeverReachALane(t *testing.T) {
 		"canary":          {routes: canary},
 		"shadow":          {routes: `{"path":"/*","lane":"rust","shadow":true}`, extra: `,"shadow":{"sample":1,"report":"` + t.TempDir() + `/s.jsonl"}`},
 		"cache":           {routes: `{"path":"/*","lane":"rust","cache":{"ttl":60}}`},
-		"fallback lane":   {extra: `,"fallback_lane":"rust","fallback_failover":"go"`},
+		"fallback lane":   {extra: `,"fallback_lane":"rust","fallback_failover":"php"`},
 		"redis override":  {mod: func(p *Proxy) { p.fb.override, p.fb.at = "rust", time.Now().Add(time.Hour) }},
 		"visitor cookie":  {extra: `,"fallback_cookie":"laneshift_lane"`, hdr: []string{"Cookie", "laneshift_lane=go"}},
 		"forced lane":     {extra: `,"allow_force_lane":true`, hdr: []string{forceLaneHeader, "rust"}},
@@ -109,7 +109,7 @@ func TestAuthRoutesNeverReachALane(t *testing.T) {
 // Failover: with PHP failing, an auth GET is an error, never a lane's answer.
 func TestAuthRoutesDoNotFailOver(t *testing.T) {
 	up, rust := countedLane(t, "php", 500), countedLane(t, "rust", 200)
-	srv, _ := newProxyServer(t, "", map[string]string{"php": up.URL, "rust": rust.URL}, `,"fallback_failover":"rust"`, nil)
+	srv, _ := newProxyServer(t, "", map[string]string{"php": up.URL, "rust": rust.URL}, `,"fallback_lane":"rust","fallback_failover":"php"`, nil)
 	for _, path := range authFixture(t).Auth {
 		if resp := authReq(t, "GET", srv.URL+path); resp.StatusCode != 500 || rust.hits.Load() != 0 {
 			t.Fatalf("GET %s: status %d, rust hits %d", path, resp.StatusCode, rust.hits.Load())

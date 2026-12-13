@@ -264,7 +264,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sse := wantsSSE(r)
-	failable := !matched && cfg.FallbackFailover != "" && laneName != cfg.FallbackFailover && (r.Method == http.MethodGet || r.Method == http.MethodHead)
+	failable := !matched && cfg.FallbackFailover == "php" && laneName != "php" && (r.Method == http.MethodGet || r.Method == http.MethodHead)
 	rp := &httputil.ReverseProxy{
 		Rewrite:   rewrite,
 		Transport: p.transport,
