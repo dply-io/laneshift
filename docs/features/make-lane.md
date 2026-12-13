@@ -69,7 +69,7 @@ What you get:
 - The port, Redis prefix and cache prefix read from the exported config, and the Redis URL from the environment (`REDIS_URL`). `REDIS_PREFIX`, `CACHE_PREFIX`, `PORT`, `HOST` and `LANESHIFT_CONFIG` override.
 
 ::: warning Set the environment
-`laneshift:export-config` writes the Redis database numbers and key prefixes, not the server. Start the lane with `REDIS_URL` in its environment, or flags and a cache-driver maintenance mode report `no redis url`. `laneshift:dev` passes only `PORT`, `LANESHIFT_CONFIG`, `LANESHIFT_LANE` and `LANESHIFT_DOWN_FILE` on top of the environment it runs in, so export the rest in your shell or `.env`.
+Without `REDIS_URL` in the lane's environment, flags and a cache-driver maintenance mode report `no redis url`. See [Before you start](/quick-start#before-you-start).
 :::
 
 ::: code-group

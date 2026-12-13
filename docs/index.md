@@ -8,37 +8,15 @@ queues with Laravel.
 
 Type a path above to see which lane answers it. The first matching rule wins.
 
-## Start in three steps
+## Get started
 
-**1. Install.** The package is not on Packagist yet, so point Composer at the repository.
-
-```bash
-composer config repositories.laneshift git https://github.com/dply-io/laneshift
-composer require dply-io/laneshift:dev-main
-php artisan laneshift:install
-(cd vendor/dply-io/laneshift/proxy && go build -o ~/.local/bin/laneshift-proxy .)   # any directory on your PATH
-```
-
-**2. Add one rule per lane** to the `routes` array in `config/laneshift.php`.
-
-```php
-['path' => '/search*',  'lane' => 'rust'],
-['path' => '/export/*', 'lane' => 'go'],
-```
-
-**3. Run it** and open `http://127.0.0.1:8080`.
-
-```bash
-php artisan laneshift:dev
-```
-
-The [Quick start](/quick-start) has the requirements and how to check that it works.
+Follow the [Quick start](/quick-start): install, add one rule per lane, run `php artisan laneshift:dev`, check that it works.
 
 ## Before you rely on it
 
 - It is early: nothing is published to Packagist or crates.io. Test it yourself before production traffic.
 - Laravel middleware does not run on lane routes. Auth, throttling, policies and logging have to be done in the lane.
-- Lanes read sessions from `redis` or `database` only. See [Compatibility](/compatibility).
+- Read [Before you start](/quick-start#before-you-start): shared keys, and which session stores work.
 
 ## Where to go next
 

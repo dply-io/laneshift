@@ -4,6 +4,8 @@ Put PHP, Rust and Go behind one address, so visitors never see which one answere
 
 ## Do this
 
+First: [Before you start](/quick-start#before-you-start).
+
 ::: code-group
 ```bash [PHP]
 # start the proxy next to PHP

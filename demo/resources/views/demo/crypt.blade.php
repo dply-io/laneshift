@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Crypt and Hash')
 @section('content')
-<x-pb.page docs="/docs/features/crypt-hash-rust" docs-label="Crypt and Hash" next="/demo/validation" next-label="Validation" title="Crypt and Hash" :lanes="['php','rust','go']" mod="pb-crypto" eyebrow="Security"
+<x-pb.page docs="/docs/features/crypt-hash" docs-label="Crypt and Hash" next="/demo/validation" next-label="Validation" title="Crypt and Hash" :lanes="['php','rust','go']" mod="pb-crypto" eyebrow="Security"
   :terms="['encrypt / decrypt' => 'Scramble text with a secret key, and unscramble it again. Without the key the bytes are noise.', 'payload' => 'The scrambled package: the data, a one-time value, and a tamper check, packed together.', 'encrypted cookie' => 'A cookie the browser stores but cannot read. Only the lanes with the key can.', 'hash' => 'A one-way scramble for passwords (bcrypt, argon2id): checkable, never reversible.']">
   <x-slot:promise>Laravel's <code>Encrypter</code> and <code>Hash</code>, in PHP, Rust and Go. Whatever one lane produces, the other reads: payloads, encrypted cookies and password hashes.</x-slot:promise>
 

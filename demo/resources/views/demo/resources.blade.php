@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Resources and pagination')
 @section('content')
-<x-pb.page eyebrow="Lists" title="API resources and pagination" :lanes="['php','rust','go']" mod="pb-forms" docs="/docs/features/resources-rust" docs-label="Resources" next="/demo/storage" next-label="Storage"
+<x-pb.page eyebrow="Lists" title="API resources and pagination" :lanes="['php','rust','go']" mod="pb-forms" docs="/docs/features/resources" docs-label="Resources" next="/demo/storage" next-label="Storage"
   :terms="['resource' => 'Laravel&rsquo;s standard JSON shape for a list: <code>data</code> (the items), <code>links</code> (where next/previous are) and <code>meta</code> (counts).', 'pagination' => 'Splitting a long list into pages. <code>paginate</code> knows the total; <code>simplePaginate</code> only knows if there is a next page; <code>cursorPaginate</code> remembers a bookmark instead of a page number.', 'cursor' => 'A bookmark string that says &ldquo;continue after this item&rdquo;. It is more stable than page numbers when the list changes.']">
 <x-slot:promise>The products API, paginated by PHP, Rust and Go at the same time. Page through and watch all three stay identical.</x-slot:promise>
 

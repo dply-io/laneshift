@@ -310,7 +310,7 @@ The newer feature modules exist as raw APIs in both lanes, but neither `helpers`
 | crypt / hash | `ls.crypt()`, `ls.encrypter()`, `Hash::make` / `Hash::check` | `NewCryptFromConfig`, `NewHash()` | [Crypt and hash](/features/crypt-hash) |
 | resources | `Resource::make(..)` | `resource.go` | [Resources](/features/resources) |
 | storage | `ls.disk("s3")` | `NewStorage(cfg)` | [Storage](/features/storage) |
-| broadcasting | `ls.broadcast()` | `NewBroadcast(cfg)` | [Broadcasting](/features/broadcasting) |
+| broadcasting | `ls.broadcast()` | `NewBroadcast(cfg)` | [Broadcasting](/features/storage#broadcasting) |
 | response cache tags | `ls.response_cache()?.forget_tag(..)` | `NewResponseCacheFromConfig` | [Response cache](/features/response-cache) |
 
 ## Cost: helper vs raw

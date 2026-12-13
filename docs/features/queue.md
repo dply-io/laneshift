@@ -53,7 +53,7 @@ func jobs(ctx context.Context, q *laneshift.Queue) error {
 ```
 :::
 
-Laravel's queue must use Redis. Give lane jobs their own queue (`lanes` here) that your PHP workers do not read. Start the worker with the same `REDIS_URL` and `REDIS_PREFIX` as Laravel, plus `DATABASE_URL` for `failed_jobs`.
+Laravel's queue must use Redis. Give lane jobs their own queue (`lanes` here) that your PHP workers do not read. Start the worker with the same `REDIS_PREFIX` as Laravel, plus `DATABASE_URL` for `failed_jobs`; for the rest see [Before you start](/quick-start#before-you-start).
 
 ## Check it works
 

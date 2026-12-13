@@ -4,7 +4,7 @@ A signed link lets someone open one thing without logging in, and stops working 
 
 ## Do this
 
-Make a link that lasts ten minutes, and check it. All lanes use the same `APP_KEY`.
+Make a link that lasts ten minutes, and check it. See [Before you start](/quick-start#before-you-start) first.
 
 ::: code-group
 ```php [PHP]

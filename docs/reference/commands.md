@@ -63,7 +63,7 @@ Validates the route map, writes `storage/laneshift/config.json`, then supervises
 ],
 ```
 
-`laneshift-proxy` must be on your `PATH`; build it with `cd proxy && go build -o laneshift-proxy .`.
+`laneshift-proxy` must be on your `PATH`; see [Before you start](/quick-start#before-you-start).
 
 ## laneshift-proxy
 

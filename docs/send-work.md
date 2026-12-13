@@ -1,7 +1,7 @@
 # Send work
 
 How to hand something from one side to another. **The app** is Laravel. **A lane** is another server next to it.
-First start everything: [Laravel](/frameworks/laravel).
+First start everything: [Quick start](/quick-start).
 
 ## What works
 
@@ -17,7 +17,32 @@ Jobs and cache values go from any side to any other. Only Laravel logs people in
 
 ## Set up once {#set-up}
 
-After [Run everything](/frameworks/laravel), add the libraries to your lanes, from the Laravel folder:
+After the [Quick start](/quick-start). These examples also need the PHP `redis` extension and a Redis server on `127.0.0.1:6379`.
+
+In `.env`, set these (replace the lines that are already there):
+
+```ini
+SESSION_DRIVER=redis
+CACHE_STORE=redis
+QUEUE_CONNECTION=redis
+REDIS_PREFIX=
+CACHE_PREFIX=shop_cache_
+REDIS_URL=redis://127.0.0.1:6379
+DATABASE_URL=sqlite:///full/path/to/shop/database/database.sqlite
+```
+
+`REDIS_URL` and `DATABASE_URL` are for the lanes. Use your own full path.
+
+In `config/laneshift.php`, make these the two routes:
+
+```php
+'routes' => [
+    ['path' => '/rust/*', 'lane' => 'rust'],
+    ['path' => '/go/*', 'lane' => 'go'],
+],
+```
+
+Then add the libraries to your lanes, from the Laravel folder:
 
 ::: code-group
 
@@ -39,7 +64,7 @@ go mod tidy
 
 :::
 
-The snippets below come from these files. Copy a file, then start `php artisan laneshift:dev` again.
+The snippets below come from these files. Copy a file, then start `php artisan laneshift:dev` again, and `php artisan queue:work` in a second terminal.
 
 ::::: details Full lane files
 ::: code-group

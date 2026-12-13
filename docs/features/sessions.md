@@ -50,7 +50,7 @@ func update(sessions *laneshift.SessionManager) http.HandlerFunc {
 ```
 :::
 
-Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel, then run `php artisan laneshift:export-config`: it writes the cookie name, the Redis databases and Laravel's two key prefixes (`redis.prefix`, `cache.prefix`). Sessions must be in `redis` or the `database` (the latter also needs `DATABASE_URL`).
+See [Before you start](/quick-start#before-you-start) for the shared keys and the export. The `database` session store also needs `DATABASE_URL`.
 
 If the app uses `AuthenticateSession` (the `auth.session` middleware), the export says so and lanes check `password_hash_web` against the user's password, so "log out other devices" works on them too. That is one query per logged-in request and needs `DATABASE_URL`; a mismatch, a missing user or a custom user provider reads as a guest. Lanes never end the session or log anyone in or out.
 
@@ -90,11 +90,9 @@ Lanes read the Laravel session directly, so there is no second login.
 - **Payload**: PHP `serialize` or JSON (`'serialization' => 'json'`, the Laravel 13 default). `login_web_<hash>` holds the user id, `_token` the CSRF token.
 - **CSRF**: `X-CSRF-TOKEN` or `X-XSRF-TOKEN` header, or a `_token` form field, compared to the session's `_token`.
 
-Lanes need the same `APP_KEY` (and `APP_PREVIOUS_KEYS`) and the same session connection settings as Laravel.
-
 In PHP there is nothing to do: it is the reference implementation (`$request->session()->get('_token')`).
 
-Cookie name, driver, table, lifetime and serialization come from the exported `session` section. Without it (no export), Go reads `SESSION_COOKIE` or builds `<app>_session`, and Rust defaults to `laravel_session` and `redis`. `export-config` writes which Redis database holds what (by default sessions, locks and queues on 0, the cache on 1), so `REDIS_URL` only has to name the server. Re-run it after changing `REDIS_DB`, `REDIS_CACHE_DB` or a connection.
+Cookie name, driver, table, lifetime and serialization come from the exported `session` section. Without it (no export), Go reads `SESSION_COOKIE` or builds `<app>_session`, and Rust defaults to `laravel_session` and `redis`.
 
 See [Compatibility](/compatibility) for formats that are not supported.
 

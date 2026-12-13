@@ -84,6 +84,6 @@ Anything that is not a Livewire route is a normal route, so a lane can serve it.
 
 ### Not covered
 
-Lanes cannot dispatch Livewire events or push into a component (use a [broadcast](/features/broadcasting) and `Echo` listeners), and Livewire file uploads (`WithFileUploads`) stay on PHP.
+Lanes cannot dispatch Livewire events or push into a component (use a [broadcast](/features/storage#broadcasting) and `Echo` listeners), and Livewire file uploads (`WithFileUploads`) stay on PHP.
 
 ::::

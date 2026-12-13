@@ -4,7 +4,7 @@ One command starts PHP, your lanes and the proxy, with all their output in one p
 
 ## Do this
 
-Build the proxy and put it on your `PATH`, then:
+See [Before you start](/quick-start#before-you-start) (the proxy has to be built and on your `PATH`), then:
 
 ```bash
 php artisan laneshift:dev

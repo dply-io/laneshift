@@ -20,7 +20,7 @@ function setLane(v: string) { savePick('lane', v); emit('lane') }
       </select>
     </label>
     <p>
-      <a :href="withBase('/frameworks/laravel')">Get started with Laravel →</a>
+      <a :href="withBase('/quick-start')">Get started with Laravel →</a>
     </p>
   </div>
 </template>

@@ -4,6 +4,8 @@ Your API clients keep their Sanctum tokens when you move a route to Rust or Go.
 
 ## Do this
 
+First: [Before you start](/quick-start#before-you-start).
+
 ::: code-group
 ```php [PHP]
 // config/laneshift.php: add to 'routes' ('rust' or 'go'), then run `php artisan laneshift:export-config`

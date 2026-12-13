@@ -3,7 +3,23 @@
 Requirements: PHP 8.2+, Laravel 11, 12 or 13 (see [compatibility](compatibility.md#a-new-laravel-13-app) for what a new 13 app needs), Redis or the database session driver, Go (to build the proxy)
 and a Rust toolchain if you use a Rust lane.
 
+## Before you start {#before-you-start}
+
+Every feature that runs in a lane relies on these:
+
+- **Same keys.** Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel. `export-config` does not write them. `laneshift:dev` passes its own environment on to the lanes, so set them in your shell or `.env`.
+- **Export.** `php artisan laneshift:export-config` writes `storage/laneshift/config.json`: the route map, the session settings, which Redis database holds what (by default sessions, locks and queues on 0, the cache on 1, so `REDIS_URL` only has to name the server) and Laravel's key prefixes (`redis.prefix`, `cache.prefix`). Re-run it after changing a route, `REDIS_DB`, `REDIS_CACHE_DB`, a Redis connection or the session settings. `laneshift:dev` runs it for you. Without an export, lanes read `REDIS_PREFIX` and `CACHE_PREFIX`.
+- **Sessions.** Lanes read the `redis` and `database` stores only (`database` also needs `DATABASE_URL`). See [Compatibility](/compatibility#sessions).
+- **Proxy.** Build `laneshift-proxy` and put it on your `PATH` ([step 1](#_1-install)).
+
 ## 1. Install
+
+No app yet? Make one first:
+
+```bash
+composer create-project laravel/laravel shop
+cd shop
+```
 
 The package is not on Packagist yet, so point Composer at the repository:
 
@@ -30,7 +46,7 @@ using [`laneshift:make:lane`](/features/make-lane).
 ```
 
 Add a rule for each lane: `doctor` and the health check expect every configured lane to be running, and
-`laneshift:dev` only starts lanes that a route uses.
+`laneshift:dev` only starts lanes that a route uses. Using one lane? Remove the other from `lanes`.
 
 ## 3. Run it
 
@@ -55,6 +71,7 @@ Open `http://127.0.0.1:8080`. `/search` is answered by Rust, `/export/...` by Go
 
 ```bash
 php artisan laneshift:doctor
+curl http://127.0.0.1:8080/search   # answered by the lane that has the /search* rule
 curl http://127.0.0.1:8080/__laneshift/health
 ```
 
