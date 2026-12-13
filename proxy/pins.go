@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Pins (ARCHITECTURE.md §30): paths that are always served by the origin (the host app). They win over the
+// Pins (ARCHITECTURE.md §30): paths that are always served by PHP. They win over the
 // route map, canary, shadowing and the fallback lane, because Livewire components are
 // PHP objects a lane cannot run.
 
@@ -19,9 +19,9 @@ type Pin struct {
 	Reason  string
 }
 
-// authPattern: login, logout, registration and password routes of Laravel, Rails/Devise and AdonisJS. No lane may log anyone
+// authPattern: login, logout, registration and password routes of Laravel apps. No lane may log anyone
 // in or out (docs/plans/login-writes.md), so these are pinned whatever the export says. Matched case-insensitively, with any
-// suffix (`/login/`, `/session.json`). Over-matching only sends a request to the origin. src/AuthPins.php has the same pattern.
+// suffix (`/login/`, `/session.json`). Over-matching only sends a request to PHP. src/AuthPins.php has the same pattern.
 // ponytail: conventional names only; an app's own auth path comes from the export's `pins`.
 const authPattern = `(?i)^(?:/index\.php)?(?:/(?:auth|settings|(?:users?|admins?|accounts?)(?:/(?:confirmation|unlock|cancel))?))?` +
 	`/(?:log[-_]?in|log[-_]?out|sign[-_]?(?:in|out|up)|register|registration|session|passwords?|(?:forgot|reset|confirm)-password|` +
@@ -43,7 +43,7 @@ func builtinPinList() []Pin {
 	return out
 }
 
-// pinRegexp ignores case: an origin's router may, and over-matching is the safe direction.
+// pinRegexp ignores case: PHP's router may, and over-matching is the safe direction.
 func pinRegexp(glob string) *regexp.Regexp {
 	return regexp.MustCompile("(?i)" + globToRegexp(glob).String())
 }
@@ -80,8 +80,8 @@ func parsePins(data []byte) ([]Pin, error) {
 
 var frontController = regexp.MustCompile(`(?i)^/index\.php(/|$)`)
 
-// MatchPinned returns an origin route for a pinned request, else the normal route match. A pin is tested against the
-// path as sent, as cleaned (`//login`, `/x/../login`) and without `/index.php` or a `.format`, since the origin's router
+// MatchPinned returns a php route for a pinned request, else the normal route match. A pin is tested against the
+// path as sent, as cleaned (`//login`, `/x/../login`) and without `/index.php` or a `.format`, since PHP's router
 // may resolve any of them.
 func (c *Config) MatchPinned(method, urlPath string) (Route, bool) {
 	clean := path.Clean("/" + urlPath)
@@ -90,7 +90,7 @@ func (c *Config) MatchPinned(method, urlPath string) (Route, bool) {
 	for _, p := range c.Pins {
 		if (len(p.Methods) == 0 || p.Methods[strings.ToUpper(method)]) &&
 			(p.re.MatchString(urlPath) || p.re.MatchString(clean) || p.re.MatchString(bare)) {
-			pinned := Route{Pattern: p.Pattern, Lane: c.Origin, Pinned: p.Reason, Guarded: true}
+			pinned := Route{Pattern: p.Pattern, Lane: "php", Pinned: p.Reason, Guarded: true}
 			if rt, ok := c.Match(method, urlPath); ok { // the hidden rule's rate limit still applies (§30)
 				pinned.Limit = rt.Limit
 			}

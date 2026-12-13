@@ -12,7 +12,6 @@ use Tests\TestCase;
  */
 class SecurityLaneParityTest extends TestCase
 {
-    /** php, rust, go, plus node and rails when run.sh started those lanes. */
     private array $lanes = ['php', 'rust', 'go'];
 
     private string $base;
@@ -27,11 +26,6 @@ class SecurityLaneParityTest extends TestCase
         $this->base = rtrim(getenv('LANESHIFT_URL') ?: 'http://localhost:8080', '/');
         if (! @fopen($this->base.'/__laneshift/health', 'r')) {
             $this->markTestSkipped("no stack at {$this->base} (run ./run.sh)");
-        }
-        foreach (['node', 'rails'] as $extra) {
-            if (in_array($extra, (array) Http::get($this->base.'/__laneshift/fallback')->json('lanes'), true)) {
-                $this->lanes[] = $extra;
-            }
         }
         $this->jar = new CookieJar;
         $form = $this->http()->get($this->base.'/login');
@@ -59,7 +53,7 @@ class SecurityLaneParityTest extends TestCase
     /** The proxy, not the lane's own body, says who answered. */
     private function served(string $path, $r)
     {
-        preg_match('#/lane/(php|rust|go|node|rails)/#', $path, $m);
+        preg_match('#/lane/(php|rust|go)/#', $path, $m);
         $this->assertSame($m[1], $r->header('X-Laneshift-Lane'), "$path served by");
 
         return $r;
@@ -104,7 +98,7 @@ class SecurityLaneParityTest extends TestCase
             $this->assertSame(422, $r->status(), $l);
             $this->assertEquals($strip($php->json()), $strip($r->json()), "$l 422 body");
         }
-        $norm = fn (string $b) => json_decode(preg_replace('#\\\\?/lane\\\\?/(php|rust|go|node|rails)\\\\?/#', '/lane/L/', $b), true);
+        $norm = fn (string $b) => json_decode(preg_replace('#\\\\?/lane\\\\?/(php|rust|go)\\\\?/#', '/lane/L/', $b), true);
         foreach (['length', 'simple', 'cursor'] as $kind) {
             $next = "/lane/php/products/page?kind=$kind&per_page=4";
             for ($page = 1; $page <= 2; $page++) {
@@ -144,8 +138,8 @@ class SecurityLaneParityTest extends TestCase
     public function test_broadcast_from_every_lane_is_verified_by_the_receiver(): void
     {
         foreach ($this->lanes as $from) {
-            // php signs to a lane's receiver; rails only receives what it sends itself
-            foreach ($from === 'php' ? array_values(array_diff($this->lanes, ['php', 'rails'])) : [$from] as $to) {
+            // php signs to a lane's receiver
+            foreach ($from === 'php' ? array_values(array_diff($this->lanes, ['php'])) : [$from] as $to) {
                 $send = $from === 'php' ? '/lane/php/broadcast/signed' : "/lane/$from/broadcast";
                 $r = $this->post_($send, ['receiver' => $to, 'channel' => 'demo.public', 'event' => 'OrderShipped', 'message' => 'hi', 'socket_id' => null]);
                 $this->assertSame(200, $r->status(), "$from -> $to: ".$r->body());

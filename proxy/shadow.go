@@ -134,12 +134,10 @@ func shadowBaseline(cfg *Config, route Route, canary bool) string {
 	switch {
 	case canary:
 		return route.Lane
-	case route.ShadowLane != "":
-		return route.ShadowLane
-	case route.Canary != nil && route.Canary.Lane != cfg.Origin:
-		return "" // two non-origin sides: only the canary side is compared
+	case route.Canary != nil && route.Canary.Lane != "php":
+		return "" // neither side is php: only the canary side is compared
 	}
-	return cfg.Origin
+	return "php"
 }
 
 // runShadow replays the request against the baseline lane and compares it to the primary result.

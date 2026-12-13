@@ -62,7 +62,7 @@ const setFlag=async(value)=>{const name=fname.value;
  else await post('/demo/ops/flags',value===undefined?{name}:{name,value});
  await flags();};
 f50.onclick=()=>setFlag(50);fon.onclick=()=>setFlag(true);foff.onclick=()=>setFlag(false);fdel.onclick=()=>setFlag();
-fprobe.onclick=async()=>{for(const [l,u] of [['rust','/lane/rust/flags'],['go','/lane/go/features'],@if(config('laneshift.lanes.node'))['node','/lane/node/features']@endif]){show('#flag-'+l,await lane(u));}};
+fprobe.onclick=async()=>{for(const [l,u] of [['rust','/lane/rust/flags'],['go','/lane/go/features']]){show('#flag-'+l,await lane(u));}};
 (async()=>{const r=await lane(`/lane/${HERE}/maintenance`);if(r.data&&'down' in r.data)state(r.data.down);await flags();})();
 fetch('/demo/ops/data',{credentials:'same-origin'}).then(async r=>{const d=new DOMParser().parseFromString(r.ok?await r.text():'','text/html');
  for(const id of ['suggest','compose']){const el=document.getElementById(id),part=d.getElementById(id+'-part');el.className='';el.innerHTML=part?part.innerHTML:`<p class="err">HTTP ${r.status}</p>`;}});

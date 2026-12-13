@@ -6,7 +6,7 @@ use InvalidArgumentException;
 
 class RouteMap
 {
-    /** Lane names are free (rust, go, node, rails...); `php` is the origin app and is configured by `php.url`. */
+    /** Lane names are free (rust, go...); `php` is the app itself and is configured by `php.url`. */
     public const NAME = '/^[a-z][a-z0-9_-]*$/D';
 
     /**
@@ -41,9 +41,6 @@ class RouteMap
             // lane php pins a route to PHP (§29), is the stable side of a canary (§21) and a cached PHP route (§22)
             if (! isset($lanes[$r['lane'] ?? '']) && ($r['lane'] ?? null) !== 'php') {
                 $errors[] = "routes.$i.lane: '".($r['lane'] ?? '')."' is not a configured lane";
-            }
-            if (isset($r['shadow_lane']) && $r['shadow_lane'] !== 'php' && ! isset($lanes[$r['shadow_lane']])) {
-                $errors[] = "routes.$i.shadow_lane: '{$r['shadow_lane']}' is not php or a configured lane";
             }
             foreach ($r['methods'] ?? [] as $m) {
                 if (! is_string($m) || ! preg_match('/^[A-Za-z]+$/', $m)) {
@@ -203,7 +200,6 @@ class RouteMap
             'path' => $r['path'], 'lane' => $r['lane'],
             'methods' => isset($r['methods']) ? array_values(array_map('strtoupper', $r['methods'])) : null,
             'shadow' => ! empty($r['shadow']) ? true : null,
-            'shadow_lane' => $r['shadow_lane'] ?? null,
             'rate_limit' => $r['rate_limit'] ?? null,
             'pinned' => $r['pinned'] ?? null,
             'canary' => isset($r['canary']) ? self::canary($r['canary']) : null,

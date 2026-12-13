@@ -2,7 +2,16 @@
 
 ## Unreleased
 
-Re-run `php artisan laneshift:export-config` (Rails and AdonisJS adapters need no new export) and redeploy the proxy
+### Removed (breaking): Rails, AdonisJS and the "any to any" options
+
+laneshift is for Laravel with Rust, Go and PHP lanes. The removed code is kept on the `archive/rails-adonis` branch.
+
+- The Rails and AdonisJS adapters (`adapters/`), the demo's Rails and AdonisJS lanes and their lane pills.
+- The proxy's top-level `origin` setting: the app is always the `php` lane. `GET /__laneshift/fallback` no longer
+  returns `origin`.
+- The route option `shadow_lane` and the `laneshift:matrix` command.
+
+Re-run `php artisan laneshift:export-config` and redeploy the proxy
 and lanes together.
 
 ### Action needed: the Redis prefix in `CACHE_PREFIX`
@@ -22,20 +31,14 @@ applied twice: visitors read as guests, and cache, flags, canary state and rate-
 
 ### "Log out other devices" reaches the lanes
 
-Where the app uses `AuthenticateSession` (exported as `session.authenticate_session`), Rust, Go and Ruby lanes now
+Where the app uses `AuthenticateSession` (exported as `session.authenticate_session`), Rust and Go lanes now
 compare the session's `password_hash_web` with the user's password on every request that reads a logged-in session:
 one query on the users table. A mismatch reads as a guest; the lane does not touch the session.
 
 - Those lanes need the database (`DATABASE_URL`), also with Redis sessions. Go on PostgreSQL without the helpers: set
   `Sessions.Placeholder = laneshift.PgPlaceholder`.
 - With a custom user provider the export cannot name the table, and logged-in users read as guests.
-- A session made before its password hash was stored reads as a guest until the origin serves it once.
-
-### AdonisJS `createLaravel` (breaking)
-
-- Pass `readPassword` (the user's row), or `authenticateSession: false` if the app does not use `AuthenticateSession`.
-  Without one of them it now throws.
-- New `cacheRedis` for Laravel's cache database; defaults to `redis`.
+- A session made before its password hash was stored reads as a guest until Laravel serves it once.
 
 ### Go lanes and JSON sessions
 

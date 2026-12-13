@@ -69,49 +69,44 @@ func TestAuthRoutesNeverReachALane(t *testing.T) {
 	authPaths := append(fix.Auth, fix.Spellings...)
 	catchAll := `{"path":"/*","lane":"rust"}`
 	explicit := `{"path":"/login*","lane":"rust"},{"path":"/logout","lane":"go"},{"path":"/session*","lane":"rust","rate_limit":{"max":100000,"window":60}},{"path":"/*","lane":"go"}`
-	// canary and shadow on a route that itself says "the origin": the pin must beat both
-	canary := func(o string) string {
-		return fmt.Sprintf(`{"path":"/*","lane":%q,"canary":{"percent":100,"lane":"rust","sticky":"none"}}`, o)
+	// canary and shadow on a route that itself says php: the pin must beat both
+	canary := `{"path":"/*","lane":"php","canary":{"percent":100,"lane":"rust","sticky":"none"}}`
+	up, rust, golang := countedLane(t, "php", 200), countedLane(t, "rust", 200), countedLane(t, "go", 200)
+	lanes := map[string]string{"php": up.URL, "rust": rust.URL, "go": golang.URL}
+	cases := map[string]struct {
+		routes, extra string
+		hdr           []string
+		mod           func(*Proxy)
+	}{
+		"catch-all rule":  {routes: catchAll},
+		"explicit rules":  {routes: explicit},
+		"canary":          {routes: canary},
+		"shadow":          {routes: `{"path":"/*","lane":"rust","shadow":true}`, extra: `,"shadow":{"sample":1,"report":"` + t.TempDir() + `/s.jsonl"}`},
+		"cache":           {routes: `{"path":"/*","lane":"rust","cache":{"ttl":60}}`},
+		"fallback lane":   {extra: `,"fallback_lane":"rust","fallback_failover":"go"`},
+		"redis override":  {mod: func(p *Proxy) { p.fb.override, p.fb.at = "rust", time.Now().Add(time.Hour) }},
+		"visitor cookie":  {extra: `,"fallback_cookie":"laneshift_lane"`, hdr: []string{"Cookie", "laneshift_lane=go"}},
+		"forced lane":     {extra: `,"allow_force_lane":true`, hdr: []string{forceLaneHeader, "rust"}},
+		"forced catchall": {routes: catchAll, extra: `,"allow_force_lane":true`, hdr: []string{forceLaneHeader, "go"}},
+		"exported junk":   {routes: catchAll, extra: `,"pins":[]`},
 	}
-	for _, origin := range []string{"php", "rails", "node"} {
-		up, rust, golang := countedLane(t, origin, 200), countedLane(t, "rust", 200), countedLane(t, "go", 200)
-		lanes := map[string]string{origin: up.URL, "rust": rust.URL, "go": golang.URL}
-		base := fmt.Sprintf(`,"origin":%q`, origin)
-		cases := map[string]struct {
-			routes, extra string
-			hdr           []string
-			mod           func(*Proxy)
-		}{
-			"catch-all rule":  {routes: catchAll},
-			"explicit rules":  {routes: explicit},
-			"canary":          {routes: canary(origin)},
-			"shadow":          {routes: fmt.Sprintf(`{"path":"/*","lane":%q,"shadow":true,"shadow_lane":"go"}`, origin), extra: `,"shadow":{"sample":1,"report":"` + t.TempDir() + `/s.jsonl"}`},
-			"cache":           {routes: `{"path":"/*","lane":"rust","cache":{"ttl":60}}`},
-			"fallback lane":   {extra: `,"fallback_lane":"rust","fallback_failover":"go"`},
-			"redis override":  {mod: func(p *Proxy) { p.fb.override, p.fb.at = "rust", time.Now().Add(time.Hour) }},
-			"visitor cookie":  {extra: `,"fallback_cookie":"laneshift_lane"`, hdr: []string{"Cookie", "laneshift_lane=go"}},
-			"forced lane":     {extra: `,"allow_force_lane":true`, hdr: []string{forceLaneHeader, "rust"}},
-			"forced catchall": {routes: catchAll, extra: `,"allow_force_lane":true`, hdr: []string{forceLaneHeader, "go"}},
-			"exported junk":   {routes: catchAll, extra: `,"pins":[]`},
-		}
-		for name, tc := range cases {
-			srv, p := newProxyServer(t, tc.routes, lanes, base+tc.extra, tc.mod)
-			for _, path := range authPaths {
-				for _, m := range []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"} {
-					before := rust.hits.Load() + golang.hits.Load()
-					resp := authReq(t, m, srv.URL+path, tc.hdr...)
-					p.wg.Wait() // shadow replays run after the response
-					if got := rust.hits.Load() + golang.hits.Load(); got != before || resp.Header.Get("X-Laneshift-Lane") != origin || resp.Header.Get("X-Laneshift-Pinned") != "auth" {
-						t.Fatalf("origin %s, %s: %s %s reached a lane (lane=%q pinned=%q hits %d->%d)", origin, name, m, path,
-							resp.Header.Get("X-Laneshift-Lane"), resp.Header.Get("X-Laneshift-Pinned"), before, got)
-					}
+	for name, tc := range cases {
+		srv, p := newProxyServer(t, tc.routes, lanes, tc.extra, tc.mod)
+		for _, path := range authPaths {
+			for _, m := range []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"} {
+				before := rust.hits.Load() + golang.hits.Load()
+				resp := authReq(t, m, srv.URL+path, tc.hdr...)
+				p.wg.Wait() // shadow replays run after the response
+				if got := rust.hits.Load() + golang.hits.Load(); got != before || resp.Header.Get("X-Laneshift-Lane") != "php" || resp.Header.Get("X-Laneshift-Pinned") != "auth" {
+					t.Fatalf("%s: %s %s reached a lane (lane=%q pinned=%q hits %d->%d)", name, m, path,
+						resp.Header.Get("X-Laneshift-Lane"), resp.Header.Get("X-Laneshift-Pinned"), before, got)
 				}
 			}
 		}
 	}
 }
 
-// Failover: with the origin failing, an auth GET is an error, never a lane's answer.
+// Failover: with PHP failing, an auth GET is an error, never a lane's answer.
 func TestAuthRoutesDoNotFailOver(t *testing.T) {
 	up, rust := countedLane(t, "php", 500), countedLane(t, "rust", 200)
 	srv, _ := newProxyServer(t, "", map[string]string{"php": up.URL, "rust": rust.URL}, `,"fallback_failover":"rust"`, nil)
@@ -122,21 +117,21 @@ func TestAuthRoutesDoNotFailOver(t *testing.T) {
 	}
 }
 
-func TestAuthRoutesWebSocketUpgradeStaysOnOrigin(t *testing.T) {
+func TestAuthRoutesWebSocketUpgradeStaysOnPHP(t *testing.T) {
 	up, rust := countedLane(t, "php", 200), countedLane(t, "rust", 200)
 	srv, _ := newProxyServer(t, `{"path":"/*","lane":"rust"}`, map[string]string{"php": up.URL, "rust": rust.URL}, "", nil)
 	wsDial(t, srv.URL, "/login")
 	if rust.hits.Load() != 0 || up.hits.Load() != 1 {
-		t.Fatalf("upgrade: rust %d origin %d", rust.hits.Load(), up.hits.Load())
+		t.Fatalf("upgrade: rust %d php %d", rust.hits.Load(), up.hits.Load())
 	}
 }
 
-// An origin's custom auth path (exported with reason "auth") is protected like the built-ins.
+// An app's custom auth path (exported with reason "auth") is protected like the built-ins.
 func TestExportedAuthPins(t *testing.T) {
 	up, rust := countedLane(t, "php", 200), countedLane(t, "rust", 200)
 	srv, _ := newProxyServer(t, `{"path":"/*","lane":"rust"}`, map[string]string{"php": up.URL, "rust": rust.URL},
 		`,"allow_force_lane":true,"pins":[{"path":"/Konto/anmelden","reason":"auth"}]`, nil)
-	// Rails serves `.format`, PHP front controllers serve `/index.php/...`
+	// Also with a `.format` suffix and behind `/index.php/...`
 	for _, path := range []string{"/Konto/anmelden", "/konto/anmelden/", "//Konto//anmelden", "/konto/anmelden.json", "/index.php/konto/anmelden"} {
 		authReq(t, "POST", srv.URL+path)
 		authReq(t, "POST", srv.URL+path, forceLaneHeader, "rust")

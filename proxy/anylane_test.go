@@ -9,7 +9,7 @@ import (
 func TestShadowBaselineBetweenAnyTwoLanes(t *testing.T) {
 	c, err := ParseConfig([]byte(`{"lanes":{"rust":{"url":"http://r"},"go":{"url":"http://g"}},"routes":[
 		{"path":"/a","lane":"rust","shadow":true,"canary":{"percent":5,"lane":"go"}},
-		{"path":"/b","lane":"go","shadow":true,"shadow_lane":"rust"},
+		{"path":"/b","lane":"go","shadow":true},
 		{"path":"/c","lane":"rust","shadow":true,"canary":{"percent":5,"lane":"php"}}]}`), "http://p")
 	if err != nil {
 		t.Fatal(err)
@@ -19,20 +19,10 @@ func TestShadowBaselineBetweenAnyTwoLanes(t *testing.T) {
 		rt     Route
 		canary bool
 		want   string
-	}{{a, true, "rust"}, {a, false, ""}, {b, false, "rust"}, {rev, true, "rust"}, {rev, false, "php"}} {
+	}{{a, true, "rust"}, {a, false, ""}, {b, false, "php"}, {rev, true, "rust"}, {rev, false, "php"}} {
 		if got := shadowBaseline(c, tc.rt, tc.canary); got != tc.want {
 			t.Errorf("case %d: baseline %q, want %q", i, got, tc.want)
 		}
-	}
-}
-
-func TestNonPHPOriginOwnsPinsAndUnmatched(t *testing.T) {
-	c, err := ParseConfig([]byte(`{"origin":"rails","lanes":{"go":{"url":"http://g"}},"routes":[{"path":"/*","lane":"go"}],"pins":[{"path":"/admin*"}]}`), "http://rails")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rt, _ := c.MatchPinned("GET", "/admin"); rt.Lane != "rails" || c.FallbackLane != "rails" || c.Lanes["php"] != nil {
-		t.Errorf("pin lane %q fallback %q lanes %v", rt.Lane, c.FallbackLane, c.Lanes)
 	}
 }
 

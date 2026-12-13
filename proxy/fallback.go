@@ -139,7 +139,7 @@ func (p *Proxy) fallbackStatus(cfg *Config, w http.ResponseWriter, r *http.Reque
 	sort.Strings(lanes)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(map[string]any{"lane": lane, "source": source, "configured": cfg.FallbackLane, "cookie": cfg.FallbackCookie, "lanes": lanes, "origin": cfg.Origin,
+	_ = json.NewEncoder(w).Encode(map[string]any{"lane": lane, "source": source, "configured": cfg.FallbackLane, "cookie": cfg.FallbackCookie, "lanes": lanes,
 		"failover": cfg.FallbackFailover, "failovers": n, "served": served})
 }
 
@@ -177,10 +177,10 @@ func (p *Proxy) checkFallbackHealth(cfg *Config, lane string, wait time.Duration
 	}
 }
 
-// checkFallback gates startup (wait=fallbackStartupWait) and reloads (wait=0): the origin is never checked, --force skips it.
+// checkFallback gates startup (wait=fallbackStartupWait) and reloads (wait=0): PHP is never checked, --force skips it.
 func (p *Proxy) checkFallback(cfg *Config, wait time.Duration) error {
 	lane, _ := p.effectiveFallback(cfg, nil)
-	if p.Force || lane == cfg.Origin {
+	if p.Force || lane == "php" {
 		return nil
 	}
 	return p.checkFallbackHealth(cfg, lane, wait)

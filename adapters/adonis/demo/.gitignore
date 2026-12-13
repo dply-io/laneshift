@@ -1,7 +1,0 @@
-node_modules
-tmp
-.env
-build
-lanes/rust/target
-database/schema.ts
-.adonisjs

@@ -1,40 +1,3 @@
-## Rails lane (ws27-demo-rails-lane)
-
-Code: `demo/lanes/rails` (a small Rails 8.1 app) on the Laravel formats in `adapters/rails/lib/laneshift`. Optional: without Ruby >= 3.2,
-`demo/run.sh` leaves the lane out of the route map and the header switch.
-
-| what | status |
-|---|---|
-| health, `/__laneshift/health` | ok |
-| exported demo pages, `/build`, `/shared`, `/demo/*.css\|js`, site, docs | ok (same bytes as PHP, `ServeAllParityTest`) |
-| `/shop`, `/shop/{slug}`, `/cart`, `/checkout`, `/order/{id}` | rendered by Rails (`LaneParityTest`) |
-| session | Laravel's: same user, cart and CSRF token. The only write is Inertia's flash data and errors |
-| queue | worker for `record_event` and `fulfil_order`; pushes to every lane, and every lane can push to `rails` |
-| cache, `remember`, locks, rate limit, feature flags | Laravel's own keys and values, readable both ways |
-| crypt, encrypted cookies, hash, signed URLs, Sanctum-style tokens | made in one lane, accepted in the other |
-| validation, resources and pagination | same bodies as PHP (`SecurityLaneParityTest`) |
-| products, search, export, info, trace, logs, ping | ok |
-| maintenance mode | honours `php artisan down`: its own endpoints answer 503, everything else is left to PHP |
-| canary state, response-cache tags, `rcache` | ok |
-| uploads, signed file links, S3 presign | ok, on Laravel's `public` and `local` disks |
-| SSE, WebSocket echo, broadcast + its Pusher-protocol socket | ok (subscribers live in the lane process; no Reverb) |
-| `/demo/inertia` | rendered by Rails, same page object as PHP |
-
-Handed to PHP (307 to `/lane/php/...`, and PHP is named as the answering lane):
-
-- `/lane/rails/widgets/inertia` (the Inertia protocol widget) and `/lane/rails/canary/failing`
-- `hash/check` of an argon2 hash (no argon2 in this app)
-- `validate` with an email address that is neither plainly valid nor plainly invalid
-- any other `/lane/rails/...` path
-
-Anything outside `/lane/rails/` that Rails does not serve answers 501, so the proxy retries the GET on PHP; POSTs
-outside `/lane/*` are pinned to PHP.
-
-Limits: the Rails socket only receives what Rails itself broadcasts (nothing sent from PHP, Rust or Go). The
-`signature_verified` in a broadcast reply is the sender re-computing its own HMAC, as on the PHP side: no separate
-receiver checks it. A session holding a PHP enum cannot be rewritten by Rails (the Inertia page would 500; the demo
-stores none). The Rust and Go queue endpoints accept `rails` even when the lane was skipped; such a job waits.
-
 ## Go lane (ws15-parity-go)
 
 All through the proxy, `X-Laneshift-Lane: go`. Same shapes as Rust/PHP. Code: `demo/lanes/go/parity.go`.
@@ -214,32 +177,3 @@ Served by Rust and Go when the visitor's `laneshift_lane` cookie picks them; `te
 | `/demo/contracts` | exported shell; `GET /demo/contracts/data?op=` (the JSON PHP produced at `demo:export-pages` time) | `POST /matrix` and `/break`: `laneshift:contracts:test` / `diff` are PHP tools |
 | `/demo/inertia` | `GET /demo/inertia` (lane's own Inertia handler), `POST /lane/<lane>/inertia/items`, `/build/*` | `/demo/inertia/start`: creates the Laravel session |
 | `/demo/livewire` | exported shell; search and CSRF calls go to the lane that built the page | `GET /demo/livewire/counter` + `/livewire/*`: PHP renders the component and signs its state for the request's origin |
-
-## AdonisJS lane (`demo/lanes/node`)
-
-An AdonisJS 7 app on the Laravel state, read with `adapters/adonis/package/laravel.js`. The lane key is `node`
-(`X-Laneshift-Lane: node`); the header switch calls it AdonisJS. `demo/run.sh` starts it only with Node 24+ and npm,
-and only then is it in the lane list.
-
-| page or endpoint | answered by node | still answered by PHP |
-|---|---|---|
-| exported demo pages, static files, docs, site | yes | pinned routes, as for every lane |
-| `/shop`, `/shop/{slug}`, `/cart`, `/checkout`, `/order/{id}` | rendered natively, same bytes as Blade; `node` queue worker | unknown slug (node answers 503, PHP's 404 is served) |
-| session, CSRF, cache, lock, queue, rate limit, trace, logs | `/lane/node/{session,csrf,cache,cache/forget,cache/remember,lock,queue,limited,rate-limit,trace,logs}` | |
-| products, search, exports, resources | `/lane/node/{products,products/page,search,api/products,api/v2/products,export/products.{csv,json}}` | |
-| signed URLs, Crypt, cookies, Hash, validation | `/lane/node/{signed/*,crypt/*,hash/*,validate}` | |
-| storage, S3 presign | `/lane/node/{upload,uploads,uploads/delete,signed/{path},s3/presign}` | |
-| flags, maintenance, canary, response cache | `/lane/node/{features,flags,maintenance,canary/*,rcache/*,tagged}`, `/demo/canary-live/hit-node` | maintenance down/up runs `php artisan` from the lane |
-| Sanctum | `/lane/node/{tokens,whoami,protected,me,me/export}` | |
-| SSE, WebSocket echo, broadcasting (sender and Pusher receiver) | `/lane/node/{sse,ws,broadcast,broadcast/*}` | |
-| Inertia | `/demo/inertia`, `/lane/node/inertia`, `POST .../items` | `POST /demo/inertia/items` |
-| info | `/lane/node/{info,ping}` | |
-| any other `/lane/node/*` | | 307 to `/lane/php/*`; the badge says php |
-
-Not offered for node (the pages show PHP, Rust and Go only, or the Go/Rust-named variants redirect):
-`/lane/node/{round3,resources,storage/*,broadcast/event,broadcast/received}`, the contracts and Inertia widgets,
-Livewire, and the header art (diorama) has no node block.
-
-Formats a lane writes (Crypt, cookies, signed URLs, queue payloads, locks, RateLimiter, session flash) are in
-`adapters/adonis/package/laravel_formats.js`; `tests/Feature/NodeLaneParityTest.php` checks them against Laravel.
-Signed URLs are keyed with the `APP_KEY` string as configured (`base64:...`), everything else with its decoded bytes.

@@ -30,7 +30,6 @@ Thumbs.db
 !/storage/laneshift/.gitkeep
 /lanes/*/target
 /lanes/*/bin
-!/lanes/node/bin
 /public/docs
 /.run
 /composer.lock

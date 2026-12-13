@@ -11,7 +11,7 @@
 <li><b>Tamper</b>Open the signed link, then open it with a changed signature.</li>
 </x-steps>
 
-<div class="row"><label>Lane <select id="lane" aria-label="Lane that handles the actions below"><option>php</option><option>rust</option><option>go</option>@foreach (array_slice(\App\Support\Lane::all(), 3) as $l)<option>{{ $l }}</option>@endforeach</select></label> <span class="mut">upload, delete, signed links and presign go through this lane; the proxy's <code>X-Laneshift-Lane</code> header says who really answered.</span></div>
+<div class="row"><label>Lane <select id="lane" aria-label="Lane that handles the actions below"><option>php</option><option>rust</option><option>go</option></select></label> <span class="mut">upload, delete, signed links and presign go through this lane; the proxy's <code>X-Laneshift-Lane</code> header says who really answered.</span></div>
 
 <h2>1. Upload an image</h2>
 <div class="row"><input id="file" type="file" accept="image/png,image/jpeg,image/gif,image/webp" aria-label="Image"> <button id="up">Upload</button></div>
@@ -20,7 +20,7 @@
 <h2>2. The same disk, seen by all three lanes</h2>
 <div class="row"><button id="refresh" class="alt">Refresh the lists</button></div>
 <div class="lanecols">
-  @foreach (['php' => "Storage::disk('public')->files('uploads')", 'rust' => "Disk::list(\"uploads\")", 'go' => "disk.List(\"uploads\")"] + (config('laneshift.lanes.node') ? ['node' => "readdirSync('storage/app/public/uploads')"] : []) + (config('laneshift.lanes.rails') ? ['rails' => 'Dir.glob("uploads/*")'] : []) as $l => $code)
+  @foreach (['php' => "Storage::disk('public')->files('uploads')", 'rust' => "Disk::list(\"uploads\")", 'go' => "disk.List(\"uploads\")"] as $l => $code)
   <div class="card"><span class="badge {{ $l }}">listed by {{ $l }}</span> <code>{{ $code }}</code><div id="list-{{ $l }}" class="out"><span class="mut">loading…</span></div></div>
   @endforeach
 </div>

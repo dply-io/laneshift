@@ -58,8 +58,7 @@ class FrameworkPagesParityTest extends TestCase
     public function test_pages_under_each_fallback_lane(): void
     {
         $data = [];
-        $rails = in_array('rails', (array) \Illuminate\Support\Facades\Http::get($this->base.'/__laneshift/fallback')->json('lanes'), true);
-        foreach (['php', 'rust', 'go', ...($rails ? ['rails'] : [])] as $lane) {
+        foreach (['php', 'rust', 'go'] as $lane) {
                 $this->switchTo($lane);
 
                 // contracts: shell and code panels from the lane, matrix and break from PHP

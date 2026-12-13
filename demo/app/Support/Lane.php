@@ -10,10 +10,10 @@ class Lane
     {
         $p = '/'.ltrim(request()->path(), '/');
 
-        return preg_match('#^/lane/(php|rust|go|rails)(/.*)$#', $p, $m) ? [$m[1], $m[2]] : ['php', $p];
+        return preg_match('#^/lane/(php|rust|go)(/.*)$#', $p, $m) ? [$m[1], $m[2]] : ['php', $p];
     }
 
-    /** php plus every configured lane (an optional one is left out when its toolchain is missing). */
+    /** php plus every configured lane. */
     public static function all(): array
     {
         return ['php', ...array_keys(config('laneshift.lanes'))];

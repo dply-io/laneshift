@@ -14,14 +14,14 @@
 
   <h2>Sign a download link</h2>
 <p class="sec-sub">PHP signs with <code>URL::temporarySignedRoute</code>; Rust with <code>Signed::make</code>; Go with <code>Signed.Make</code>. The result is the same kind of link.</p>
-    <div class="row">signer: <select id="signer"><option>rust</option><option>go</option><option>php</option>@foreach (array_slice(\App\Support\Lane::all(), 3) as $l)<option>{{ $l }}</option>@endforeach</select>
+    <div class="row">signer: <select id="signer"><option>rust</option><option>go</option><option>php</option></select>
      file: <input id="fname" value="report.txt" size="14" aria-label="File name"> valid for <input id="ttl" type="number" value="20" min="1" max="3600" style="width:5em" aria-label="Seconds"> s
      <button id="sign">Sign</button></div>
     <div id="signed" class="card out"><span class="mut">nothing signed yet</span></div>
   
   <h2>Verify it, then tamper</h2>
 <p class="sec-sub">All three lanes follow the same rules (<code>hasValidSignature</code>). Changing the file name breaks the stamp, so the second button should shake red.</p>
-    <div class="row">verifier: <select id="verifier"><option>php</option><option>rust</option><option>go</option>@foreach (array_slice(\App\Support\Lane::all(), 3) as $l)<option>{{ $l }}</option>@endforeach</select>
+    <div class="row">verifier: <select id="verifier"><option>php</option><option>rust</option><option>go</option></select>
      <button id="verify">Verify the link</button> <button id="tamper" class="alt">Change the file name, then verify</button> <button id="dl" class="alt">Open the real download route</button></div>
     <div id="vout" class="card out"><span class="mut">sign a link first</span></div>
   

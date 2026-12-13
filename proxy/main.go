@@ -55,7 +55,7 @@ func watchConfig(ctx context.Context, p *Proxy, path, php string, every time.Dur
 func main() {
 	listen := flag.String("listen", "127.0.0.1:8080", "address to listen on")
 	cfgPath := flag.String("config", "storage/laneshift/config.json", "path to exported route map")
-	php := flag.String("php", "http://127.0.0.1:8000", "origin app URL (used if the config has no lane for the origin)")
+	php := flag.String("php", "http://127.0.0.1:8000", "PHP lane URL (used if config has no lanes.php)")
 	every := flag.Duration("reload-interval", time.Second, "config change poll interval")
 	redisURL := flag.String("redis", os.Getenv("REDIS_URL"), "Redis URL for the edge rate limit (default $REDIS_URL, on the exported cache database; else rate_limit.redis in the config)")
 	prefix := flag.String("cache-prefix", "", "Laravel CACHE_PREFIX, without the Redis prefix (default $CACHE_PREFIX, else rate_limit.prefix, else the exported cache.prefix)")

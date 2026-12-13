@@ -83,7 +83,7 @@ Artisan::command('demo:export-pages', function () {
         ['prefix' => '/site/', 'dir' => $site, 'index' => 'index.html'],
         ['prefix' => '/docs/', 'dir' => "$root/docs/.vitepress/dist", 'docs' => true],
     ];
-    // the Rails lane has no xxh128, which Inertia's asset version is
+    // Inertia's asset version, computed here once so the lanes send the same value
     $manifest['inertia_version'] = (string) app(App\Http\Middleware\HandleInertiaDemo::class)->version(Request::create('/demo/inertia'));
     file_put_contents("$dir/manifest.json", json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
     $this->info('exported '.count($manifest['pages']).' pages x 2 to '.$dir);
