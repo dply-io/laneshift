@@ -4,6 +4,8 @@ Send a small share of one route to Rust or Go first, and pull it back automatica
 
 ## Do this
 
+First: [Before you start](/quick-start#before-you-start).
+
 ::: code-group
 ```php [PHP]
 // config/laneshift.php

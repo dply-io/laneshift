@@ -4,6 +4,8 @@ The proxy keeps a copy of a page and answers the next visitor without calling yo
 
 ## Do this
 
+First: [Before you start](/quick-start#before-you-start).
+
 Turn it on for a route, then run `php artisan laneshift:export-config`:
 
 ```php

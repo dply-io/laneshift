@@ -26,8 +26,7 @@ export const steps = (l) => [
 cd shop
 ${INSTALL}
 php artisan laneshift:install
-# any folder on your PATH
-(cd vendor/dply-io/laneshift/proxy && go build -o ~/.local/bin/laneshift-proxy .)`],
+(cd vendor/dply-io/laneshift/proxy && go build -o ~/.local/bin/laneshift-proxy .)   # any directory on your PATH`],
   [`In config/laneshift.php, change “lanes” and “routes” to`, routeMap(l)],
   ['Start PHP, the lane and the proxy', 'php artisan laneshift:dev'],
   ['Try it, in a second terminal', CURL(l)],

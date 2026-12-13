@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Validation')
 @section('content')
-<x-pb.page eyebrow="Forms" title="Validation, 422 included" :lanes="['php','rust','go']" mod="pb-forms" docs="/docs/features/validation-rust" docs-label="Validation" next="/demo/resources" next-label="Resources and pagination"
+<x-pb.page eyebrow="Forms" title="Validation, 422 included" :lanes="['php','rust','go']" mod="pb-forms" docs="/docs/features/validation" docs-label="Validation" next="/demo/resources" next-label="Resources and pagination"
   :terms="['validation rules' => 'A list like <code>required|string|min:2</code> that says what a form field must look like.', '422' => 'The answer for &ldquo;I understood you, but your data is not acceptable&rdquo;. It carries one message per broken field.', 'unique' => 'A rule that checks the database, so a value (like the slug) cannot be used twice.']">
 <x-slot:promise>One set of rules, three lanes. Break the form, watch each failed field pop up as a chip, and compare Rust&rsquo;s and Go&rsquo;s answers with PHP&rsquo;s.</x-slot:promise>
 

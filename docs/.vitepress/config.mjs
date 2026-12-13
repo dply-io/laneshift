@@ -30,6 +30,26 @@ function publishMarkdown({ srcDir, outDir }) {
   fs.writeFileSync(path.join(outDir, 'llms-full.txt'), pages.map((p) => `<!-- ${url(p.rel)} -->\n${p.text.trim()}\n`).join('\n---\n\n'))
 }
 
+// pages that were merged away: plain HTML files at the old URLs, so they redirect on any static host
+const moved = {
+  'frameworks/laravel': '/quick-start',
+  'features/helpers': '/reference/helpers',
+  'features/broadcasting': '/features/storage#broadcasting',
+  'features/storage-broadcasting': '/features/storage',
+  'features/response-cache-tags': '/features/response-cache',
+  'features/validation-rust': '/features/validation',
+  'features/signed-urls-rust': '/features/signed-urls',
+  'features/resources-rust': '/features/resources',
+  'features/crypt-hash-rust': '/features/crypt-hash',
+}
+function redirects({ outDir }) {
+  for (const [from, to] of Object.entries(moved)) {
+    const url = `/docs${to}`, [bare, hash] = url.split('#'), file = path.join(outDir, `${from}.html`)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, `<!DOCTYPE html><meta charset="utf-8"><title>Moved</title><link rel="canonical" href="${bare}"><script>location.replace('${bare}' + (location.hash || '${hash ? '#' + hash : ''}'))</script><meta http-equiv="refresh" content="0; url=${url}"><p>This page moved to <a href="${url}">${url}</a>.</p>\n`)
+  }
+}
+
 // the feature groups: also the header's Features menu and the demo menu's group labels
 const features = JSON.parse(fs.readFileSync(new URL('../../site/public/shared/features.json', import.meta.url), 'utf8'))
 
@@ -40,11 +60,11 @@ const group = (icon, label) => `<span class="ls-g" data-i="${icon}"></span>${lab
 const titles = Object.fromEntries(features.groups.flatMap((g) => g.features.map((f) => [f.slug, f.title])))
 const feat = (slug) => ({ text: titles[slug] ?? assert.fail(`no feature ${slug}`), link: `/features/${slug}` })
 const page = (text, link) => ({ text, link })
-const job = (icon, label, items) => ({ text: group(icon, label), collapsed: false, items })
+const job = (icon, label, items) => ({ text: group(icon, label), collapsed: true, items })
 
 export default defineConfig({
   srcExclude: internal,
-  buildEnd: publishMarkdown,
+  buildEnd: (site) => { publishMarkdown(site); redirects(site) },
   title: 'laneshift',
   description: 'Serve selected Laravel routes from Rust or Go, behind one domain.',
   base: '/docs/',
@@ -69,35 +89,28 @@ export default defineConfig({
     ],
     search: { provider: 'local' },
     sidebar: [
-      { text: 'Start', collapsed: false, items: [
+      { text: 'Start', collapsed: true, items: [
         page('Introduction', '/'), page('Quick start', '/quick-start'), page('Concepts', '/concepts'), page('Playground', '/playground'),
-        page('Laravel', '/frameworks/laravel'),
         page('Send work', '/send-work'),
       ]},
       job('route-map', 'Move a route', [
         page('Migration guide', '/migration'), feat('make-lane'), feat('scaffolding'), feat('route-map'), page('Dev server', '/features/dev'), feat('proxy'),
+        feat('validation'), feat('resources'), feat('inertia'), feat('livewire'), feat('contracts'), feat('streaming'),
       ]),
-      job('sessions', 'Share login and data', [
+      job('sessions', 'Share data', [
         feat('sessions'), feat('sanctum'), feat('cache'), feat('queue'), feat('models'), feat('storage'),
+        feat('signed-urls'), feat('crypt-hash'), feat('rate-limit'),
       ]),
-      job('shadow', 'Roll out safely', [
+      job('shadow', 'Roll out', [
         feat('shadow'), feat('canary'), feat('flags-maintenance'), feat('fallback-lane'),
       ]),
-      job('signed-urls', 'Match Laravel', [
-        feat('validation'), feat('resources'), feat('signed-urls'), feat('crypt-hash'), feat('rate-limit'), feat('inertia'), feat('livewire'), feat('contracts'),
+      job('compose', 'Operate', [
+        feat('doctor'), feat('health'), feat('tracing'), feat('console'), feat('compose'), feat('bench'), feat('response-cache'),
+        page('Troubleshooting', '/troubleshooting'),
       ]),
-      job('bench', 'Make it fast', [
-        feat('bench'), feat('response-cache'), feat('streaming'),
-      ]),
-      job('compose', 'Operate it', [
-        feat('doctor'), feat('health'), feat('tracing'), feat('console'), feat('compose'), page('Troubleshooting', '/troubleshooting'),
-      ]),
-      { text: 'All features', collapsed: true, items: features.groups.map((g) => (
-        { text: group(g.icon, g.label), collapsed: true, items: g.features.map((f) => feat(f.slug)) }
-      ))},
       { text: 'Reference', collapsed: true, items: [
         page('Commands', '/reference/commands'), page('Rust API', '/reference/rust'), page('Go API', '/reference/go'),
-        page('Helpers', '/reference/helpers'), page('Compatibility & gotchas', '/compatibility'),
+        page('Helpers', '/reference/helpers'), page('Compatibility & gotchas', '/compatibility'), page('Icons', '/icons'),
       ]},
     ],
     outline: false, // replaced by the sticky OutlineBar at the top of each page (theme/OutlineBar.vue)

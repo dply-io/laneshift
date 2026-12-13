@@ -54,7 +54,7 @@ func limited(mux *http.ServeMux, cache *laneshift.Cache, products http.Handler) 
 ```
 :::
 
-Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel. Nothing exports them for you. The key prefixes (`redis.prefix`, `cache.prefix`) and the Redis database come from `export-config`; without it, lanes read `REDIS_PREFIX` and `CACHE_PREFIX`. If the prefixes differ, each side counts alone.
+If the key prefixes differ, each side counts alone. For the shared keys and the export, see [Before you start](/quick-start#before-you-start).
 
 ## Check it works
 

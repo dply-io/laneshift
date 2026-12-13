@@ -412,7 +412,7 @@
                 "rust",
                 "go"
             ],
-            "docs": "features/broadcasting",
+            "docs": "features/storage",
             "glyph": "broadcasting"
         },
         {

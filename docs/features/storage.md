@@ -4,7 +4,7 @@ A Rust or Go lane can use the same files as Laravel and send the same live event
 
 ## Do this
 
-Run `php artisan laneshift:export-config` so the lanes get your disks and broadcast settings. Then save a file and send an event:
+Run `php artisan laneshift:export-config` so the lanes get your disks and broadcast settings. Then save a file and send an event (for the shared keys, see [Before you start](/quick-start#before-you-start)):
 
 ::: code-group
 ```php [PHP]
