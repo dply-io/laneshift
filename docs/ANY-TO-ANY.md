@@ -8,7 +8,7 @@ code and other documents point to its section numbers.)
 | Word | Meaning |
 |---|---|
 | lane | an HTTP server with a name and a URL. All lanes are peers to the proxy. |
-| stable / canary | the two sides of a canary route. Any two lanes. |
+| stable / canary | the two sides of a canary route. One side is `php`. |
 | baseline | the lane a shadow replay is compared against. |
 
 ## 1. Open gaps
@@ -19,8 +19,7 @@ code and other documents point to its section numbers.)
 | 9 | Lanes read sessions but cannot do login, logout or CSRF minting. Rust/Go write only Redis sessions, and only for Inertia flash/errors | `crates/`, `go/` | a session write contract (section 3); until then these are `session-write` capabilities only Laravel has |
 | 10 | Rust and Go helpers differ: Rust feature flags are read-only, Go writes them | `demo/lanes/PARITY.md` | the conformance suite (section 6) lists every contract item per implementation |
 | 11 | Code generators know `rust`/`go`: `make:lane`, `compose`, `models`, contracts codegen | `src/Commands`, `src/Compose`, `src/Contracts` | one generator entry per runtime |
-| 12 | `#[Lane]` and `#[Contract]` cannot set `shadow_lane` | `src/Attributes` | add the argument |
-| 13 | UI names lanes: console colors (unknown lanes show as grey, not broken), canary pages, `bench` | `proxy/console.html`, `demo/`, `proxy/cmd/bench` | render from `/__laneshift/fallback` and `/__laneshift/stats` lane lists |
+| 12 | UI names lanes: console colors (unknown lanes show as grey, not broken), canary pages, `bench` | `proxy/console.html`, `demo/`, `proxy/cmd/bench` | render from `/__laneshift/fallback` and `/__laneshift/stats` lane lists |
 
 ## 2. Config: N lanes, declared
 
@@ -31,11 +30,11 @@ code and other documents point to its section numbers.)
     "rust": {"url": "http://127.0.0.1:7001", "capabilities": ["session-read", "cache", "database"]},
     "go":   {"url": "http://127.0.0.1:7002", "capabilities": ["session-read", "cache", "database", "queue", "sse", "websocket"]}
   },
-  "routes": [{"path": "/api/*", "lane": "go", "shadow": true, "shadow_lane": "rust", "requires": ["session-read", "database"]}]
+  "routes": [{"path": "/api/*", "lane": "go", "shadow": true, "requires": ["session-read", "database"]}]
 }
 ```
 
-Lane names and `shadow_lane` work today. `capabilities` and `requires` are **not implemented**; the
+Lane names work today. `capabilities` and `requires` are **not implemented**; the
 proxy ignores them.
 
 ## 3. Shared-state contract (what "a lane" must speak)
@@ -65,22 +64,21 @@ Laravel formats are ARCHITECTURE §3-§13.
 ## 4. Capability matrix, checked before routing (next slice)
 
 - A route declares `requires`; unsafe methods imply `csrf-verify`. A lane declares `capabilities`.
-- At config load the proxy rejects any route, canary side, `shadow_lane`, failover or fallback whose lane lacks a
+- At config load the proxy rejects any route, canary side, failover or fallback whose lane lacks a
   required capability, naming route, lane and capability. A bad reload keeps the previous config.
 - The fallback lane and live overrides serve paths no rule names, so they get a second check: a lane publishes the
   paths it implements in its health answer; the proxy refuses the override for paths outside that list and sends
   them to Laravel. A request is never handed to a lane to 404.
 
-Today, without this: `laneshift:matrix` shows the problems, and `fallback_failover` only retries 5xx, not 404.
+Today, without this: `fallback_failover` only retries 5xx, not 404.
 
 ## 5. Moving a route
 
 1. Write the handler in the target lane.
-2. `php artisan laneshift:matrix` - check nothing blocks it (`port`, `rewrite:` or `no:`; the reasons are read from
-   controller source, so a helper it calls is not seen).
-3. Shadow: keep `lane` on the current server, or point it at the new one with `shadow_lane` set to the old one.
+2. Check the route map with `php artisan laneshift:routes`.
+3. Shadow: keep `lane` on `php` and set `shadow: true`.
    Only GET/HEAD are replayed.
-4. Canary: `{"lane": "rust", "canary": {"percent": 5, "lane": "go", "rollback": {...}}}`. With `shadow: true`,
+4. Canary: `{"lane": "rust", "canary": {"percent": 5, "lane": "php", "rollback": {...}}}`. With `shadow: true`,
    canary requests are diffed against the stable lane.
 5. Promote by changing `lane`. Moving back is the same edit reversed; nothing is one-way.
 
