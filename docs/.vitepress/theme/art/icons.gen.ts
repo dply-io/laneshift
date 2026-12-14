@@ -32,7 +32,7 @@ export const ICONS: { name: string; title: string; group: string; body: string }
  },
  {
   "name": "health",
-  "title": "Health contract",
+  "title": "Health check",
   "group": "routing",
   "body": "<path d=\"M2 12h5l1.8-4M13 16.5l1.8-4.5H22\"/><path d=\"M8.8 8l4.2 8.5\" stroke=\"var(--signal-ink,#c6ff3d)\"/>"
  },

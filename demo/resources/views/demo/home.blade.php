@@ -11,7 +11,7 @@
   <div class="hub-copy">
     <p class="prompt"><b>$</b> php artisan laneshift:proxy</p>
     <h1>Pick a demo.<br><em>Watch a lane answer.</em></h1>
-    <p class="lead">One ordinary Laravel shop, three languages behind one domain. A small proxy sends <code>/search</code> to <span class="badge rust">rust</span>, <code>/export</code> to <span class="badge go">go</span> and everything else to <span class="badge php">php</span>. Every page below calls the real services on this origin and shows which lane replied, and how fast.</p>
+    <p class="lead">One ordinary Laravel shop, three languages behind one domain. A small proxy sends <code>/search</code> to <span class="badge rust">rust</span>, <code>/export</code> to <span class="badge go">go</span> and everything else to <span class="badge php">php</span>. Every page below calls the real services on this domain and shows which lane replied, and how fast.</p>
     <div class="row"><a class="btn" href="{{ $byKey['routes']['href'] }}">Start with the route map</a><a class="btn alt" href="#all">Browse all {{ count($m['pages']) }} demos</a><a class="btn alt" href="/docs/">Read the docs</a></div>
     <p class="mut">Demo login: <code>demo@example.com</code> / <code>password</code></p>
   </div>

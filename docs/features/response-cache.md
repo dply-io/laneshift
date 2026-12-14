@@ -70,8 +70,8 @@ Routes can set static `tags`. A lane can also tag one response by itself with th
 return response()->json($data)->header('X-Laneshift-Cache-Tags', 'products,product:42');
 ```
 ```rust [Rust]
-// headers: &mut http::HeaderMap of the response you are building
-laneshift::rcache::tag_response(headers, &["products", "product:42"]);
+// res: the axum Response you are building
+laneshift::rcache::tag_response(res.headers_mut(), &["products", "product:42"]);
 ```
 ```go [Go]
 // before WriteHeader; empty tags and commas inside a tag are dropped
@@ -142,7 +142,7 @@ Keys: `<prefix>laneshift:rcache:<sha1(method|host|path|sorted query|vary values|
 
 ### Go deeper
 
-- Contract §22 in ARCHITECTURE.md (route option, keys, headers, Lua).
+- §22 of ARCHITECTURE.md (route option, keys, headers, Lua).
 - Demo: <a href="/demo/rcache" target="_self">/demo/rcache</a>
 - API: [Rust](/reference/rust), [Go](/reference/go)
 - Related: [Cache and locks](/features/cache), [Route map](/features/route-map)

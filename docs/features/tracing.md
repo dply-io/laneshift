@@ -21,7 +21,7 @@ public function handle(Request $request, Closure $next)
 ```
 ```rust [Rust]
 // laneshift needs the "axum" feature
-let app = app.layer(axum::middleware::from_fn(laneshift::axum_support::trace_layer));
+let router = router.layer(axum::middleware::from_fn(laneshift::axum_support::trace_layer));
 ```
 ```go [Go]
 tr, shutdown, err := laneshift.NewTracingFromConfig(cfg, "go", os.Stdout)

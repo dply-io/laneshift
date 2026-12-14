@@ -46,7 +46,7 @@ It hot-reloads on config change, never drops to an invalid config, falls back to
 ### Caddy, Nginx, Traefik
 
 ```bash
-php artisan laneshift:proxy --target=caddy   # or nginx, traefik
+php artisan laneshift:proxy caddy   # or nginx, traefik
 ```
 
 ::: code-group

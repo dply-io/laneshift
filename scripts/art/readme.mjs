@@ -60,7 +60,7 @@ function lanes(theme) {
   const L = [
     ['php', 'PHP', 'the default lane', ['your Laravel app, unchanged', 'answers every route', 'you have not moved']],
     ['rust', 'Rust', 'crates/laneshift', ['reads Laravel sessions,', 'cache, locks, queues;', 'optional axum feature']],
-    ['go', 'Go', 'go/ module', ['same contracts on', 'net/http; same Redis', 'keys and job payloads']],
+    ['go', 'Go', 'go/ module', ['same behaviour on', 'net/http; same Redis', 'keys and job payloads']],
   ]
   return svg(theme, 1280, 420, 'The three lanes: PHP, Rust and Go', L.map(([l, name, sub, lines], i) => {
     const x = 28 + i * 412, s = 46

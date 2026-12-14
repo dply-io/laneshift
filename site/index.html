@@ -58,7 +58,7 @@ composer require dply-io/laneshift:dev-main</code></pre><button class="copy" dat
 X-Laneshift-Request-Id: &lt;id&gt;
 X-Forwarded-*: client address, host, proto
 # the original request is otherwise forwarded unchanged</pre></div>
-    <div class="frame"><div class="bar">every lane · health contract</div><pre class="jl" data-hl="http">GET /__laneshift/health
+    <div class="frame"><div class="bar">every lane · health check</div><pre class="jl" data-hl="http">GET /__laneshift/health
 200 {"ok":true,"lane":"rust"}
 # doctor and the proxy poll this on every lane</pre></div>
   </div>

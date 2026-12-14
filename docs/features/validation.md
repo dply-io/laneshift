@@ -114,7 +114,7 @@ Go only: `present`, `filled`, `declined`, `digits_between`. The Rust lane does n
 
 ### Go deeper
 
-- Contract §26 in [ARCHITECTURE.md](https://github.com/dply-io/laneshift/blob/main/ARCHITECTURE.md).
+- §26 of [ARCHITECTURE.md](https://github.com/dply-io/laneshift/blob/main/ARCHITECTURE.md).
 - Demo: <a href="/demo/validation" target="_self">/demo/validation</a> sends the same data to PHP, Rust and Go and compares.
 - [Rust API](/reference/rust) and [Go API](/reference/go).
 

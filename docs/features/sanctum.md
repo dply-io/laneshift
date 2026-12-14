@@ -9,7 +9,7 @@ First: [Before you start](/quick-start#before-you-start).
 ::: code-group
 ```php [PHP]
 // config/laneshift.php: add to 'routes' ('rust' or 'go'), then run `php artisan laneshift:export-config`
-['path' => '/export/*', 'lane' => 'rust'],
+// ['path' => '/export/*', 'lane' => 'rust'],
 
 // Mint and guard tokens as usual. Nothing laneshift-specific.
 $plain = $request->user()->createToken('cli', ['export'])->plainTextToken;   // "7|Zk3..."

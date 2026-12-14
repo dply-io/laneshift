@@ -22,7 +22,7 @@ Every lane answers it:
 // nothing to add: the package registers the route for PHP
 ```
 ```rust [Rust]
-let app = Router::new()
+let app: Router = Router::new()
     .route("/__laneshift/health", get(|| async { Json(json!({"ok": true, "lane": "rust"})) }));
 ```
 ```go [Go]
@@ -93,7 +93,7 @@ php artisan laneshift:doctor || exit 1
 
 See [Troubleshooting](#troubleshooting) for what each failure means.
 
-### Health contract
+### Health check
 
 Every lane, in any language, serves:
 

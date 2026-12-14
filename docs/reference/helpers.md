@@ -94,7 +94,7 @@ c.forget("prod:7").await?;
 ```go [Go helpers]
 app.Cache().Put("prod:7", p, 60)
 p, ok, err := helpers.Get[Product](app.Cache(), "prod:7")
-p, err := helpers.Remember(app.Cache(), "prod:7", 60, func() (Product, error) { return load(7) })
+p, err = helpers.Remember(app.Cache(), "prod:7", 60, func() (Product, error) { return load(7) })
 app.Cache().Forget("prod:7")
 ```
 ```go [Go raw]
@@ -130,7 +130,7 @@ if let Some(g) = Lock::acquire(&cache, "import", Duration::from_secs(10)).await?
 ```
 ```go [Go helpers]
 _, ok, err := helpers.LockGet(app, "import", 10, func() (struct{}, error) { return struct{}{}, doImport() })      // ok=false: held
-_, ok, err := helpers.LockBlock(app, "import", 10, 5, func() (struct{}, error) { return struct{}{}, doImport() }) // waits up to 5 s
+_, ok, err = helpers.LockBlock(app, "import", 10, 5, func() (struct{}, error) { return struct{}{}, doImport() }) // waits up to 5 s
 // takes app or a request c; releases even if the closure panics
 ```
 ```go [Go raw]
@@ -152,8 +152,8 @@ if got, _ := l.Acquire(ctx); got {
 Route::middleware('web')->group(...);   // + auth()->id(), auth()->check()
 ```
 ```rust [Rust helpers]
-let router = Router::new().route("/me", get(me)).web(&app);          // trace + maintenance + session + CSRF
-let router = Router::new().route("/api/x", post(x)).web_api(&app);   // same, no CSRF
+let router: Router = Router::new().route("/me", get(me)).web(&app);  // trace + maintenance + session + CSRF
+let router: Router = Router::new().route("/api/x", post(x)).web_api(&app);   // same, no CSRF
 
 async fn me(ctx: Ctx) -> String { format!("{:?} {}", ctx.user_id(), ctx.request_id()) }
 async fn save(_: Csrf, auth: Auth) -> String { auth.id().to_string() }   // 419 / 401 as extractors
@@ -220,7 +220,7 @@ Key = `md5(name . by)` with `by` = user id, else the client IP (right-most `X-Fo
 Route::middleware('throttle:api,60')->group(...);
 ```
 ```rust [Rust helpers]
-Router::new().route("/api/x", get(x)).throttle(&app, "api", 60)   // per minute
+let router: Router = Router::new().route("/api/x", get(x)).throttle(&app, "api", 60);   // per minute
 ```
 ```rust [Rust raw]
 let key = ratelimit::named_key("api", &by);
@@ -243,20 +243,20 @@ app.Raw().Limiter.Throttle("api", func(r *http.Request) []laneshift.Limit {
 Flags::on('beta', $user);
 ```
 ```rust [Rust helpers]
-if app.flag("beta").on_for(user_id).await? { .. }   // or ctx.flag("beta").await? for the current user
+if app.flag("beta").on_for(user_id).await? { /* ... */ }   // or ctx.flag("beta").await? for the current user
 ```
 ```rust [Rust raw]
 let on = app.raw().flags()?.active("beta").await?;   // for a guest; on_for(user) for a user
 ```
 ```go [Go helpers]
-if app.Flag("beta").OnFor(userID) { .. }             // or c.Flag("beta").On() for the current user
+if app.Flag("beta").OnFor(userID) { /* ... */ }            // or c.Flag("beta").On() for the current user
 ```
 ```go [Go raw]
 app.Raw().Features.Enabled(ctx, "beta", laneshift.Who{UserID: "5", Lane: "go"})
 ```
 :::
 
-A stored object `{enabled, percentage, users, lanes}` is evaluated per the contract (`crc32("<name>:<user>") % 100 < percentage`); anything else is plain truthiness. Go flags also have `Set`, `Delete` and a `Require()` middleware.
+A stored object `{enabled, percentage, users, lanes}` is evaluated the same way in every lane (`crc32("<name>:<user>") % 100 < percentage`); anything else is plain truthiness. Go flags also have `Set`, `Delete` and a `Require()` middleware.
 
 ### Sanctum
 
@@ -265,11 +265,11 @@ A stored object `{enabled, percentage, users, lanes}` is evaluated per the contr
 $request->user()->tokenCan('write');   // middleware: auth:sanctum + abilities:write
 ```
 ```rust [Rust helpers]
-Router::new().route("/w", post(w)).sanctum(&["write"]).web_api(&app)   // 401 Unauthenticated. / 403 Invalid ability provided.
+let router: Router = Router::new().route("/w", post(w)).sanctum(&["write"]).web_api(&app);   // 401 Unauthenticated. / 403 Invalid ability provided.
 // in the handler: ctx.token(); ctx.can("write")
 ```
 ```rust [Rust raw]
-if let Auth::Token(t) = app.raw().authenticate(&headers).await? { t.can("write"); }
+if let laneshift::Auth::Token(t) = app.raw().authenticate(&headers).await? { t.can("write"); }
 ```
 ```go [Go helpers]
 http.Handle("/w", app.Sanctum("write")(h))   // same 401 / 403; c.Token(); c.Can("write")

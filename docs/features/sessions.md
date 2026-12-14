@@ -69,9 +69,9 @@ You see your user id. Without the header you get `419`. Still a guest, or a `500
 
 <SessionCookieLab/>
 
-## Login and logout stay on the origin
+## Login and logout stay in Laravel
 
-Lanes read sessions. They never log anyone in or out, and never change a password: that is Laravel's code (hooks, listeners, 2FA, lockout), and a lane would skip it. So login, logout, registration and password routes always go to the origin, even if a route rule, the fallback lane, a canary or `X-Laneshift-Force-Lane` says otherwise. The proxy answers them with `X-Laneshift-Pinned: auth`.
+Lanes read sessions. They never log anyone in or out, and never change a password: that is Laravel's code (hooks, listeners, 2FA, lockout), and a lane would skip it. So login, logout, registration and password routes always go to Laravel, even if a route rule, the fallback lane, a canary or `X-Laneshift-Force-Lane` says otherwise. The proxy answers them with `X-Laneshift-Pinned: auth`.
 
 - The usual Laravel paths are built into the proxy.
 - The export adds your app's own: in Laravel by route name (`login`, `logout`, `register`, `password.*`, ...) or auth controller.

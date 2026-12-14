@@ -116,7 +116,7 @@ class GenerateController
             if (basename($file) === 'FindInvoice.php') {
                 if (self::EDITS[$edit]) {
                     $src = str_replace(self::EDITS[$edit][0], self::EDITS[$edit][1], $src, $n);
-                    abort_unless($n > 0, 500, 'the demo contract no longer has the line this edit changes');
+                    abort_unless($n > 0, 500, 'the demo description no longer has the line this edit changes');
                 }
                 $shown = $src;
             }

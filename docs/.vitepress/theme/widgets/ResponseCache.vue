@@ -185,7 +185,7 @@ const entryList = computed(() => Object.values(entries))
         <div class="wg-row" style="margin-top:6px"><button type="button" class="wg-btn sm" @click="forgetAll">forget all</button></div>
       </div>
     </div>
-    <p class="wg-hint" style="margin:0">STALE is a header value the contract reserves; here it models serve-stale-on-error (an expired copy served while the lane fails). Request-ineligible calls (non GET/HEAD, Authorization not in vary) are BYPASS; a lane response with Set-Cookie or non-200 is fetched but never stored.</p>
+    <p class="wg-hint" style="margin:0">STALE is a reserved header value; here it models serve-stale-on-error (an expired copy served while the lane fails). Request-ineligible calls (non GET/HEAD, Authorization not in vary) are BYPASS; a lane response with Set-Cookie or non-200 is fetched but never stored.</p>
     <CodeOut :tabs="code" copy-label="copy as config" />
     </template>
   </WidgetFrame>

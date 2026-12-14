@@ -87,7 +87,7 @@ const report = computed(() => {
   return `$ php artisan laneshift:contracts:diff --git=main\n${lines.join('\n')}${lines.length ? '\n' : ''}${b ? `${b} breaking change(s)  (exit code 1)` : 'No breaking changes  (exit code 0)'}\n`
 })
 const breaking = computed(() => (!offline.value ? !!server.value?.breaking : isBreaking(findings.value)))
-const wait = '// waiting for the PHP lane…', fix = '// fix the contract on the left'
+const wait = '// waiting for the PHP lane…', fix = '// fix the description on the left'
 const code = computed(() => offline.value
   ? { schema: gen.value.json || fix, rust: gen.value.m ? rust(gen.value.m, { prelude: PRELUDE_RS }) : fix, go: gen.value.m ? go(gen.value.m, { prelude: PRELUDE_GO }) : fix }
   : { schema: server.value?.schema ?? wait, rust: server.value?.rust ?? wait, go: server.value?.go ?? wait })
@@ -98,7 +98,7 @@ const tabs = computed(() => [
   { id: 'diff', label: breaking.value ? 'breaking changes !' : 'breaking changes', code: report.value || (offline.value ? fix : wait) },
 ])
 const reset = () => { text.value = DEFAULT; edit.value = 'pristine'; tab.value = 'schema'; preset.value = '' }
-const ann = computed(() => (offline.value && gen.value.error ? 'contract has errors' : breaking.value ? 'breaking change detected' : 'generated'))
+const ann = computed(() => (offline.value && gen.value.error ? 'the description has errors' : breaking.value ? 'breaking change detected' : 'generated'))
 </script>
 
 <template>
@@ -107,7 +107,7 @@ const ann = computed(() => (offline.value && gen.value.error ? 'contract has err
     <div class="wg-two">
       <div>
         <template v-if="offline">
-          <label class="wg-label" for="cg-src">contract (PHP, attributes + typed classes)</label>
+          <label class="wg-label" for="cg-src">description (PHP, attributes + typed classes)</label>
           <CodeEdit id="cg-src" v-model="text" lang="php" rows="34" />
           <p v-if="gen.error" class="wg-bad wg-hint" style="white-space:pre-wrap">{{ gen.error }}</p>
         </template>

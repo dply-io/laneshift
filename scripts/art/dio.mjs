@@ -45,7 +45,7 @@ H.proxy = ['Proxy: identity headers are stamped on the way to the lane', '04', '
   ['X-Lane', 'X-Req-Id', 'X-Fwd-*'].map((l, i) => tile(B(l, 'none', 3.8, 3.5, { w: 1.4, d: .9, h: 6, z: 24 + i * 7, cls: 'drop', attrs: ` style="--n:${i}"` }))).join('') +
   fl(206, 276, 'caddy · nginx · traefik', 'var(--muted-foreground)', { dim: 1, dash: 1 })]
 
-H.health = ['Health: every lane answers GET /__laneshift/health', '05', 'health contract', () =>
+H.health = ['Health: every lane answers GET /__laneshift/health', '05', 'health check', () =>
   ['rust', 'go', 'php'].map((l, i) => rail([[3, row[l] + .6], [7.2, row[l] + .6]], l) + pkt([[3, row[l] + .6], [7.2, row[l] + .6]], l, i * .7, 2.6)).join('') +
   S1(B('doctor', 'none', .8, 3.4, { w: 1.7, h: 14, cls: 'sig' }), ...lanes3(7.4, ['rust', 'go', 'php']))  + fl(560, 296, 'GET /__laneshift/health → 200 {"ok":true}', 'var(--signal-ink)', { dim: 1 })]
 
