@@ -43,7 +43,13 @@ The second command prints one row per case. A `✘` shows the lane that answers 
 
 ## Try it
 
+Edit a PHP endpoint description and see the JSON Schema, Rust and Go it generates.
+
+<TryIt>
+
 <ContractGenerator/>
+
+</TryIt>
 
 :::: details How it matches Laravel
 

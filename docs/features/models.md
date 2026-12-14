@@ -25,7 +25,13 @@ The command prints `Wrote ...` for each file. Open them: there is one struct per
 
 ## Try it
 
+Paste a `CREATE TABLE` or a migration and get Rust and Go structs.
+
+<TryIt>
+
 <ModelImport/>
+
+</TryIt>
 
 :::: details How it matches Laravel
 

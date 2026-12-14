@@ -33,7 +33,13 @@ curl -s -D - -o /dev/null "http://127.0.0.1:8080/search"
 
 ## Try it
 
+Edit a route map and get the proxy, Caddy, Nginx and Traefik config.
+
+<TryIt>
+
 <ProxyRulesGenerator/>
+
+</TryIt>
 
 :::: details How it matches Laravel
 

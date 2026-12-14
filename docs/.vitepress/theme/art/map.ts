@@ -4,6 +4,11 @@ export interface PageArt { icon: string; hero?: string; kicker?: string }
 
 const f = (icon: string, hero = icon, kicker = ''): PageArt => ({ icon, hero, kicker })
 
+// the first page of each sidebar section gets that section's small diagram (./section/<name>.svg, scripts/art/sections.mjs)
+export const SECTIONS: Record<string, string> = {
+  '': 'start', 'move-a-route': 'move', 'features/sessions': 'share', 'features/shadow': 'rollout', 'features/doctor': 'operate', 'reference/commands': 'reference',
+}
+
 export const PAGES: Record<string, PageArt> = {
   // start, guides, reference: icon only (sidebar), no hero
   '': { icon: 'route-map' },

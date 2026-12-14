@@ -68,7 +68,13 @@ You get `200`, and `X-Laneshift-Lane` names your lane. Without the header you ge
 
 ## Try it
 
+Take a Sanctum token apart and check its abilities and expiry.
+
+<TryIt>
+
 <SanctumTokenLab/>
+
+</TryIt>
 
 :::: details How it matches Laravel
 

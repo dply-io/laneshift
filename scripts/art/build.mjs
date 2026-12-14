@@ -3,6 +3,7 @@ import fs from 'fs'; import path from 'path'; import { execFileSync } from 'chil
 import { PAL, mark, markBg, markAnimated, wordmark } from './logo.mjs'
 import { isoCss } from './isotheme.mjs'
 import { DIORAMAS } from './dio.mjs'
+import { SECTIONS } from './sections.mjs'
 import { rasterize } from './raster.mjs'
 import { ICONS, iconSvg, sprite } from './icons.mjs'
 import { EMBLEMS } from './emblems.mjs'
@@ -27,6 +28,7 @@ w(path.join(root, 'site/public/favicon.svg'), markBg(PAL.dark, 7))
 // heroes: isometric dioramas, inline-able (themed by iso.css + page CSS vars), each under 15KB
 const ho = path.join(root, 'docs/.vitepress/theme/art/hero')
 for (const [k, svg] of Object.entries(DIORAMAS)) { if (svg.length > 15360) throw new Error(`${k} hero is ${svg.length}B`); w(`${ho}/${k}.svg`, svg) }
+for (const [k, svg] of Object.entries(SECTIONS)) w(path.join(root, `docs/.vitepress/theme/art/section/${k}.svg`), svg)
 fs.copyFileSync(path.join(root, 'site/src/iso.js'), path.join(root, 'docs/.vitepress/theme/art/iso.js')); w(path.join(root, 'docs/.vitepress/theme/art/iso.css'), isoCss() + '\n'); w(path.join(root, 'site/src/iso.css'), isoCss() + '\n')
 
 // docs gallery data + sidebar masks (stroke + accent layers)

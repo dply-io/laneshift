@@ -48,9 +48,13 @@ You see `data: hello`.
 
 ## Try it
 
+Watch events and WebSocket frames pass through the proxy.
+
+<TryIt>
+
 <StreamProxy/>
 
-Watch events and WebSocket frames pass through the proxy.
+</TryIt>
 
 :::: details How it matches Laravel
 

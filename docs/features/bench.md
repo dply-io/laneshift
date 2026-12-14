@@ -17,7 +17,13 @@ The tool prints one line per measurement (requests per second, p50, p95, p99, er
 
 ## Try it
 
+Chart the benchmark numbers per lane: p50, p95, p99 and requests per second.
+
+<TryIt>
+
 <BenchChart/>
+
+</TryIt>
 
 The chart and the tables below it show the numbers from `docs/bench/results.json`.
 

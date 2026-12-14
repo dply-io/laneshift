@@ -129,9 +129,15 @@ php artisan queue:failed
 
 ## Try it
 
+Race three lanes for one lock and follow a job through the queue.
+
+<TryIt>
+
 <CacheLockRace/>
 
 <QueueBridgeFlow/>
+
+</TryIt>
 
 :::: details How it matches Laravel
 

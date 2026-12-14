@@ -23,9 +23,13 @@ Look for `✔ Livewire routes stay on php`. In the browser, a `wire:click` reque
 
 ## Try it
 
+Pick a set of routes, change the fallback lane, and see which requests stay on PHP.
+
+<TryIt>
+
 <LivewirePins/>
 
-Pick a set of routes, change the fallback lane, and see which requests stay on PHP.
+</TryIt>
 
 :::: details How it matches Laravel
 

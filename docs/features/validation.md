@@ -45,9 +45,13 @@ Send a request with a bad email to the lane route. You get status `422` with `me
 
 ## Try it
 
+Type some input and rules and see the messages and the 422 body.
+
+<TryIt>
+
 <ValidationPlayground/>
 
-Type some input and rules and see the messages and the 422 body.
+</TryIt>
 
 :::: details How it matches Laravel
 

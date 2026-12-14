@@ -39,9 +39,13 @@ curl -si http://127.0.0.1:8080/catalog | grep -i x-laneshift-cache    # HIT
 
 ## Try it
 
+Load the cached catalog a few times and watch `X-Laneshift-Cache` go from `MISS` to `HIT`, then update a product and see the tag forgotten.
+
+<TryIt>
+
 <ResponseCache/>
 
-Load the cached catalog a few times and watch `X-Laneshift-Cache` go from `MISS` to `HIT`, then update a product and see the tag forgotten.
+</TryIt>
 
 :::: details How it matches Laravel
 

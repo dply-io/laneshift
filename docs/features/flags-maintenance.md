@@ -38,7 +38,13 @@ php artisan up
 
 ## Try it
 
+Roll a flag out to some users and put the app in maintenance.
+
+<TryIt>
+
 <FlagsMaintenance/>
+
+</TryIt>
 
 :::: details How it matches Laravel
 

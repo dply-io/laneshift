@@ -108,11 +108,17 @@ Then request a page your lane serves and no route lists. `X-Laneshift-Lane` name
 
 ## Try it
 
+Diff shadowed requests, slide a canary and flip the fallback lane.
+
+<TryIt>
+
 <ShadowDiffLab/>
 
 <CanaryRollout/>
 
 <FallbackLane/>
+
+</TryIt>
 
 :::: details How it matches Laravel
 

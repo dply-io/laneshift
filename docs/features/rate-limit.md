@@ -66,7 +66,13 @@ With a fresh counter you see 60 × `200` and 1 × `429`.
 
 ## Try it
 
+Hit one Redis counter from PHP, Rust and Go until you get a 429.
+
+<TryIt>
+
 <RateLimitLab/>
+
+</TryIt>
 
 :::: details How it matches Laravel
 

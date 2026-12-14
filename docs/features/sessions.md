@@ -67,7 +67,13 @@ You see your user id. Without the header you get `419`. Still a guest, or a `500
 
 ## Try it
 
+Encrypt a Laravel cookie, watch a lane read it, then break the CSRF token.
+
+<TryIt>
+
 <SessionCookieLab/>
+
+</TryIt>
 
 ## Login and logout stay in Laravel
 

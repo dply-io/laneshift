@@ -43,9 +43,13 @@ The answer has an `X-Laneshift-Request-Id` header. Search your logs for that val
 
 ## Try it
 
+Pick a request and see where its time went, lane by lane.
+
+<TryIt>
+
 <TraceWaterfall/>
 
-Pick a request and see where its time went, lane by lane.
+</TryIt>
 
 :::: details How it matches Laravel
 
