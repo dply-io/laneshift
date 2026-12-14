@@ -60,9 +60,13 @@ In Go the database only opens when a SQL driver is linked in (`import _ "modernc
 
 ## Try it
 
+Pick a task and compare the PHP, Rust and Go calls side by side.
+
+<TryIt>
+
 <HelperTranslator/>
 
-Pick a task and compare the PHP, Rust and Go calls side by side.
+</TryIt>
 
 ## Helpers vs Raw
 

@@ -46,7 +46,13 @@ The proxy asks every lane. You get `503` if any lane is down.
 
 ## Try it
 
+Break a setup on purpose and watch `laneshift:doctor` catch it.
+
+<TryIt>
+
 <DoctorLab/>
+
+</TryIt>
 
 ## Troubleshooting
 

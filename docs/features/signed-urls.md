@@ -60,6 +60,10 @@ Crypt: encrypt `secret` in PHP (`php artisan tinker`), paste the result into you
 
 ## Try it
 
+Sign a link and break it, or paste a Crypt payload or a password hash.
+
+<TryIt>
+
 <SignedUrls/>
 
 Sign a link, change one character, and watch it fail. Set an expiry in the past to see `Expired` instead of `Invalid`.
@@ -67,6 +71,8 @@ Sign a link, change one character, and watch it fail. Set an expiry in the past 
 <CryptHash/>
 
 Paste a payload or a hash. The widget parses them rather than computing them, because bcrypt and argon2id are intentionally expensive.
+
+</TryIt>
 
 :::: details How it matches Laravel
 

@@ -6,6 +6,7 @@ import ArtHero from './ArtHero.vue'
 import SharedHeader from './SharedHeader.vue'
 import OutlineBar from './OutlineBar.vue'
 import Picker from './Picker.vue'
+import SearchBox from './SearchBox.vue'
 import { laneOf, loadPick, savePick, syncGroups } from './pick'
 
 const { isDark } = useData()
@@ -62,6 +63,7 @@ watch(() => route.path, () => nextTick(() => setTimeout(applyPick, 50)))
   <DefaultTheme.Layout>
     <template #doc-top><OutlineBar /></template>
     <template #doc-before>
+      <SearchBox />
       <ArtHero />
     </template>
     <template #layout-top><SharedHeader /><div class="ls-scroll-offset" aria-hidden="true" /></template>

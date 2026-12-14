@@ -38,9 +38,13 @@ It prints one snapshot and exits. Send a few requests first so there is somethin
 
 ## Try it
 
+A simulated console: lane speed, route hits, canary and cache.
+
+<TryIt>
+
 <LiveConsole/>
 
-A simulated console: lane speed, route hits, canary and cache.
+</TryIt>
 
 :::: details How it matches Laravel
 

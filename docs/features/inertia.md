@@ -48,9 +48,13 @@ The lane is `rust` or `go`, and the page data is in the HTML. Then click to it i
 
 ## Try it
 
+Visit a page, change the asset version, and ask for only some props.
+
+<TryIt>
+
 <InertiaProtocol/>
 
-Visit a page, change the asset version, and ask for only some props.
+</TryIt>
 
 :::: details How it matches Laravel
 

@@ -30,7 +30,13 @@ You get `200` once every lane is up.
 
 ## Try it
 
+Pick lanes and get the files `laneshift:compose` writes.
+
+<TryIt>
+
 <ComposeGenerator/>
+
+</TryIt>
 
 :::: details How it matches Laravel
 

@@ -16,9 +16,13 @@ Open `http://127.0.0.1:8080`. Each log line starts with `[php]`, `[rust]`, `[go]
 
 ## Try it
 
+Filter the log by lane or follow one request id.
+
+<TryIt>
+
 <DevLogPlayer/>
 
-Filter the log by lane or follow one request id.
+</TryIt>
 
 :::: details How it matches Laravel
 

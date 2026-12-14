@@ -33,9 +33,13 @@ Ask PHP and your lane for the same page and compare the answers. `data`, `links`
 
 ## Try it
 
+Page through the products and compare the three paginators.
+
+<TryIt>
+
 <ResourcesPagination/>
 
-Page through the products and compare the three paginators.
+</TryIt>
 
 :::: details How it matches Laravel
 

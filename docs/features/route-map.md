@@ -40,7 +40,13 @@ The response says `X-Laneshift-Lane: rust`.
 
 ## Try it
 
+Edit the rules, type a path and see which lane takes it.
+
+<TryIt>
+
 <RouteMapPlayground/>
+
+</TryIt>
 
 :::: details How it matches Laravel
 

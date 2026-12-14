@@ -30,9 +30,13 @@ bc.Event(ctx, []string{"orders"}, "OrderShipped", map[string]any{"id": 7}, "")
 
 ## Try it
 
+Step through an S3 presigned URL and a Pusher auth signature and watch the real HMACs being built.
+
+<TryIt>
+
 <StorageBroadcast/>
 
-Step through an S3 presigned URL and a Pusher auth signature and watch the real HMACs being built.
+</TryIt>
 
 :::: details How it matches Laravel
 

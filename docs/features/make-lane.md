@@ -59,7 +59,13 @@ The response says `X-Laneshift-Lane: rust`.
 
 ## Try it
 
+Preview the `make:lane` files and rank which routes to move first.
+
+<TryIt>
+
 <LaneScaffoldSuggest/>
+
+</TryIt>
 
 :::: details How it matches Laravel
 
