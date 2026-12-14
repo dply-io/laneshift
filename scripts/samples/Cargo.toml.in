@@ -1,0 +1,18 @@
+[package]
+name = "doc-samples"
+version = "0.0.0"
+edition = "2021"
+
+[workspace]
+
+[dependencies]
+laneshift = { path = "{root}/crates/laneshift", features = ["axum"] }
+axum = { version = "0.8", features = ["ws"] }
+futures-util = "0.3"
+http = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal", "sync"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "chrono", "json", "any", "derive"] }
+reqwest = { version = "0.12", default-features = false, features = ["json"] }

@@ -1,10 +1,10 @@
-# Contracts and lane attributes
+# Typed endpoints and lane attributes
 
 Describe once, in PHP, what an endpoint takes and returns. laneshift writes the matching Rust and Go code and checks that all three answer the same. Use it when the same endpoint exists in more than one lane.
 
 ## Do this
 
-Write the description (see [the contract](#the-contract) for a full one), run `php artisan laneshift:contracts:generate`, then fill in the handler:
+Write the description (see [a full description](#the-description)), run `php artisan laneshift:contracts:generate`, then fill in the handler:
 
 ::: code-group
 ```php [PHP]
@@ -18,14 +18,14 @@ final class FindRequest
 ```rust [Rust]
 impl FindInvoice for Handler {
     async fn handle(&self, req: FindInvoiceRequest) -> Result<FindInvoiceResponse, FindInvoiceError> {
-        // look up req.id and build the response
+        todo!() // look up req.id and build the response
     }
 }
 let router = register_find_invoice(router, Arc::new(handler));
 ```
 ```go [Go]
 func (h Handler) Handle(ctx context.Context, req contracts.FindInvoiceRequest) (contracts.FindInvoiceResponse, error) {
-	// look up req.ID and build the response
+	panic("todo") // look up req.ID and build the response
 }
 
 contracts.RegisterFindInvoice(mux, Handler{})
@@ -49,9 +49,9 @@ The second command prints one row per case. A `✘` shows the lane that answers 
 
 Write down what one HTTP operation accepts and returns **once**, in PHP. laneshift generates the Rust and Go types, the validation, the error answers and the handler hooks from it, and checks that PHP, Rust and Go really answer the same way.
 
-There are two parts. **Lane attributes** (`#[Lane('rust')]` on a controller) say *where* a route runs. **Contracts** say *what* the route accepts and returns.
+There are two parts. **Lane attributes** (`#[Lane('rust')]` on a controller) say *where* a route runs. **Typed endpoints** say *what* the route accepts and returns.
 
-### Why one contract beats three hand-kept copies
+### Why one description beats three hand-kept copies
 
 Move a route to a lane and you now have two or three implementations of it. They drift in small, boring ways:
 
@@ -60,11 +60,11 @@ Move a route to a lane and you now have two or three implementations of it. They
 - "Invoice not found" is a 404 `{"message", "code"}` in PHP, a 200 with `null` in Go, and a 500 in Rust.
 - Someone renames a response field in PHP. Nothing fails until a customer's integration does.
 
-A contract is the single place those answers live. Everything else is generated from it, and `--check` fails CI when a generated file is stale.
+The description is the single place those answers live. Everything else is generated from it, and `--check` fails CI when a generated file is stale.
 
-### The contract
+### The description
 
-A contract is plain PHP: a request class, a response class, and attributes. This is the real one from `demo/app/Contracts/Billing/FindInvoice.php`:
+A description is plain PHP: a request class, a response class, and attributes. This is the real one from `demo/app/Contracts/Billing/FindInvoice.php`:
 
 ```php
 #[Contract('billing.invoice.find', method: 'GET', path: '/api/billing/invoices/{id}', response: FindResponse::class,
@@ -93,12 +93,12 @@ final class FindResponse
 - **Where a field travels.** A `{param}` of the path is `path`. Otherwise `query` for GET/DELETE and the JSON `body` for everything else. Override with `#[Field(in: 'query')]`.
 - **Rules.** `#[Field(rules: '...')]` takes the same rule strings as [validation](/features/validation). Without it laneshift infers `required|integer`, `nullable|string`, `in:draft,open,...` from the types. A property with a default (`public int $page = 1;`) is optional and gets the default when absent.
 - **Errors.** `#[MapError(exception, status, code, message)]` is the error vocabulary. The message may use `:field` placeholders filled from the request.
-- **Per-operation routing.** `lane:`, `shadow:`, `canary:`, `cache:` and `rateLimit:` on `#[Contract]` become route-map entries exactly like config or `#[Lane]` (shadow is refused unless the contract is `shadowSafe`, not `writes`, and a GET).
+- **Per-operation routing.** `lane:`, `shadow:`, `canary:`, `cache:` and `rateLimit:` on `#[Contract]` become route-map entries exactly like config or `#[Lane]` (shadow is refused unless the endpoint is `shadowSafe`, not `writes`, and a GET).
 - **PHP serves it too.** A class with `#[Handles('billing.invoice.find')]` and `__invoke(FindRequest): FindResponse` is registered as a route by Laravel itself (`laneshift.contracts.serve = true`), with the same validation and error shapes. PHP stays a lane.
 
 ### The browser generator
 
-The widget under Try it: edit the contract on the left. The JSON Schema, Rust and Go on the right are produced by the same rules the PHP generator uses, and the last tab is `laneshift:contracts:diff` against the committed version. Remove a field and watch it turn red.
+The widget under Try it: edit the description on the left. The JSON Schema, Rust and Go on the right are produced by the same rules the PHP generator uses, and the last tab is `laneshift:contracts:diff` against the committed version. Remove a field and watch it turn red.
 
 ### What gets generated
 
@@ -107,15 +107,19 @@ The widget under Try it: edit the contract on the left. The JSON Schema, Rust an
 **1. OpenAPI 3.1 / JSON Schema**, committed as `contracts/openapi.json` and reviewed like code:
 
 ```json
-"operationId": "billing.invoice.find",
-"x-laneshift": { "name": "FindInvoice", "sideEffects": "none", "shadowSafe": true, "timeoutMs": 2000, "status": 200 },
-"parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } } ],
-"responses": { "200": { ... }, "422": { ... }, "404": { "x-laneshift-errors": [ { "code": "invoice.not_found", "message": "Invoice :id was not found." } ] } }
+{
+  "operationId": "billing.invoice.find",
+  "x-laneshift": { "name": "FindInvoice", "sideEffects": "none", "shadowSafe": true, "timeoutMs": 2000, "status": 200 },
+  "parameters": [ { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } } ],
+  "responses": { "200": { "…": "…" }, "422": { "…": "…" }, "404": { "x-laneshift-errors": [ { "code": "invoice.not_found", "message": "Invoice :id was not found." } ] } }
+}
 ```
 
 **2. Rust**, one file for the axum lane: serde structs, an error enum, a handler trait and a registration helper. Implementing the operation is `impl FindInvoice for Handler`:
 
 ```rust
+use std::future::Future;
+
 pub trait FindInvoice: Send + Sync + 'static {
     fn handle(&self, req: FindInvoiceRequest) -> impl Future<Output = Result<FindInvoiceResponse, FindInvoiceError>> + Send;
 }
@@ -123,13 +127,13 @@ pub trait FindInvoice: Send + Sync + 'static {
 impl FindInvoice for Handler {
     async fn handle(&self, req: FindInvoiceRequest) -> Result<FindInvoiceResponse, FindInvoiceError> {
         let r = self.rows.iter().find(|r| r.id == req.id).ok_or(FindInvoiceError::InvoiceNotFound)?;
-        // ...
+        todo!() // ...
     }
 }
 // router = register_find_invoice(router, Arc::new(handler));
 ```
 
-Input is path + query + JSON body merged, scalars coerced by their declared type, defaults applied, then validated with the lane's [validator](/features/validation) using the contract's rule strings. A failure is Laravel's 422; `FindInvoiceError::InvoiceNotFound` is the 404 `{"message","code"}`.
+Input is path + query + JSON body merged, scalars coerced by their declared type, defaults applied, then validated with the lane's [validator](/features/validation) using the description's rule strings. A failure is Laravel's 422; `FindInvoiceError::InvoiceNotFound` is the 404 `{"message","code"}`.
 
 **3. Go**, same names in Go case, for `net/http` (Go 1.22 patterns). A field called `id` becomes `ID`:
 
@@ -224,22 +228,22 @@ Fixtures live in `contracts/fixtures/<operation>.json` (`{"cases":[{"name","requ
 
 ### Compared with RPC tools
 
-RPC-style tools give every operation a protobuf message and a generated client. laneshift's contracts are narrower on purpose, because laneshift is HTTP at the edge:
+RPC-style tools give every operation a protobuf message and a generated client. laneshift's typed endpoints are narrower on purpose, because laneshift is HTTP at the edge:
 
 - **HTTP and JSON only.** No protobuf, no Connect, no gRPC. The wire format is what browsers and Laravel already speak.
-- **No streaming yet.** SSE and WebSockets still work through the proxy, but they are not part of a contract.
+- **No streaming yet.** SSE and WebSockets still work through the proxy, but they are not part of a typed endpoint.
 - **No client generation.** You get server-side types and an OpenAPI file; feed that to whatever client generator you like.
-- **One request class per operation.** Auth and middleware stay on the lane (the handler checks the user), they are not declared in the contract.
+- **One request class per operation.** Auth and middleware stay on the lane (the handler checks the user), they are not declared in the description.
 
 ### Honest limits
 
 - Path and query fields are scalars or enums. Lists and nested objects can only travel in the JSON body.
 - A nullable or optional **nested** object softens its children's `required` to `sometimes`: Laravel would otherwise fail `customer.name` when `customer` is null. A half-filled nested object therefore passes.
 - Defaults work on the request's own scalar and enum fields, not on nested objects.
-- A response class and a request class cannot be the same class; a type name must be unique across contracts.
+- A response class and a request class cannot be the same class; a type name must be unique across descriptions.
 - Coercion of an **int-backed enum** in a path or query differs: the Rust lane coerces it to an int, PHP's `Registrar` leaves it a string. Use string enums there.
 - Rust and Go compare numbers canonically (`1.0 == 1`) in tests, but write floats on the wire in their own style.
 - The browser generator above is a port of the PHP rules, checked by `node scripts/contracts-golden.mjs` against the committed demo output. It omits the runtime prelude of the Rust and Go files.
-- The reflection that reads your contracts runs at boot when `serve` is on. Cache the model if it shows up in a profile.
+- The reflection that reads your descriptions runs at boot when `serve` is on. Cache the model if it shows up in a profile.
 
 ::::

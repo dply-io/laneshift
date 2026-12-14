@@ -1,0 +1,63 @@
+import (
+	"context"
+	"database/sql"
+	"net/http"
+
+	laneshift "github.com/dply-io/laneshift/go"
+	"github.com/dply-io/laneshift/go/helpers"
+	"github.com/redis/go-redis/v9"
+	contracts "samples/contracts"
+)
+
+// What a fragment may take for granted.
+var ctx context.Context
+var cfg *laneshift.Config
+var rdb *redis.Client
+var db *sql.DB
+var cache *laneshift.Cache
+var mux *http.ServeMux
+var w http.ResponseWriter
+var r *http.Request
+var app *helpers.App
+var c *helpers.Ctx
+var tracing *laneshift.Tracing
+var maint *laneshift.Maintenance
+var sessions *laneshift.SessionManager
+var s *laneshift.Sanctum
+var signed *laneshift.Signed
+var disk *laneshift.Disk
+var bc *laneshift.Broadcast
+var events *laneshift.Broadcast
+var queue *laneshift.Queue
+var in *laneshift.Inertia
+var handler http.Handler
+var h http.Handler
+var csv []byte
+var body []byte
+var data map[string]any
+var input map[string]any
+var rules map[string]string
+var rows []map[string]any
+var item any
+var total, pageNo int
+var path string
+var q []laneshift.Param
+var key, secret, userID, payloadFromPHP, payloadFromCryptEncrypt, rawCookieValue, hashFromPHP, socketID string
+var p Product
+var apiMux *http.ServeMux
+
+type FindInvoiceRequest = contracts.FindInvoiceRequest
+type FindInvoiceResponse = contracts.FindInvoiceResponse
+var _ = contracts.ErrInvoiceNotFound
+
+type Product struct{ ID int }
+type Thumb struct{ ID int }
+type Handler struct{}
+
+func load(id int) (Product, error)                      { return Product{}, nil }
+func doImport() error                                   { return nil }
+func resize(v any) error                                { return nil }
+func must(err error)                                    {}
+func loadConfig() *laneshift.Config                     { return nil }
+func listenAddr(*laneshift.Config) string               { return "" }
+func maintenance(*laneshift.Config, http.Handler) http.Handler { return nil }

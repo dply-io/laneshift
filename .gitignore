@@ -1,3 +1,4 @@
 vendor/
 target/
 .DS_Store
+.samples/

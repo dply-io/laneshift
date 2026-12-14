@@ -3,7 +3,7 @@
     {"slug": "route-map", "title": "Route map", "desc": "One PHP config assigns paths and methods to lanes.", "demo": "/demo/routes", "art": "routes", "lane": "php"},
     {"slug": "make-lane#starter-lanes", "title": "Lane scaffolding", "desc": "A starting Rust or Go lane, wired and ready.", "demo": "/demo/ops", "art": "f-scaffold", "lane": "rust"},
     {"slug": "proxy", "title": "Proxy rules", "desc": "laneshift-proxy, or snippets for Caddy, Nginx and Traefik.", "demo": "/demo/routes", "art": "f-proxy", "lane": "go"},
-    {"slug": "doctor#health-route", "title": "Health contract", "desc": "How every lane says it is up.", "demo": "/demo/routes", "art": "f-health", "lane": "go"},
+    {"slug": "doctor#health-route", "title": "Health check", "desc": "How every lane says it is up.", "demo": "/demo/routes", "art": "f-health", "lane": "go"},
     {"slug": "doctor", "title": "Doctor", "desc": "One command that audits config, tables and lanes.", "demo": "/demo/doctor", "art": "doctor", "lane": "php"},
     {"slug": "make-lane", "title": "make:lane and suggest", "desc": "Scaffold a lane and rank which routes to move.", "demo": "/demo/ops", "art": "f-suggest", "lane": "rust"},
     {"slug": "shadow#fallback-lane", "title": "Fallback lane", "desc": "Serve every unmatched route with PHP, Rust or Go.", "demo": "/demo/routes", "art": "fallback", "lane": "php"}
@@ -39,6 +39,6 @@
   {"key": "frameworks", "label": "Frameworks", "blurb": "Inertia and Livewire next to the lanes", "icon": "compose", "features": [
     {"slug": "inertia", "title": "Inertia", "desc": "One Inertia page served by PHP, Rust or Go.", "demo": "/demo/inertia", "art": "inertia", "lane": "php"},
     {"slug": "livewire", "title": "Livewire stays on PHP", "desc": "Livewire routes are pinned while the rest move.", "demo": "/demo/livewire", "art": "livewire", "lane": "php"},
-    {"slug": "contracts", "title": "Contracts and lane attributes", "desc": "One PHP contract, three lanes, one test matrix.", "demo": "/demo/contracts", "art": "contracts", "lane": "rust"}
+    {"slug": "contracts", "title": "Typed endpoints and lane attributes", "desc": "One PHP description, three lanes, one test matrix.", "demo": "/demo/contracts", "art": "contracts", "lane": "rust"}
   ]}
 ]}

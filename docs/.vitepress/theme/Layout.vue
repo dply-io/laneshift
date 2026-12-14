@@ -64,7 +64,14 @@ watch(() => route.path, () => nextTick(() => setTimeout(applyPick, 50)))
     <template #doc-before>
       <ArtHero />
     </template>
-    <template #layout-top><SharedHeader /></template>
+    <template #layout-top><SharedHeader /><div class="ls-scroll-offset" aria-hidden="true" /></template>
     <template #sidebar-nav-before><Picker @lane="applyPick" /></template>
   </DefaultTheme.Layout>
 </template>
+
+<style>
+/* Where a #section jump lands: VitePress scrolls the heading to this ruler's bottom (config scrollOffset).
+   Below 960px the "On this page" bar sticks lower, under the header and the local nav, so the ruler is taller. */
+.ls-scroll-offset { position: fixed; top: 0; width: 0; height: 134px; visibility: hidden; }
+@media (max-width: 959px) { .ls-scroll-offset { height: 172px; } }
+</style>

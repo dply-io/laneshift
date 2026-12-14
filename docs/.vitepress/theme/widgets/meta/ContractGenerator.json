@@ -1,1 +1,1 @@
-{ "title": "Contract generator", "feature": "Contracts", "link": "/features/contracts", "blurb": "Edit a PHP contract, see the JSON Schema, Rust and Go it generates and the breaking-change report, live." }
+{ "title": "Typed endpoint generator", "feature": "Typed endpoints", "link": "/features/contracts", "blurb": "Edit a PHP endpoint description, see the JSON Schema, Rust and Go it generates and the breaking-change report, live." }

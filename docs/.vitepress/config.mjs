@@ -48,6 +48,7 @@ export default defineConfig({
   title: 'laneshift',
   description: 'Serve selected Laravel routes from Rust or Go, behind one domain.',
   base: '/docs/',
+  scrollOffset: { selector: '.ls-scroll-offset', padding: 0 }, // theme/Layout.vue
   cleanUrls: true,
   appearance: true, // follow the OS until the visitor picks, like the site and the demo (they share this storage key)
   // shiki has no Caddyfile grammar; nginx's (directives, blocks, braces, comments) is the closest. env/redis/jsonl map to the nearest bundled ones.
@@ -71,7 +72,9 @@ export default defineConfig({
     sidebar: [
       { text: 'Start', collapsed: true, items: [
         page('Introduction', '/'), page('Quick start', '/quick-start'), page('Playground', '/playground'),
-        page('Send work', '/send-work'),
+        { text: 'Send work', link: '/send-work', items: [
+          page('Jobs, events, cache', '/send-jobs'), page('Rust lane file', '/send-rust-lane'), page('Go lane file', '/send-go-lane'),
+        ]},
       ]},
       job('route-map', 'Move a route', [
         page('Move a route', '/move-a-route'), page('New lanes', '/features/make-lane'), feat('route-map'), page('Dev server', '/features/dev'), feat('proxy'),

@@ -12,7 +12,7 @@ RateLimiter::for('api', fn (Request $r) => Limit::perMinute(60)->by($r->ip()));
 Route::middleware('throttle:api')->get('/api/v2/products', ProductIndex::class);
 
 // config/laneshift.php: add to 'routes', then run `php artisan laneshift:export-config`
-['path' => '/api/v2/*', 'lane' => 'rust'],   // or 'go'
+// ['path' => '/api/v2/*', 'lane' => 'rust'],   // or 'go'
 ```
 ```rust [Rust]
 use axum::{extract::State, http::{HeaderMap, HeaderName, HeaderValue, StatusCode}, response::{IntoResponse, Response}, Json};

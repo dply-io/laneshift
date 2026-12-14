@@ -358,9 +358,9 @@
         {
             "key": "contracts",
             "group": "safety",
-            "title": "Contracts",
-            "desc": "One PHP contract, three lanes, one test matrix.",
-            "see": "The billing contract, its generated Rust/Go/Schema, a live cross-lane matrix and a button that breaks the contract.",
+            "title": "Typed endpoints",
+            "desc": "One PHP description, three lanes, one test matrix.",
+            "see": "The billing endpoints, their generated Rust/Go/Schema, a live cross-lane matrix and a button that makes a breaking change.",
             "href": "/demo/contracts",
             "lanes": [
                 "php",

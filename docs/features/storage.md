@@ -160,7 +160,7 @@ a, err := bc.Auth("presence-room.1", socketID, &laneshift.ChannelUser{ID: "9", I
 
 // or a ready-made handler; return ok=false for a 403
 mux.Handle("POST /broadcasting/auth", bc.AuthHandler(
-    func(r *http.Request, channel string) (*laneshift.ChannelUser, bool) { /* ... */ }))
+    func(r *http.Request, channel string) (*laneshift.ChannelUser, bool) { return nil, false }))
 ```
 :::
 
@@ -173,7 +173,7 @@ Useful in tests, or to stand in for the server.
 ::: code-group
 ```rust [Rust]
 let reqs = b.prepare_event(&["orders"], "OrderShipped", &json!({"id": 7}), None, now)?; // url, body, string_to_sign, auth_signature
-b.verify_request("POST", path, &query, &body, now)?;
+b.verify_request("POST", path, &query_pairs, &body, now)?;
 b.verify_auth("presence-room.1", &socket_id, &auth, Some(&channel_data));
 ```
 ```go [Go]
@@ -213,7 +213,7 @@ err = laneshift.VerifyEventRequest(r, body, key, secret, time.Now())
 
 ### Go deeper
 
-* Contract §28 in ARCHITECTURE.md, and [Signed URLs](/features/signed-urls) for the local URL signature.
+* §28 of ARCHITECTURE.md, and [Signed URLs](/features/signed-urls) for the local URL signature.
 * Demos: <a href="/demo/storage" target="_self">/demo/storage</a> (upload through PHP, Rust or Go, list the same disk from all three, open valid, tampered and expired links) and <a href="/demo/broadcast" target="_self">/demo/broadcast</a> (signed request and delivery over WebSocket; the Rust or Go lane hosts a small Pusher-protocol receiver unless `REVERB_*` is set and Reverb is running).
 * [Rust API](/reference/rust) and [Go API](/reference/go).
 

@@ -5,7 +5,7 @@ const FONT = "Menlo, 'JetBrains Mono', 'DejaVu Sans Mono', monospace"
 const ART = { home: 'route-map', docs: 'compose', demo: 'console' }
 const COPY = {
   home: { tag: 'laravel package', h: ['Keep Laravel.', 'Move the hot routes.'], sub: 'Serve selected routes from Rust or Go behind one domain.' },
-  docs: { tag: 'documentation', h: ['Docs for the', 'lane contract.'], sub: 'Route map, sessions, cache, queues, shadow requests and more.' },
+  docs: { tag: 'documentation', h: ['Docs for', 'every lane.'], sub: 'Route map, sessions, cache, queues, shadow requests and more.' },
   demo: { tag: 'live demo', h: ['See a request', 'pick its lane.'], sub: 'A demo Laravel app with Rust and Go lanes behind the proxy.' },
 }
 const VARS = '--lane-rust:#ff7a3d;--lane-go:#2fd0e8;--lane-php:#a78bfa;--signal-ink:#c6ff3d;--edge:#343840;--muted-foreground:#8a8f99;--destructive:#ff6b5e;--warn:#ffb224;--card:#0d0e10;--foreground:#ececef;--plus:#565c66;--font-mono:Menlo,monospace'

@@ -1,14 +1,14 @@
 @extends('layout')
-@section('title','Contracts')
+@section('title','Typed endpoints')
 @section('content')
-<h1>Contracts</h1>
-<p class="lead">One PHP class describes an operation: path, typed request, typed response, error codes. From it laneshift generates the JSON Schema, the Rust and Go handler traits, and the PHP request class, then runs the same cases against PHP, Rust and Go through the proxy and prints one matrix. Below is the real billing contract of this demo, the real generated files, a live run, and a button that breaks the contract.</p>
-<p class="mut">The code panels come from the lane that built this page (Rust and Go serve the excerpts PHP cut at <code>demo:export-pages</code> time). <b>Run</b> and <b>Break</b> are pinned to PHP on every lane: the contract tester and differ are artisan commands.</p>
+<h1>Typed endpoints</h1>
+<p class="lead">One PHP class describes an operation: path, typed request, typed response, error codes. From it laneshift generates the JSON Schema, the Rust and Go handler traits, and the PHP request class, then runs the same cases against PHP, Rust and Go through the proxy and prints one matrix. Below is the real billing description of this demo, the real generated files, a live run, and a button that makes a breaking change.</p>
+<p class="mut">The code panels come from the lane that built this page (Rust and Go serve the excerpts PHP cut at <code>demo:export-pages</code> time). <b>Run</b> and <b>Break</b> are pinned to PHP on every lane: the cross-lane tester and differ are artisan commands.</p>
 
 <div class="card">
  <div class="row" id="ops">@foreach ($ops as $o)<button data-op="{{ $o }}" class="{{ $loop->first ? '' : 'alt' }}">{{ $o }}</button> @endforeach</div>
  <div class="ctgrid">
-  <div><h3>PHP: the contract <small class="mut" id="ph"></small></h3><pre class="out" id="c-php" data-hl="php"></pre></div>
+  <div><h3>PHP: the description <small class="mut" id="ph"></small></h3><pre class="out" id="c-php" data-hl="php"></pre></div>
   <div>
    <div class="row" id="tabs"><button data-t="schema">JSON Schema</button> <button data-t="rust" class="alt">Rust</button> <button data-t="go" class="alt">Go</button> <button data-t="formrequest" class="alt">PHP request</button></div>
    <pre class="out" id="c-gen" data-hl></pre>
@@ -25,7 +25,7 @@
 </div>
 
 <div class="card">
- <h2>Break the contract</h2>
+ <h2>Make a breaking change</h2>
  <p class="mut">Pick an edit; <code>laneshift:contracts:diff</code> compares it with the committed <code>contracts/openapi.json</code> and exits non-zero on a breaking change, so CI stops the merge.</p>
  <div class="row"><button data-b="rename">Rename total_cents to total</button> <button data-b="required" class="alt">Add a required request field</button> <button data-b="status" class="alt">Change create 201 to 200</button></div>
  <pre class="out" id="brk" data-hl="shell">$ php artisan laneshift:contracts:diff --git=main</pre>
