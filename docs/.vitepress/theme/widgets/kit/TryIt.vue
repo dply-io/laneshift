@@ -19,7 +19,7 @@ onBeforeUnmount(() => removeEventListener('hashchange', onHash))
 
 <template>
   <div ref="root" class="ls-try">
-    <button v-if="!open" type="button" class="wg-btn primary" @click="show">▸ Try it</button>
+    <button v-if="!open" type="button" class="wg-btn primary" @click="show"><span aria-hidden="true">▸</span> Try it</button>
     <div v-else ref="body" tabindex="-1"><slot /></div>
   </div>
 </template>

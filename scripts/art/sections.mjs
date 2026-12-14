@@ -25,10 +25,10 @@ function flow({ ic, name, alt, x = 322, proxy = 'proxy', php = 'Laravel', lane =
 
 export const SECTIONS = {
   start: flow({ ic: 'proxy', name: 'one domain', alt: 'Every request reaches the proxy on one domain. The proxy sends it to Laravel, or to a Rust or Go lane.' }),
-  move: flow({ ic: 'route-map', name: 'move one route', alt: 'A rule in the route map sends one path, /search, to a Rust or Go lane. Every path without a rule still goes to Laravel.', up: 'the rest', down: '/search' }),
-  share: flow({ ic: 'sessions', name: 'shared state', alt: 'The proxy sends a request to Laravel or to a lane. Both read and write the same sessions, cache and queues in Redis or the database.', x: 254, lane: 'lane',
+  move: flow({ ic: 'route-map', name: 'move one route', alt: 'A rule in the route map sends one path, /search, to a Rust or Go lane. Every path without a rule goes to Laravel by default.', up: 'the rest', down: '/search' }),
+  share: flow({ ic: 'sessions', name: 'shared state', alt: 'The proxy sends a request to Laravel or to a lane. Lanes read the session Laravel writes, and both use the same cache and queues, in Redis or the database.', x: 254, lane: 'lane',
     extra: rail('M254 58L344 110', 'php', .6) + rail('M254 162L344 110', 'rust', 1.8) + at(344, 110, { h: 14 }) + text(344, 158, 'Redis / DB') + note(344, 178, 'sessions') + note(344, 196, 'cache, queues') }),
   rollout: flow({ ic: 'shadow', name: 'shadow, a sample', alt: 'Shadow: on a shadowed route the lane answers the request, and the proxy replays a sample of GET and HEAD requests to Laravel and compares the two responses.', up: 'copy', down: 'answers', dash: 'dash' }),
-  operate: flow({ ic: 'compose', name: 'check and watch', alt: 'Each lane has a health URL that laneshift:doctor checks, and the proxy writes one log line for every request.', proxy: 'proxy + log', php: 'Laravel ✓', lane: 'lane health ✓' }),
-  reference: flow({ ic: 'dev', name: 'what to call', alt: 'The request goes through the proxy to Laravel, where the artisan commands run, or to a lane, which uses the Rust or Go API.', php: 'artisan', lane: 'Rust / Go API' }),
+  operate: flow({ ic: 'compose', name: 'check and watch', alt: 'laneshift:doctor checks the Laravel setup and the health URL of each lane, and the proxy writes one log line for every request.', proxy: 'proxy + log', lane: 'lane health ✓' }),
+  reference: flow({ ic: 'dev', name: 'what to call', alt: 'Requests reach Laravel or a Rust or Go lane through the proxy. This section lists the artisan commands you run on the Laravel side and the Rust and Go APIs a lane calls.', up: 'artisan', down: 'Rust/Go API', lane: 'lane' }),
 }

@@ -25,7 +25,7 @@ Chart the benchmark numbers per lane: p50, p95, p99 and requests per second.
 
 </TryIt>
 
-The chart and the tables below it show the numbers from `docs/bench/results.json`.
+The chart and these tables show the numbers from `docs/bench/results.json`.
 
 <BenchResults />
 
