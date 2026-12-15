@@ -456,3 +456,48 @@ mod axum_layers {
         assert_eq!(&body[..], br#"{"message":"Service Unavailable"}"#);
     }
 }
+
+#[tokio::test]
+async fn sanctum_tokens_minted_by_rust_are_read_by_rust_php_and_go_and_revoked_ones_are_refused() {
+    let (l, db, _t) = sanctum_fixture(json!({})).await;
+    let user = r"Fixture\User";
+    let (plain, tok) = l.create_token(user, 1, "from-rust", Some(&["read"]), None).await.unwrap();
+    let (id, secret) = plain.split_once('|').unwrap();
+    assert_eq!(id, tok.id.to_string());
+    assert_eq!(secret.len(), 48, "40 random + 8 hex crc32b");
+    assert!(secret[40..].bytes().all(|b| b.is_ascii_hexdigit()));
+    assert_eq!((tok.user_id, tok.abilities.clone()), (Some(1), vec!["read".to_string()]));
+
+    // Rust reader, real Sanctum, and the Go reader all accept it.
+    let found = sanctum::find_token(&l, &plain).await.unwrap().expect("rust reads its own token");
+    assert_eq!((found.id, found.name.as_str(), found.can("read"), found.can("write")), (tok.id, "from-rust", true, false));
+    assert_eq!(php("sanctum_check", json!({"db": db, "token": plain}))["id"], json!(tok.id));
+    if let Ok(out) = std::process::Command::new("go").args(["test", "-count=1", "-run", "^TestSanctumAcceptsRustMintedToken$", "."])
+        .current_dir(format!("{}/../../go", env!("CARGO_MANIFEST_DIR")))
+        .env("LANESHIFT_RUST_TOKEN_DB", &db).env("LANESHIFT_RUST_TOKEN", &plain).output()
+    {
+        assert!(out.status.success(), "go reader: {}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    }
+
+    // Default abilities are ["*"]; an expiry in the past is refused.
+    let (all, t2) = l.create_token(user, 2, "all", None, None).await.unwrap();
+    assert!(t2.can("anything") && sanctum::find_token(&l, &all).await.unwrap().is_some());
+    let past = chrono::Utc::now() - chrono::Duration::minutes(5);
+    let (old, _) = l.create_token(user, 1, "old", None, Some(past)).await.unwrap();
+    assert!(sanctum::find_token(&l, &old).await.unwrap().is_none());
+    let (fresh, _) = l.create_token(user, 1, "fresh", None, Some(chrono::Utc::now() + chrono::Duration::hours(1))).await.unwrap();
+    assert!(sanctum::find_token(&l, &fresh).await.unwrap().is_some());
+
+    // Revoke one: refused by Rust and PHP, others untouched; revoking again reports false.
+    assert!(l.revoke_token(tok.id).await.unwrap());
+    assert!(!l.revoke_token(tok.id).await.unwrap());
+    assert!(sanctum::find_token(&l, &plain).await.unwrap().is_none());
+    assert!(php("sanctum_check", json!({"db": db, "token": plain})).is_null());
+    assert!(sanctum::find_token(&l, &all).await.unwrap().is_some());
+
+    // Revoke all of one owner: user 1 had "old" and "fresh" left plus the 3 seeded (fixture user 1: 3 tokens).
+    let n = l.revoke_all_tokens(user, 1).await.unwrap();
+    assert_eq!(n, 5, "3 seeded + old + fresh");
+    assert!(sanctum::find_token(&l, &fresh).await.unwrap().is_none());
+    assert!(sanctum::find_token(&l, &all).await.unwrap().is_some(), "user 2's token survives");
+}

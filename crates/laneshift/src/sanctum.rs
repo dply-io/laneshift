@@ -144,6 +144,62 @@ pub async fn find_token(ls: &Laneshift, bearer: &str) -> Result<Option<AccessTok
     Ok(Some(token))
 }
 
+fn table(ls: &Laneshift) -> Result<&str> {
+    let t = ls.config().sanctum.table.as_str();
+    if !t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return Err(Error::Config("bad sanctum table name".into()));
+    }
+    Ok(t)
+}
+
+/// `HasApiTokens::createToken`: plain text is `<prefix><40 random chars><crc32b hex>`, stored as sha256; the
+/// returned string is `<id>|<plain>`. `abilities: None` means `["*"]`.
+pub async fn create_token(
+    ls: &Laneshift, tokenable_type: &str, tokenable_id: i64, name: &str, abilities: Option<&[&str]>,
+    expires_at: Option<chrono::DateTime<chrono::Utc>>,
+) -> Result<(String, AccessToken)> {
+    use rand::{distributions::Alphanumeric, Rng};
+    let pool = ls.db().ok_or_else(|| Error::Config("database.url (or DATABASE_URL) not set".into()))?;
+    let cfg = &ls.config().sanctum;
+    let table = table(ls)?;
+    let abilities: Vec<String> = abilities.unwrap_or(&["*"]).iter().map(|a| a.to_string()).collect();
+    let entropy: String = rand::thread_rng().sample_iter(Alphanumeric).take(40).map(char::from).collect();
+    let plain = format!("{}{entropy}{:08x}", cfg.token_prefix, crate::helpers::flags::crc32(entropy.as_bytes()));
+    let now = now_s();
+    let exp = expires_at.map(|e| e.format("%Y-%m-%d %H:%M:%S").to_string());
+    let insert = format!(
+        "INSERT INTO {table} (tokenable_type, tokenable_id, name, token, abilities, expires_at, created_at, updated_at) \
+         VALUES ({}, {}, {}, {}, {}, {}, {}, {})",
+        ls.ph(1), ls.ph(2), ls.ph(3), ls.ph(4), ls.ph(5), ts(ls, 6), ts(ls, 7), ts(ls, 8)
+    );
+    let hashed = hash_token(&plain);
+    sqlx::query(&insert)
+        .bind(tokenable_type).bind(tokenable_id).bind(name).bind(hashed.clone())
+        .bind(serde_json::to_string(&abilities).unwrap()).bind(exp).bind(now.clone()).bind(now)
+        .execute(pool).await?;
+    // The row id: portable across sqlite/mysql/postgres (the sha256 is unique), no driver-specific insert id.
+    let sel = format!("SELECT id FROM {table} WHERE token = {}", ls.ph(1));
+    let row = sqlx::query(&sel).bind(hashed).fetch_one(pool).await?;
+    let id = row.try_get::<i64, _>(0).or_else(|_| row.try_get::<i32, _>(0).map(i64::from))?;
+    let user_id = (tokenable_type == cfg.user_model).then_some(tokenable_id);
+    let token = AccessToken { id, tokenable_type: tokenable_type.into(), tokenable_id, user_id, name: name.into(), abilities };
+    Ok((format!("{id}|{plain}"), token))
+}
+
+/// `$token->delete()`. `Ok(false)` when no such token.
+pub async fn revoke(ls: &Laneshift, id: i64) -> Result<bool> {
+    let pool = ls.db().ok_or_else(|| Error::Config("database.url (or DATABASE_URL) not set".into()))?;
+    let q = format!("DELETE FROM {} WHERE id = {}", table(ls)?, ls.ph(1));
+    Ok(sqlx::query(&q).bind(id).execute(pool).await?.rows_affected() > 0)
+}
+
+/// `$user->tokens()->delete()`: every token of one owner. Returns how many were deleted.
+pub async fn revoke_all(ls: &Laneshift, tokenable_type: &str, tokenable_id: i64) -> Result<u64> {
+    let pool = ls.db().ok_or_else(|| Error::Config("database.url (or DATABASE_URL) not set".into()))?;
+    let q = format!("DELETE FROM {} WHERE tokenable_type = {} AND tokenable_id = {}", table(ls)?, ls.ph(1), ls.ph(2));
+    Ok(sqlx::query(&q).bind(tokenable_type).bind(tokenable_id).execute(pool).await?.rows_affected())
+}
+
 /// Sanctum guard: session cookie first, then bearer token.
 pub async fn authenticate(ls: &Laneshift, headers: &HeaderMap) -> Result<Auth> {
     let session = Session::load(ls, headers).await?;
