@@ -7,7 +7,7 @@ import SharedHeader from './SharedHeader.vue'
 import OutlineBar from './OutlineBar.vue'
 import Picker from './Picker.vue'
 import SearchBox from './SearchBox.vue'
-import { laneOf, loadPick, savePick, syncGroups } from './pick'
+import { laneOf, loadPick, pick, savePick, syncGroups } from './pick'
 
 const { isDark } = useData()
 const route = useRoute()
@@ -24,6 +24,14 @@ function tagTabs() {
   document.querySelectorAll<HTMLElement>('.vp-code-group').forEach((g) => {
     const active = g.querySelector<HTMLElement>('.tabs input:checked + label')
     g.dataset.lane = active?.dataset.lane || ''
+    // one language at a time: with a lane chosen, hide the other lane's tab (PHP and "Go raw"-style variants stay)
+    const labels = [...g.querySelectorAll<HTMLElement>('.tabs label')]
+    const has = !!pick.lane && labels.some((l) => l.dataset.lane === pick.lane)
+    labels.forEach((l) => {
+      const other = has && l.dataset.lane && l.dataset.lane !== 'php' && l.dataset.lane !== pick.lane
+      l.classList.toggle('ls-off', !!other)
+      ;(l.previousElementSibling as HTMLElement | null)?.classList.toggle('ls-off', !!other)
+    })
     g.querySelectorAll('.tabs input').forEach((i) => {
       if ((i as HTMLElement).dataset.bound) return
       ;(i as HTMLElement).dataset.bound = '1'
