@@ -73,7 +73,7 @@ export default defineConfig({
       { text: 'Start', collapsed: true, items: [
         page('Introduction', '/'), page('Quick start', '/quick-start'), page('Playground', '/playground'),
         { text: 'Send work', link: '/send-work', items: [
-          page('Jobs, events, cache', '/send-jobs'), page('Rust lane file', '/send-rust-lane'), page('Go lane file', '/send-go-lane'),
+          page('Jobs, events, cache', '/send-jobs'), page('Lane files', '/send-lane-files'),
         ]},
       ]},
       job('route-map', 'Move a route', [

@@ -60,39 +60,14 @@ cargo add reqwest --no-default-features
 cd lanes/go
 go mod edit -require=github.com/dply-io/laneshift/go@v0.0.0 \
   -replace=github.com/dply-io/laneshift/go=../../vendor/dply-io/laneshift/go
-# first save main.go (see "Go lane file"), then:
+# first save main.go (see "Lane files"), then:
 go mod tidy
 ```
 
 :::
 
-The snippets come from three full files: the PHP routes below, the [Rust lane file](/send-rust-lane) and the [Go lane file](/send-go-lane). Copy each one, then start `php artisan laneshift:dev` again, and `php artisan queue:work` in a second terminal.
+The snippets come from three full files: the PHP routes, the Rust lane and the Go lane. They are on one page, [Lane files](/send-lane-files). Copy the ones you use, then start `php artisan laneshift:dev` again, and `php artisan queue:work` in a second terminal.
 
-::: details PHP routes
-```php
-// routes/web.php (add to the end)
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Cache, Http};
-
-Route::get('/php/call', fn (Request $request) => Http::withHeaders(['Cookie' => $request->header('Cookie', '')])
-    ->get('http://127.0.0.1:8080/go/whoami')->body());
-Route::get('/php/jobs', function () {
-    foreach (['rust', 'go'] as $lane) {
-        dispatch(new \Laneshift\Bridge\RunLaneJob($lane, 'ping', ['from' => 'php']))->onQueue($lane);
-    }
-    return "queued\n";
-});
-Route::get('/php/cache-put', function () {
-    Cache::put('from-php', 'hello from php', 600);
-    return "ok\n";
-});
-Route::get('/php/cache-get', fn () => [Cache::get('from-rust'), Cache::get('from-go')]);
-Route::get('/php/broadcast', function () {
-    broadcast(new \App\Events\OrderShipped); // only after "Event" below
-    return "sent\n";
-});
-```
-:::
 
 ## Web request
 
