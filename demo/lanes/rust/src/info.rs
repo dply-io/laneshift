@@ -66,6 +66,6 @@ pub async fn info(State(s): State<AppState>, Query(q): Query<Q>) -> Response {
     reply(200, json!({"lane": "rust", "runtime": "Rust / axum", "pid": std::process::id(),
         "uptime_s": booted().elapsed().as_secs(), "checks": {"redis": redis, "database": database}, "maintenance": down,
         // parity fields (demo/lanes/PARITY.md)
-        "version": env!("CARGO_PKG_VERSION"), "flags": flags, "siblings": ["/lane/rust/shop", "/search", "/lane/rust/session", "/lane/rust/inertia", "/lane/rust/lab"],
+        "version": env!("CARGO_PKG_VERSION"), "flags": flags, "siblings": ["/search", "/lane/rust/session", "/lane/rust/inertia"],
         "routes": routes.len(), "route_for": {"method": method, "path": path, "lane": lane}}))
 }

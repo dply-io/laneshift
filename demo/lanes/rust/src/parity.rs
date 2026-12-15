@@ -2,7 +2,6 @@
 //! so every demo page can be driven through the rust lane with the same shapes as the go lane.
 use crate::{fail, models::Product, reply, AppState, COLS};
 use axum::{extract::State, http::{header, HeaderMap, HeaderValue}, response::{IntoResponse, Response}, Json};
-use laneshift::maintenance;
 use serde::Deserialize;
 use serde_json::{json, Value as J};
 use std::sync::{atomic::{AtomicBool, Ordering}, LazyLock};
