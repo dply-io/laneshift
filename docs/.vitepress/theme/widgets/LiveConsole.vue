@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Feature 23: the proxy's live console, showing the proxy's own /__laneshift/stats. With no stack (static hosting) a small load
-// model (load, lane capacity, cache, canary, errors) produces snapshots of the same §23 shape instead.
+// The proxy's live console, showing the proxy's own /__laneshift/stats. With no stack (static hosting) a small load
+// model (load, lane capacity, cache, canary, errors) produces snapshots of the same shape instead.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useLive } from './kit/live'
 
@@ -46,7 +46,29 @@ onMounted(() => watch(isLive, (v) => {
   stats(); es = setInterval(stats, 1000)
 }, { immediate: true }))
 const TRAFFIC = ['/lane/php/ping', '/lane/go/ping', '/lane/rust/products', '/api/v2/products', '/search?q=lamp', '/lane/go/tagged', '/demo/canary-live/hit', '/lane/php/products']
-async function traffic(n = 40) { for (let i = 0; i < n; i++) await call(TRAFFIC[i % TRAFFIC.length] + (i < TRAFFIC.length ? '' : '')) }
+const liveTake = ref('')
+async function traffic(n = 40) {
+  const got: Record<string, number> = { php: 0, rust: 0, go: 0 }; let bad = 0, sent = 0, why = ''
+  for (let i = 0; i < n; i++) {
+    const h = await call(TRAFFIC[i % TRAFFIC.length])
+    if (!h) { why = (st.value.why || 'no answer').replace(/^request failed: /, ''); break }
+    sent++; if (h.status >= 500) bad++; if (h.lane in got) got[h.lane]++
+  }
+  await stats()
+  if (why) { liveTake.value = `The request failed: ${why}.` + (sent ? ` ${sent} requests went through first.` : ''); return }
+  const slow = snap.value ? LANES.slice().sort((a, b) => snap.value.lanes[b].p95 - snap.value.lanes[a].p95)[0] : ''
+  liveTake.value = `Sent ${sent} requests: ${got.php} answered by php, ${got.rust} by rust, ${got.go} by go${bad ? `, ${bad} of them server errors` : ''}.` + (slow ? ` In the proxy's own numbers, ${slow} is the slowest lane right now (95% of its answers took under ${snap.value.lanes[slow].p95}ms).` : '')
+}
+const touched = ref(false)
+watch([load, cacheOn, canaryPct, injectRust, injectGo, shadowDrift], () => (touched.value = true))
+const simTake = computed(() => {
+  const s = snap.value
+  if (!touched.value || !s) return ''
+  const busy = LANES.slice().sort((a, b) => s.lanes[b].rps - s.lanes[a].rps)[0]
+  const failing = LANES.filter((l) => s.lanes[l].errors > 5)
+  const drift = s.routes.some((r: any) => r.shadow_diff_rate > 0.05)
+  return `With about ${load.value} requests a second coming in, ${busy} is the busiest lane.` + (failing.length ? ` ${failing.join(' and ')} ${failing.length > 1 ? 'are' : 'is'} returning errors.` : ' No lane is returning many errors.') + (state.canary === 'rolled_back' ? ' The canary was switched off automatically because its lane kept failing.' : '') + (drift ? ' The copy sent to php (shadow) now disagrees with rust on many requests.' : '')
+})
 const jit = (x: number, p = 0.08) => x * (1 + (rnd() * 2 - 1) * p)
 
 function tick() {
@@ -74,7 +96,7 @@ function tick() {
     hist[l].rps.push(rps); hist[l].p95.push(lanes[l].p95)
     if (hist[l].rps.length > H) { hist[l].rps.shift(); hist[l].p95.shift() }
   }
-  // §21: a sustained canary-lane 5xx rate trips the rollback (modelled: 5 consecutive bad seconds)
+  // a sustained canary-lane 5xx rate trips the rollback (modelled: 5 consecutive bad seconds)
   if (state.canary === 'active' && canaryPct.value > 0 && injectRust.value) {
     if (++state.errTicks >= 5) { state.canary = 'rolled_back'; ann.value = 'canary auto-rolled back: rust 5xx rate over max_error_rate' }
   } else state.errTicks = 0
@@ -101,7 +123,7 @@ function preset(id: string) {
   if (id === 'drift') shadowDrift.value = true
   ann.value = 'scenario ' + id
 }
-function reset() { preset('default'); paused.value = false; ann.value = 'reset' }
+function reset() { liveTake.value = ''; preset('default'); paused.value = false; ann.value = 'reset' }
 const json = computed(() => JSON.stringify(snap.value, null, 2))
 const code = computed(() => [
   { id: 'curl', label: 'curl', lane: 'proxy', code: `curl -N http://127.0.0.1:8080/__laneshift/stream\n# one JSON snapshot per second (SSE)\n# with a token (config console.token):\ncurl -N -H "Authorization: Bearer $LANESHIFT_CONSOLE_TOKEN" http://127.0.0.1:8080/__laneshift/stream` },
@@ -112,7 +134,7 @@ const fmt = (n: number) => n.toLocaleString('en-US')
 </script>
 
 <template>
-  <WidgetFrame title="127.0.0.1:8080/__laneshift/console" :announce="ann" 
+  <WidgetFrame title="Watch the lanes work" goal="See how many requests each lane is handling and how fast it answers. Press send, or turn on a problem, and watch the numbers move." :announce="ann"
     :live="st" :note="isLive ? 'snapshots from the proxy\'s /__laneshift/stats' : ''" @reset="reset">
     <Presets v-if="!isLive" :items="presets" label="scenario" @pick="preset($event.id)" />
     <div v-else class="wg-row">
@@ -124,7 +146,7 @@ const fmt = (n: number) => n.toLocaleString('en-US')
         <span><b>{{ fmt(totalRps) }}</b> req/s</span><span class="wg-dim">uptime {{ hms(state.uptime) }}</span>
         <span class="lc-stream" :class="{ off: paused }"><i />{{ paused ? 'paused' : isLive ? 'proxy stats · polled 1/s' : 'load model · 1/s' }}</span>
       </div>
-      <div class="lc-lanes">
+      <div class="wg-lanes lc-lanes">
         <div v-for="l in LANES" :key="l" class="lc-card" :data-lane="l">
           <div class="lc-h"><LanePill :lane="l" /><b class="lc-big">{{ snap?.lanes[l].rps }}</b><span class="wg-dim">rps</span></div>
           <svg viewBox="0 0 120 30" preserveAspectRatio="none" class="lc-spark" role="img" :aria-label="`${l} requests per second, last 60 seconds`"><polyline :points="spark(hist[l].rps)" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" /></svg>
@@ -161,12 +183,13 @@ const fmt = (n: number) => n.toLocaleString('en-US')
       <button type="button" class="wg-btn sm" :aria-pressed="paused" @click="paused = !paused">{{ paused ? '▶ resume' : '❚❚ pause' }}</button>
       <button v-if="state.canary === 'rolled_back'" type="button" class="wg-btn sm" @click="state.canary = 'active'">re-arm canary</button>
     </div>
+    <Takeaway :text="isLive || liveTake ? liveTake : simTake" />
     <CodeOut :tabs="code" copy-label="copy as curl" />
   </WidgetFrame>
 </template>
 
 <style scoped>
-.lc { border: 1px solid var(--border); background: var(--background); }
+.lc { border: 1px solid var(--border); background: var(--background); min-width: 0; }
 .lc-top { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12px; }
 .lc-top b { font-size: 15px; }
 .lc-stream { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; font-size: 11px; }
