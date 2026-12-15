@@ -226,6 +226,7 @@ type TracingConfig struct {
 	OTLPEndpoint string            `json:"otlp_endpoint"` // OTEL_EXPORTER_OTLP_TRACES_ENDPOINT / OTEL_EXPORTER_OTLP_ENDPOINT; empty = no export
 	OTLPHeaders  map[string]string `json:"otlp_headers"`  // OTEL_EXPORTER_OTLP_HEADERS (k=v,k=v)
 	LogLevel     string            `json:"log_level"`     // LANESHIFT_LOG_LEVEL: debug|info|warn|error
+	SkipPaths    []string          `json:"skip_paths"`    // LANESHIFT_TRACE_SKIP_PATHS (comma-separated); added to the health probe
 }
 
 func (c *Config) applyTracingEnv() {
@@ -248,6 +249,13 @@ func (c *Config) applyTracingEnv() {
 		}
 	}
 	t.LogLevel = envOr(t.LogLevel, "LANESHIFT_LOG_LEVEL")
+	if t.SkipPaths == nil {
+		for _, p := range strings.Split(os.Getenv("LANESHIFT_TRACE_SKIP_PATHS"), ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				t.SkipPaths = append(t.SkipPaths, p)
+			}
+		}
+	}
 }
 
 // NewTracing builds the tracing middleware for a lane from config: JSON logs to logs (nil = no logs)
@@ -265,5 +273,7 @@ func NewTracingFromConfig(cfg *Config, lane string, logs io.Writer) (*Tracing, f
 		}
 		exp, shutdown = o, o.Shutdown
 	}
-	return NewTracing(lane, logs, ParseLogLevel(cfg.Tracing.LogLevel), exp), shutdown, nil
+	tr := NewTracing(lane, logs, ParseLogLevel(cfg.Tracing.LogLevel), exp)
+	tr.SkipPaths = append(tr.SkipPaths, cfg.Tracing.SkipPaths...)
+	return tr, shutdown, nil
 }

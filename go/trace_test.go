@@ -281,3 +281,21 @@ func TestTracingConfigFromEnv(t *testing.T) {
 		t.Fatal("env overrode explicit config")
 	}
 }
+
+func TestSkipPathsFromConfigAndEnv(t *testing.T) {
+	t.Setenv("LANESHIFT_TRACE_SKIP_PATHS", " /ping, ,/metrics")
+	var c Config
+	c.applyTracingEnv()
+	var logs bytes.Buffer
+	tr, _, err := NewTracingFromConfig(&c, "go", &logs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := tr.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	for _, p := range []string{HealthPath, "/ping", "/metrics", "/real"} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", p, nil))
+	}
+	if got := logs.String(); strings.Count(got, `"msg":"request"`) != 1 || !strings.Contains(got, "/real") {
+		t.Fatalf("only /real should be logged:\n%s", got)
+	}
+}
