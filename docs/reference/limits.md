@@ -155,12 +155,6 @@ Everything else is below, one section per feature.
 - `X-Inertia-Version` is compared on GET only. [Inertia](/features/inertia#protocol)
 - Run the lane from your Laravel app folder, so it finds `public/build/manifest.json`. [Inertia](/features/inertia)
 
-## Validation
-
-- The Go-only rules are `present`, `filled`, `declined` and `digits_between`. Rust ignores them silently, so the field passes. [Validation](/features/validation#rules)
-- A Go lane panics on a rule it does not know. Rust ignores it. [Validation](/features/validation#rules)
-- Rust `exists` counts distinct matching values, so it is slightly stricter than Laravel when a column has duplicates. [Validation](/features/validation#gotchas)
-
 ## API resources and pagination
 
 - `paginate` takes only the current page's rows and the total. It does not slice for you. [Resources](/features/resources#gotchas)

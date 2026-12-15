@@ -395,10 +395,10 @@ fn cursor_pagination_matches_laravel_and_cursors_round_trip() {
     assert!(resource::Cursor::decode("not base64 !!").is_none());
 }
 
-/// Deliberately stricter than Laravel's row count: two rows for one submitted value must not cover a value
-/// that matches nothing, and an object key from the request never picks the column.
+/// Like Laravel's `getMultiCount` (`distinct()->count`), two rows for one submitted value must not cover a value
+/// that matches nothing; an object key from the request never picks the column.
 #[tokio::test]
-async fn exists_counts_distinct_values_and_ignores_request_keys_for_the_column() {
+async fn exists_counts_distinct_values_like_laravel_and_ignores_request_keys_for_the_column() {
     let path = std::env::temp_dir().join(format!("laneshift-r3a-d-{}.sqlite", rid()));
     std::fs::File::create(&path).unwrap();
     let l = ls(json!({"database": {"url": format!("sqlite://{}", path.display())}})).await;
@@ -407,7 +407,10 @@ async fn exists_counts_distinct_values_and_ignores_request_keys_for_the_column()
     }
     let run = |input: J, rules: &'static str, key: &'static str| Validator::make(input, [(key, rules)]).with_db(&l).validate();
     assert!(run(json!({"codes": ["A1", "ZZ"]}), "exists:users,code", "codes.*").await.is_err());
+    assert!(run(json!({"codes": ["ZZ"]}), "exists:users,code", "codes.*").await.is_err());
     assert!(run(json!({"codes": ["A1", "A1"]}), "exists:users,code", "codes.*").await.is_ok());
+    assert!(run(json!({"code": "A1"}), "unique:users,code", "code").await.is_err()); // two rows, still taken
+    assert!(run(json!({"code": "B2"}), "unique:users,code", "code").await.is_ok());
     // `data.*` over an object: the default column is derived from the rule key (`data`), not from "secret"
     assert!(run(json!({"data": {"secret": "s1"}}), "exists:users", "data.*").await.is_err());
     let _ = std::fs::remove_file(path);
@@ -422,6 +425,44 @@ async fn validation_wildcard_attribute_names_are_verbatim() {
         e.to_json()["errors"],
         json!({"unit_cents": ["The unit cents field must be at least 0."], "lines.0.unit_cents": ["The lines.0.unit_cents field must be at least 0."]})
     );
+}
+
+#[tokio::test]
+async fn presence_and_digit_rules_match_laravel() {
+    let ok = |input: J, rules: &'static str| Validator::make(input, [("a", rules)]).validate();
+    // present: the key must exist, null and "" count
+    assert!(ok(json!({"a": null}), "present").await.is_ok());
+    assert!(ok(json!({"a": ""}), "present").await.is_ok());
+    assert_eq!(ok(json!({}), "present").await.unwrap_err().to_json()["errors"], json!({"a": ["The a field must be present."]}));
+    // filled: may be absent, but not empty when there
+    assert!(ok(json!({}), "filled").await.is_ok());
+    assert!(ok(json!({"a": "x"}), "filled").await.is_ok());
+    for bad in [json!(""), json!(null), json!([]), json!("  ")] {
+        assert_eq!(ok(json!({"a": bad}), "filled").await.unwrap_err().to_json()["errors"], json!({"a": ["The a field must have a value."]}));
+    }
+    // declined: "no", "off", "0", "false", 0, false; absent fails too
+    for good in [json!("no"), json!("off"), json!("0"), json!("false"), json!(0), json!(false)] {
+        assert!(ok(json!({"a": good}), "declined").await.is_ok());
+    }
+    for bad in [json!("yes"), json!(1), json!(true), json!(""), json!(null), json!("x")] {
+        assert_eq!(ok(json!({"a": bad}), "declined").await.unwrap_err().to_json()["errors"], json!({"a": ["The a field must be declined."]}));
+    }
+    assert!(ok(json!({}), "declined").await.is_err());
+    // digits_between:3,5 counts characters and rejects non-digits; blank is skipped
+    for good in [json!("123"), json!("12345"), json!(1234)] {
+        assert!(ok(json!({"a": good}), "digits_between:3,5").await.is_ok());
+    }
+    for bad in [json!("12"), json!("123456"), json!("12a"), json!("1.5"), json!(true)] {
+        assert_eq!(ok(json!({"a": bad}), "digits_between:3,5").await.unwrap_err().to_json()["errors"], json!({"a": ["The a field must be between 3 and 5 digits."]}));
+    }
+    assert!(ok(json!({"a": ""}), "digits_between:3,5").await.is_ok());
+}
+
+#[test]
+fn unknown_rule_fails_at_build() {
+    assert_eq!(Validator::try_make(json!({}), [("a", "required|frobnicate:1")]).err().unwrap(), "validation rule \"frobnicate\" is not supported");
+    assert!(Validator::try_make(json!({}), [("a", "required|digits_between:1,2|declined|filled|present")]).is_ok());
+    assert!(std::panic::catch_unwind(|| Validator::make(json!({}), [("a", "nope")])).is_err());
 }
 
 #[test]
