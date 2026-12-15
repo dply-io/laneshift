@@ -153,7 +153,7 @@ async function probe(t) {
     const t0 = performance.now(), r = await fetch(path, { cache: 'no-store' }), ms = Math.round(performance.now() - t0) + 'ms', lane = r.headers.get('X-Laneshift-Lane')
     if (!lane) throw 0 // not served through the proxy
     row(lane, r.status, ms, r.headers.get('X-Laneshift-Request-Id') || ''); $('#rt-count').textContent = `${++routed} routed`
-  } catch { row('php', '', 'demo offline', ''); li.title = 'Open the page through the running demo to send real requests.' }
+  } catch { row('none', '', 'demo offline', ''); li.title = 'Open the page through the running demo to send real requests.' }
 }
 const press = g => { cycle(TILES[g.dataset.i]); probe(TILES[g.dataset.i]) }
 platEl.addEventListener('click', e => { const g = e.target.closest('.tile'); if (g) press(g) })
