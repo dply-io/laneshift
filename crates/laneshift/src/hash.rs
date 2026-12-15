@@ -12,6 +12,12 @@ fn cost() -> u32 {
     std::env::var("HASH_COST").ok().and_then(|c| c.parse().ok()).unwrap_or(12)
 }
 
+/// Cost of a canonical 60-byte bcrypt hash (`$2y$NN$...`): exactly two ASCII digits, so no parser can read it differently.
+fn bcrypt_cost(h: &str) -> Option<u32> {
+    let b = h.as_bytes();
+    (b.len() == 60 && b[4].is_ascii_digit() && b[5].is_ascii_digit() && b[6] == b'$').then(|| ((b[4] - b'0') * 10 + (b[5] - b'0')) as u32)
+}
+
 impl Hash {
     pub fn make(plain: &str) -> Result<String> {
         Self::make_with_cost(plain, cost())
@@ -34,7 +40,7 @@ impl Hash {
             return PasswordHash::new(hashed).is_ok_and(|p| Argon2::default().verify_password(plain.as_bytes(), &p).is_ok());
         }
         ["$2y$", "$2a$", "$2b$"].iter().any(|p| hashed.starts_with(p))
-            && hashed.get(4..6).and_then(|c| c.parse::<u32>().ok()).is_some_and(|c| c <= max_cost)
+            && bcrypt_cost(hashed).is_some_and(|c| c <= max_cost)
             && bcrypt::verify(plain, hashed).unwrap_or(false)
     }
 
