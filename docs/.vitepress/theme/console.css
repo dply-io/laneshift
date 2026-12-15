@@ -38,6 +38,14 @@
   --vp-custom-block-tip-border: color-mix(in srgb, var(--signal) 30%, transparent);
   --vp-custom-block-tip-text: var(--foreground);
   --vp-custom-block-tip-code-bg: var(--vp-code-bg);
+  --vp-custom-block-warning-bg: color-mix(in srgb, var(--warn) 6%, transparent);
+  --vp-custom-block-warning-border: color-mix(in srgb, var(--warn) 28%, transparent);
+  --vp-custom-block-warning-text: var(--foreground);
+  --vp-custom-block-warning-code-bg: var(--vp-code-bg);
+  --vp-custom-block-info-bg: var(--card);
+  --vp-custom-block-info-border: var(--edge);
+  --vp-custom-block-info-text: var(--foreground);
+  --vp-custom-block-info-code-bg: var(--vp-code-bg);
   --vp-nav-height: var(--lsh-h, 52px);
   --vp-layout-top-height: 0px;
 }
@@ -237,3 +245,12 @@ body { font-feature-settings: 'cv11', 'ss01'; }
 
 /* the docs header: log in and Cart belong to the demo shop, not to reading the docs */
 .lsh .lsh-acct { display: none !important; }
+
+/* Common mistakes / At a glance: quiet boxes, a coloured edge and a small title, not a filled banner */
+.vp-doc .custom-block.warning, .vp-doc .custom-block.info { border-width: 1px; border-left-width: 3px; padding: 12px 16px; }
+.vp-doc .custom-block.warning { border-left-color: var(--warn); }
+.vp-doc .custom-block.info { border-left-color: var(--signal-ink); }
+.vp-doc .custom-block .custom-block-title { margin: 0 0 6px; font: 600 11px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted-foreground); }
+.vp-doc .custom-block ul { margin: 0; padding-left: 18px; }
+.vp-doc .custom-block li { margin: 4px 0; font-size: 14.5px; }
+.vp-doc .custom-block.warning a { color: var(--warn); text-decoration-color: color-mix(in srgb, var(--warn) 50%, transparent); }
