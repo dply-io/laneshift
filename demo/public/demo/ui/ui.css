@@ -2,7 +2,7 @@
    Console look from tokens.css (near-black, lime signal, mono labels, 1px borders). Shared by every demo page.
    8-point spacing scale: --s1..--s8 = 8,16,24,32,48,64px. Prose is capped at 72ch. */
 :root{--s1:8px;--s2:16px;--s3:24px;--s4:32px;--s5:48px;--s6:64px;--ease:cubic-bezier(.2,.8,.2,1)}
-.ui-page{max-width:1100px;margin:0 auto;font-size:16px;line-height:1.65}
+.ui-page{max-width:none;margin:0 auto;font-size:16px;line-height:1.65}
 .ui-page p,.ui-page li{max-width:72ch}
 .ui-page code{font-size:.86em}
 .ui-page .mut{color:var(--muted-foreground)}
