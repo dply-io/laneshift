@@ -12,6 +12,16 @@
 @endforeach
 </tbody>
 </table>
+<h2>The order pipeline</h2>
+<p class="mut">After <code>POST /checkout</code> the order goes PHP, Rust, Go, PHP over the shared Redis queues. Each worker adds its own step to the order page.</p>
+<table>
+<thead><tr><th>Step</th><th>Lane</th><th>Why (what it proves)</th></tr></thead>
+<tbody>
+@foreach ($pipeline as $p)
+<tr><td>{{ $p['step'] }}</td><td><span class="badge {{ $p['lane'] }}">{{ $p['lane'] }}</span></td><td>{{ $p['why'] }}</td></tr>
+@endforeach
+</tbody>
+</table>
 <h2>The config</h2>
 <p class="mut">These are the entries the proxy reads from <code>config/laneshift.php</code> (built from <code>config/shop-flow.json</code>, the same list as the table).</p>
 <pre><code>{{ $snippet }}</code></pre>

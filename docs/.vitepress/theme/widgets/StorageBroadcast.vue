@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 28. S3 SigV4 query presign (Storage::temporary_url) and Pusher/Reverb signing (Broadcast::event / Broadcast::auth).
+// S3 SigV4 query presign (Storage::temporary_url) and Pusher/Reverb signing (Broadcast::event / Broadcast::auth).
 import { computed, onMounted, ref, watch } from 'vue'
 import { md5 } from './lib/hash.ts'
 import { channelBare, channelKind, channelPatternMatch, presignS3, pusherAuth, pusherEvent } from './lib/laravel.ts'
@@ -11,30 +11,35 @@ import { csrf, login, post } from './kit/lanes'
 const lv = useLive()
 const isLive = computed(() => lv.st.value.mode !== 'simulated')
 const lr = ref<{ lane: string; req: string; status: number; ms: number; body: string } | null>(null), who = ref('')
-const show = (h: any, body?: string) => { if (h) lr.value = { lane: h.lane, req: `${h.method} ${h.url}`, status: h.status, ms: h.ms, body: (body ?? (h.json ? JSON.stringify(h.json, null, 2) : h.text)).slice(0, 1400) } }
+const liveTake = ref(''), touched = ref(false)
+const show = (h: any, body?: string, ok?: string) => {
+  liveTake.value = !h ? 'The request failed: the stack did not answer.' : h.status >= 400 ? `The request failed: the ${h.lane} lane answered HTTP ${h.status}.` : (ok ?? `The ${h.lane} lane answered HTTP ${h.status}.`)
+  if (h) lr.value = { lane: h.lane, req: `${h.method} ${h.url}`, status: h.status, ms: h.ms, body: (body ?? (h.json ? JSON.stringify(h.json, null, 2) : h.text)).slice(0, 1400) }
+}
 const bare = () => pu.value.channels.split(',')[0].trim() || 'demo-room'
 const rustChan = () => 'demo.' + bare().replace(/^(private|presence)-/, '').replace(/[^A-Za-z0-9_-]/g, '-')
 const goChan = () => 'demo-' + bare().replace(/^(private|presence)-/, '').replace(/[^A-Za-z0-9._-]/g, '-')
-async function liveS3() { show(await lv.call('/lane/rust/s3/presign?path=' + encodeURIComponent(s3.value.key))) }
+async function liveS3() { show(await lv.call('/lane/rust/s3/presign?path=' + encodeURIComponent(s3.value.key)), undefined, `The rust lane signed a temporary link for “${s3.value.key}”; the link is in the response below.`) }
 async function liveUpload() {
   const t = await csrf(lv.call), fd = new FormData(); fd.append('file', new Blob([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))], { type: 'image/png' }), 'widget.png')
-  show(await lv.call('/lane/rust/upload', { method: 'POST', body: fd, headers: { 'X-CSRF-TOKEN': t, 'X-Laneshift-Demo': '1' } }))
+  show(await lv.call('/lane/rust/upload', { method: 'POST', body: fd, headers: { 'X-CSRF-TOKEN': t, 'X-Laneshift-Demo': '1' } }), undefined, 'The rust lane stored the 1×1 image you uploaded; the response below describes the stored file.')
 }
-async function liveList() { show(await lv.call('/lane/rust/uploads?ttl=60')) }
+async function liveList() { show(await lv.call('/lane/rust/uploads?ttl=60'), undefined, 'The rust lane listed the uploads, each with a signed link that works for 60 seconds.') }
 async function liveSend(l: 'rust' | 'go') {
   let data: unknown = pu.value.data; try { data = JSON.parse(pu.value.data) } catch { /* string */ }
   const h = l === 'rust' ? await post(lv.call, 'rust', '/broadcast', { channel: rustChan(), event: pu.value.event, message: pu.value.data, socket_id: pu.value.socket || null })
     : await post(lv.call, 'go', '/broadcast/event', { channel: goChan(), event: pu.value.event, data })
-  show(h)
+  show(h, undefined, `The ${l} lane sent “${pu.value.event}” to the channel ${l === 'rust' ? rustChan() : goChan()}.`)
   const rx = await lv.call(l === 'rust' ? '/lane/rust/broadcast/log' : '/lane/go/broadcast/received')
+  if (h && h.status < 400) liveTake.value += rx ? ` Reading the receiver log back answered HTTP ${rx.status}.` : ' The receiver log could not be read back.'
   if (rx && lr.value) lr.value.body += `\n\n# receiver, GET ${rx.url} → ${rx.status} (${rx.lane})\n` + JSON.stringify(rx.json, null, 2).slice(0, 900)
 }
 async function liveAuthCall(l: 'rust' | 'go') {
   const t = await csrf(lv.call)
   const h = await lv.call(`/lane/${l}/broadcast/auth`, { method: 'POST', form: { channel_name: channel.value, socket_id: socketId.value }, headers: { 'X-CSRF-TOKEN': t, 'X-Laneshift-Demo': '1' } })
-  show(h, h && (h.json ? JSON.stringify(h.json, null, 2) : h.text.trim()))
+  show(h, h && (h.json ? JSON.stringify(h.json, null, 2) : h.text.trim()), `The ${l} lane signed access to the channel ${channel.value} (HTTP ${h?.status}); the signed answer is below.`)
 }
-async function liveLogin() { const h = await login(lv.call); const me = await lv.call('/lane/rust/session'); who.value = me?.json?.user_id ? `logged in as user ${me.json.user_id}: private-orders.${me.json.user_id} is allowed, other ids get 403` : `login → ${h?.status}`; }
+async function liveLogin() { const h = await login(lv.call); const me = await lv.call('/lane/rust/session'); who.value = me?.json?.user_id ? `logged in as user ${me.json.user_id}: private-orders.${me.json.user_id} is allowed, other ids get 403` : `login → ${h?.status}`; liveTake.value = h ? (me?.json?.user_id ? `Logged in as demo user ${me.json.user_id}.` : `The request failed: login answered HTTP ${h.status} and no user is signed in.`) : 'The request failed: the stack did not answer.' }
 
 const section = ref<'s3' | 'event' | 'auth'>('s3')
 const preset = ref('')
@@ -104,7 +109,7 @@ async function pick(p: { id: string }) {
   if (p.id === 'pub') channel.value = 'news'
   if (p.id === 'nomatch') channel.value = 'private-secret.area'
 }
-function reset() { s3.value = { ...AWS }; pu.value = { ...P0 }; channel.value = 'private-orders.7'; socketId.value = '1234.5678'; userId.value = '42'; userName.value = 'Ada'; patterns.value = 'orders.{id}\nchat.{room}\nusers.{id}'; allow.value = true; preset.value = '' }
+function reset() { liveTake.value = ''; touched.value = false; s3.value = { ...AWS }; pu.value = { ...P0 }; channel.value = 'private-orders.7'; socketId.value = '1234.5678'; userId.value = '42'; userName.value = 'Ada'; patterns.value = 'orders.{id}\nchat.{room}\nusers.{id}'; allow.value = true; preset.value = '' }
 watch(s3, runS3, { deep: true }); watch(pu, () => { runEvent(); runAuth() }, { deep: true })
 watch([channel, socketId, userId, userName], runAuth)
 onMounted(() => { runS3(); runEvent(); runAuth() })
@@ -127,6 +132,14 @@ const code = computed(() => {
     { id: 'go', label: 'Go', lane: 'go', code: `resp, err := laneshift.Broadcast.Auth(${JSON.stringify(channel.value)}, ${JSON.stringify(socketId.value)}, ${kind.value === 'presence' ? `&laneshift.User{ID: ${JSON.stringify(userId.value)}, Info: map[string]any{"name": ${JSON.stringify(userName.value)}}}` : 'nil'})` },
   ]
 })
+watch([section, s3, pu, channel, socketId, userId, userName, patterns, allow], () => { touched.value = true; liveTake.value = '' }, { deep: true, flush: 'sync' })
+const take = computed(() => {
+  if (liveTake.value) return liveTake.value
+  if (!touched.value) return ''
+  if (section.value === 's3') return s3err.value ? `The request failed: ${s3err.value}` : s3res.value ? `Built a temporary download link for “${s3.value.key}” on ${s3res.value.host}, valid for ${s3.value.expires}s. Its signature starts ${s3res.value.signature.slice(0, 12)}…${isAwsVector.value ? ' and equals the example AWS publishes, so the maths is right' : ''}.` : ''
+  if (section.value === 'event') return ev.value ? `Signed the message “${pu.value.event}” for ${pu.value.channels}. The signature starts ${ev.value.auth_signature.slice(0, 12)}…${ev.value.auth_signature === 'da454824c97ba181a32ccc17a72625ba02771f50b50e1e7430e47a1f3f457e6c' ? " and equals the example Pusher documents" : ''}.` : ''
+  return `“${channel.value}” is a ${kind.value} channel: ` + (decision.value.code === 200 ? `a browser would be allowed in and ${kind.value === 'public' ? 'needs no signature' : 'get a signed answer'} (${decision.value.msg}).` : `a browser would be refused with ${decision.value.code} (${decision.value.msg}).`)
+})
 const tab = ref('php')
 const ann = computed(() => section.value === 's3' ? (s3res.value ? 'Presigned URL computed' : '') : section.value === 'event' ? (ev.value ? 'Event signature computed' : '') : `Channel is ${kind.value}, ${decision.value.code}`)
 const sec = [['s3', 'S3 presign'], ['event', 'Broadcast::event'], ['auth', 'Broadcast::auth']] as const
@@ -134,7 +147,7 @@ const trunc = (h: string) => h.slice(0, 16) + '…'
 </script>
 
 <template>
-  <WidgetFrame title="Storage::temporary_url · Broadcast" :announce="ann" :live="lv.st.value" @reset="reset">
+  <WidgetFrame title="Sign a download link or a live message" :goal="section === 's3' ? 'Change the bucket or file name and watch the temporary download link and its signature get rebuilt, step by step.' : section === 'event' ? 'Change the event name or message and watch the signature that proves the message came from the server.' : 'Type a channel name and see whether a browser would be let in, and the signed answer it would get.'" :announce="ann" :live="lv.st.value" @reset="reset">
     <div class="wg-row" role="tablist" aria-label="Section">
       <button v-for="s in sec" :key="s[0]" type="button" role="tab" class="wg-btn" :aria-selected="section === s[0]" :aria-pressed="section === s[0]" @click="section = s[0]">{{ s[1] }}</button>
     </div>
@@ -230,6 +243,7 @@ const trunc = (h: string) => h.slice(0, 16) + '…'
       <p v-else-if="au?.error" class="wg-hint">{{ au.error }}</p>
       <div class="wg-flow stack"><LaneBox lane="proxy" title="browser" sub="POST /broadcasting/auth" on /><PacketLine :lane="decision.code === 200 ? 'go' : 'none'" :on="decision.code === 200" :fire="fire" /><LaneBox lane="go" title="lane" :on="decision.code === 200" :off="decision.code !== 200" :sub="decision.code + ''" /></div>
     </template>
+    <Takeaway :text="take" />
     <CodeOut v-model="tab" :tabs="code" copy-label="copy as code" />
   </WidgetFrame>
 </template>
