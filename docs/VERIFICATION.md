@@ -47,7 +47,7 @@ Round 1 is the core docs pages; round 2 follow ARCHITECTURE §11-§20 (and the 8
 | 8 | Model import | `/demo/models` | features/models | yes (`/lane/*/products`) |
 | 9 | Shadow requests | `/demo/shadow` | features/shadow | yes |
 | 10 | Doctor | `/demo/doctor` | features/doctor | page only |
-| 11 | Sanctum tokens | `/lane/rust/lab`, `/lane/go/round2` (linked from demo home since this PR) | none | yes |
+| 11 | Sanctum tokens | `/demo/sanctum` (the old lab pages are gone: PHP renders every page) | none | yes |
 | 12 | Shared rate limiting (lane + edge) | `/demo/edge` | none | yes |
 | 13 | Tracing and request ids | `/demo/edge` | none | yes |
 | 14 | Maintenance mode | `/demo/ops` | none | yes |
@@ -87,7 +87,7 @@ Each land: merge by hand (no keep-both on code), build, tests, live stack, `Lane
 
 Results on the final tree: proxy tests (incl. fallback, pins, `TestLivewireStaysOnPHPThroughProxy`) pass; `go test` in `go/` and `demo/lanes/go` pass; `cargo test --features axum` in `crates/laneshift` pass; `vendor/bin/pest` 82 passed; demo phpunit incl. `LaneParityTest` (stack up) pass; docs and site build, no dead links.
 Crawl: 67/68 per land; the failures were all fixed in the next commit (`/demo/ops` 500 after the livewire land; two `/docs/assets` 404s caused by rebuilding docs while the crawl ran).
-Browser pass (Playwright, headless Chrome, 144 pages: docs, site, demo, lanes): console errors fixed in this run: `/lane/go/round2` `Response.clone()` (re-applied from #43). Remaining by design: `/docs/features/validation*` widgets POST an invalid sample to `/lane/rust/validate` and show the real 422, which Chrome logs as a failed resource.
+Browser pass (Playwright, headless Chrome, 144 pages: docs, site, demo, lanes): Remaining by design: `/docs/features/validation*` widgets POST an invalid sample to `/lane/rust/validate` and show the real 422, which Chrome logs as a failed resource.
 The random `Hydration completed but contains mismatches` warnings (1-4 pages per run) came from the shared `header.js` / `demo-menu.js` editing the docs header while Vue was still hydrating it; the docs now load `header.js` in `onMounted`.
 Also regenerated: `site/public/shared/demo-pages.json` and `site/public/art/demo-iso.svg` (the demo menu tests check them). Lane renderers do not load the UI kit assets (the Blade layout does not either since 1b4f879).
 

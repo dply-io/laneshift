@@ -15,7 +15,7 @@ code and other documents point to its section numbers.)
 
 | # | Gap | Where | To close it |
 |---|---|---|---|
-| 8 | Writes outside `/lane/*` stay on PHP: a catch-all pin in the demo, because no lane implements them | `demo/app/Support/ServeMatrix.php` | per handler: implement the write in the lane (database, CSRF check, session needs, see 9) |
+| 8 | Writes outside `/lane/*` stay on PHP: a catch-all pin in your route map, because no lane implements them | `config/laneshift.php` `routes` | per handler: implement the write in the lane (database, CSRF check, session needs, see 9) |
 | 9 | Lanes read sessions but cannot do login, logout or CSRF minting. Rust/Go write only Redis sessions, and only for Inertia flash/errors | `crates/`, `go/` | a session write contract (section 3); until then these are `session-write` capabilities only Laravel has |
 | 10 | Rust and Go helpers differ: Rust feature flags are read-only, Go writes them | `demo/lanes/PARITY.md` | the conformance suite (section 6) lists every contract item per implementation |
 | 11 | Code generators know `rust`/`go`: `make:lane`, `compose`, `models`, contracts codegen | `src/Commands`, `src/Compose`, `src/Contracts` | one generator entry per runtime |

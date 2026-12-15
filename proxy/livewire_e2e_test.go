@@ -55,7 +55,7 @@ func TestLivewireStaysOnPHPThroughProxy(t *testing.T) {
 		t.Fatalf("exported config has no pins: %v\n%s", err, b)
 	}
 
-	// the demo's own PHP pin for the counter fragment (ServeMatrix::PINNED), as exported
+	// a PHP pin for the counter fragment, as exported
 	var counter []json.RawMessage
 	for _, r := range exported.Routes {
 		if strings.Contains(strings.ReplaceAll(string(r), `\/`, "/"), `"/demo/livewire/counter"`) {

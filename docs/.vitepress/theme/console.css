@@ -235,5 +235,5 @@ body { font-feature-settings: 'cv11', 'ss01'; }
   .VPSidebar { width: max(var(--vp-sidebar-width), calc((100% - (var(--vp-layout-max-width) - 64px)) / 2 + var(--vp-sidebar-width) - 32px)) !important; padding-left: max(32px, calc((100% - (var(--vp-layout-max-width) - 64px)) / 2)) !important; }
 }
 
-/* the docs header: the demo's lane switch, "answered" badge, log in and Cart belong to the demo shop, not to reading the docs */
-.lsh .lsw, .lsh .lsh-acct { display: none !important; }
+/* the docs header: log in and Cart belong to the demo shop, not to reading the docs */
+.lsh .lsh-acct { display: none !important; }

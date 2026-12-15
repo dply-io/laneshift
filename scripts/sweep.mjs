@@ -6,7 +6,7 @@ const PW = process.env.PW || '/Users/tomshafer/Projects/Apps/dply-project/dply-e
 const { chromium } = createRequire(PW + '/')('playwright')
 const base = (process.argv[2] || 'https://laneshift.test').replace(/\/$/, '')
 const j = await (await fetch(base + '/shared/demo-pages.json', { })).json()
-const paths = new Set(['/demo/home', '/shop', '/shop/brass-lamp', '/cart', '/login', '/lane/rust/shop', '/lane/go/shop', '/lane/rust/cart', '/lane/go/cart'])
+const paths = new Set(['/demo/home', '/shop', '/shop/brass-lamp', '/cart', '/login'])
 for (const m of JSON.stringify(j).matchAll(/"(\/(?:demo|lane|shop|cart|login)[A-Za-z0-9_\/.\-]*)"/g)) paths.add(m[1])
 const docs = await (await fetch(base + '/docs/llms.txt')).text().catch(() => '')
 for (const m of docs.matchAll(/\((?:https?:\/\/[^/)]+)?(\/docs\/[^)\s]+?)(?:\.md)?\)/g)) paths.add(m[1])
@@ -22,7 +22,6 @@ const EXPECTED = [
   [429, /^\/lane\/(rust|go)\/(ping|limited|rate-limit)$/, () => true, 'rate-limit demo'],
   [500, /^\/demo\/canary-live\/hit$/, r => from(r, '/demo/canary-live'), '"Make the Go canary fail"'],
   [503, /^\/(shop|search|export\/products\.json|lane\/rust\/flags|lane\/go\/features)$/, r => from(r, '/demo/ops'), 'probing while in maintenance'],
-  [503, /^\/lane\/go\/products$/, r => from(r, '/lane/go/round2'), 'probing while in maintenance'],
   [419, /\/csrf$/, r => r.headers()['x-csrf-token'] === 'wrong-token', '"POST with wrong token"'],
   [403, /./, r => /signature=0/.test(r.url()), 'tampered signed URL'],
   [403, /^\/lane\/go\/me\/export$/, () => true, 'token without the "export" ability'],

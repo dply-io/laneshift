@@ -24,7 +24,7 @@ get "$BASE/demo/home" >/dev/null
 grep -q "$EMAIL" "$T/body" && ok "login as $EMAIL" || bad "login as $EMAIL (home does not show the user)"
 
 # ---- 1. link crawl ----
-seen=$T/seen; queue=$T/queue; : >"$seen"; printf '/\n/site/\n/demo/home\n/docs/\n/shop\n/cart\n/lane/php/shop\n/lane/rust/shop\n/lane/go/shop\n/lane/rust/cart\n/lane/go/cart\n/lane/go/round2\n/lane/rust/inertia\n/lane/go/inertia\n/art/icons.svg\n/favicon.svg\n' >"$queue"
+seen=$T/seen; queue=$T/queue; : >"$seen"; printf '/\n/site/\n/demo/home\n/docs/\n/shop\n/cart\n/art/icons.svg\n/favicon.svg\n' >"$queue"
 n=0; broken=0
 while [ -s "$queue" ] && [ "$n" -lt "$MAX" ]; do
   line=$(head -1 "$queue"); sed -i.bak 1d "$queue"; url=${line%%$'\t'*}; from=; case $line in *$'\t'*) from=${line#*$'\t'};; esac
