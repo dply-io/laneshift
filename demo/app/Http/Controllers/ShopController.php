@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Support\ShopFlow;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +28,16 @@ class ShopController extends Controller
         return view('shop.index', ['products' => $q->paginate(12), 'tag' => $tag, 'q' => $term]);
     }
 
+    /** The path -> lane table and the config behind it. */
+    public function routes()
+    {
+        $rules = array_column(ShopFlow::all(), 'rule');
+        $mine = array_filter(config('laneshift.routes'), fn ($r) => in_array($r['path'], $rules, true));
+        $snippet = "'routes' => [\n".collect($mine)->map(fn ($r) => "    ['path' => '{$r['path']}', 'lane' => '{$r['lane']}', 'methods' => ['".implode("', '", $r['methods'])."']],")->implode("\n")."\n],";
+
+        return view('shop.routes', ['snippet' => $snippet]);
+    }
+
     public function show(string $slug)
     {
         return view('shop.show', ['product' => Product::where('slug', $slug)->firstOrFail()]);
@@ -44,7 +55,7 @@ class ShopController extends Controller
         $cart[(int) $data['product_id']] = ($cart[(int) $data['product_id']] ?? 0) + 1;
         $request->session()->put('cart', $cart);
 
-        return back()->with('status', 'Added to cart (the Rust and Go lanes can read this cart from the shared session).');
+        return back()->with('status', 'Added to cart. Open the cart: the Rust lane renders it from this same session.');
     }
 
     public function clear(Request $request)

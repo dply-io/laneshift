@@ -22,7 +22,7 @@
 </main>
 <footer class="statusbar" role="status" aria-label="Lane and timing">
   <div class="statusbar-in">
-    <span title="Every page is built by PHP; the lanes answer the API calls"><span class="badge php" id="sb-lane">php</span> <span class="hide-s">built this page</span></span>
+    <span title="The lane that rendered this page"><span class="badge php" id="sb-lane">php</span> <span class="hide-s">built this page</span></span>
     <span title="Time until the first byte of this page arrived: proxy hop plus the lane building the page">first byte <b class="ms" id="sb-ttfb">…</b></span>
     <span class="hide-s" title="Time until the page and all its files finished loading">fully loaded <b class="ms" id="sb-load">…</b></span>
     <button type="button" class="alt cmp-btn" id="sb-help" aria-expanded="false" aria-controls="sb-explain" title="What do these numbers mean?">?</button>
@@ -32,7 +32,7 @@
   <div class="sb-explain" id="sb-explain" hidden>
     <b>Reading the bar</b>
     <dl>
-      <dt><span class="badge php">lane</span> built this page</dt><dd>PHP builds every page; Rust and Go answer the API calls the demo widgets make.</dd>
+      <dt><span class="badge php">lane</span> built this page</dt><dd>Which lane rendered the HTML you are looking at. The proxy picks it by path; the shop pages list the whole path to lane table at the top.</dd>
       <dt>first byte</dt><dd>Milliseconds from your browser asking for this page until the first byte came back (proxy hop + the lane building the page).</dd>
       <dt>fully loaded</dt><dd>Milliseconds until the page and its CSS, JS and images had all finished.</dd>
       <dt>last call</dt><dd>The most recent API request this page made: which lane answered it and how long it took.</dd>

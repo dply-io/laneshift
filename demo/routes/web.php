@@ -26,6 +26,7 @@ Route::get('/favicon.svg', fn () => app(DemoController::class)->site('favicon.sv
 // /demo itself is public/demo/ (static assets): php -S answers 404 for a bare directory, so home is /demo/home.
 Route::get('/demo/home', [DemoController::class, 'home'])->name('home');
 Route::get('/shop', [ShopController::class, 'index'])->name('shop');
+Route::get('/shop/routes', [ShopController::class, 'routes'])->name('shop.routes');
 Route::get('/shop/{slug}', [ShopController::class, 'show'])->name('product');
 Route::get('/cart', [ShopController::class, 'cart'])->name('cart');
 Route::get('/checkout', [ShopController::class, 'review']);

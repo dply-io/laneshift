@@ -1,6 +1,7 @@
 @extends('layout')
 @section('title','Checkout')
 @section('content')
+@include('shop.strip', ['id' => 'checkout'])
 @php $total = 0; $money = fn (int $c) => number_format($c / 100, 2, '.', ''); @endphp
 <h1>Checkout <span class="badge php">php</span></h1>
 <p class="lead">Rendered by Laravel. Check the order, then place it. The next page shows what happened, step by step.</p>

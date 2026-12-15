@@ -1,4 +1,4 @@
-//! Rust lane of the laneshift demo shop. Serves /search and /lane/rust/* (and the shadowed /api/v2/*).
+//! Rust lane of the laneshift demo shop. Serves /search, /cart and /lane/rust/* (and the shadowed /api/v2/*).
 mod canary;
 mod contracts;
 mod contracts_impl;
@@ -9,6 +9,7 @@ mod media;
 mod models;
 mod parity;
 mod r3;
+mod shop;
 mod widgets;
 
 use axum::{
@@ -116,6 +117,7 @@ async fn main() {
         .layer(middleware::from_fn(laneshift::axum_support::trace_layer));
     // HELPER: `.web_api(&app)` = trace + maintenance + session in one call; handlers take `Ctx`.
     let guarded = Router::new()
+        .route("/cart", get(shop::cart)) // the mixed-lane shop's cart page (shop.rs), read from the PHP session
         .route("/lane/rust/session", get(session_info))
         .route("/lane/rust/csrf", post(csrf))
         .route("/lane/rust/cache", get(cache_get).post(cache_put))

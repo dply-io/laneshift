@@ -2,7 +2,7 @@
 
 namespace App\Support;
 
-/** The lanes the demo pages list and call, and the cart count in the header. Every page is rendered by PHP. */
+/** The lanes the demo pages list and call, and the cart count in the header. Most pages are rendered by PHP; the shop splits its pages by path (config/shop-flow.json). */
 class Lane
 {
     /** php plus every configured lane. */

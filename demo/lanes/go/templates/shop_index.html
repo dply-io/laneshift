@@ -1,0 +1,16 @@
+{{define "content"}}
+<h1>Shop <span class="badge go">go</span></h1>
+<p class="lead">Rendered by Go. Open a product (PHP), add it to the cart (PHP), then the cart (Rust) reads the same session.</p>
+{{if or .Tag .Q}}<p class="mut">Showing {{if .Q}}“{{.Q}}”{{end}} {{if .Tag}}tagged {{.Tag}}{{end}} · <a href="/shop">clear</a></p>{{end}}
+<form method="get" action="/shop" class="row" role="search">{{if .Tag}}<input type="hidden" name="tag" value="{{.Tag}}">{{end}}<input name="q" value="{{.Q}}" placeholder="Search products" aria-label="Search products"><button class="alt">Search</button></form>
+<div class="grid">
+{{range .Products}}
+<div class="card"><a href="/shop/{{.Slug}}"><strong>{{.Name}}</strong></a><br>
+<span class="mut">${{.Price}} · {{.Stock}} in stock</span><br>
+{{range .TagList}}<a class="badge" href="/shop{{canon . "" 1}}">{{.}}</a> {{end}}</div>
+{{end}}
+</div>
+{{if gt .Last 1}}
+<nav class="pager row" aria-label="Pages">{{if gt .Page 1}}<a class="btn alt" href="{{.PrevHref}}">‹ prev</a>{{end}}<span class="mut">page {{.Page}} of {{.Last}}</span>{{if lt .Page .Last}}<a class="btn alt" href="{{.NextHref}}">next ›</a>{{end}}</nav>
+{{end}}
+{{end}}
