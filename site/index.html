@@ -29,12 +29,8 @@
 <main id="main">
 <section class="hero" id="top"><div class="wrap hero-grid">
   <div>
-    <div class="pick" id="pick">
-      <fieldset><legend>Fast lane in</legend><label><input type="radio" name="lane" value="rust" checked><span>Rust</span></label><label><input type="radio" name="lane" value="go"><span>Go</span></label><label><input type="radio" name="lane" value="php" disabled><span>PHP</span></label></fieldset>
-      <p class="pick-note" id="pick-note">PHP is your Laravel app already.</p>
-    </div>
-    <h1>Keep Laravel. Move the hot routes to <span data-t="lane">Rust</span><span class="cur" aria-hidden="true"></span></h1>
-    <p class="lede">A proxy sits in front of your app. The routes you pick go to <span data-t="lane">Rust</span>. Laravel serves the rest. One domain, no rewrite.</p>
+    <h1>Keep Laravel. Move the hot routes to Rust or Go<span class="cur" aria-hidden="true"></span></h1>
+    <p class="lede">A proxy sits in front of your app. The routes you pick go to Rust or Go. Laravel serves the rest. One domain, no rewrite.</p>
     <div class="install"><pre><code id="inst">composer config repositories.laneshift git https://github.com/dply-io/laneshift
 composer require dply-io/laneshift:dev-main</code></pre><button class="copy" data-copy="#inst">Copy</button></div>
     <div class="cta"><a class="btn" href="#how">Run it all</a><a class="btn ghost" href="../docs/quick-start">Quick start</a><a class="btn ghost" href="../docs/send-work">Send work between languages</a><a class="btn ghost" href="https://github.com/dply-io/laneshift">GitHub</a></div>
@@ -49,7 +45,7 @@ composer require dply-io/laneshift:dev-main</code></pre><button class="copy" dat
 </div></section>
 
 <section id="how"><div class="wrap">
-  <div class="head"><p class="eyebrow"><b>01</b> · run it all</p><h2>Laravel + <span data-t="lane">Rust</span>, from an empty folder</h2><p>Needs <span id="needs">PHP 8.2+, Composer, Go, Rust</span>. <a href="../docs/quick-start">Quick start</a></p></div>
+  <div class="head"><p class="eyebrow"><b>01</b> · run it all</p><h2>Laravel + Rust or Go, from an empty folder</h2><p>Needs <span id="needs"></span>. <a href="../docs/quick-start">Quick start</a></p></div>
   <ol class="run" id="run"></ol>
   <details class="demo"><summary>Or just run our Laravel demo</summary><div class="shot"><pre data-hl="shell"><code id="demo-cmd"></code></pre><button class="copy" data-copy="#demo-cmd">Copy</button></div><p id="demo-note"></p></details>
   <p class="subnote reveal">Only Laravel can log a user in or write the session. One exception: Rust and Go Inertia lanes can write flash data (Redis sessions only).</p>
@@ -89,14 +85,18 @@ X-Forwarded-*: client address, host, proto
 </div></section>
 
 <section id="code"><div class="wrap">
-  <div class="head reveal"><p class="eyebrow"><b>03</b> · code</p><h2>Laravel + <span data-t="lane">Rust</span>: the code</h2><p>The route map, and how your lane reads who is signed in.</p></div>
+  <div class="head reveal"><p class="eyebrow"><b>03</b> · code</p><h2>Laravel + Rust or Go: the code</h2><p>The route map, and how PHP, Rust and Go each read who is signed in.</p></div>
   <div class="frame code glow reveal" id="codebox">
     <div class="tabs" role="tablist" aria-label="Code examples">
       <button role="tab" id="t0" aria-selected="true" aria-controls="c0">config/laneshift.php</button>
-      <button role="tab" id="t1" aria-selected="false" aria-controls="c1" tabindex="-1">session.rs</button>
+      <button role="tab" id="t1" aria-selected="false" aria-controls="c1" tabindex="-1">routes/web.php</button>
+      <button role="tab" id="t2" aria-selected="false" aria-controls="c2" tabindex="-1">main.rs</button>
+      <button role="tab" id="t3" aria-selected="false" aria-controls="c3" tabindex="-1">main.go</button>
     </div>
     <div class="pane" role="tabpanel" id="c0" aria-labelledby="t0"><pre data-hl="php"><code></code></pre></div>
-    <div class="pane" role="tabpanel" id="c1" aria-labelledby="t1" hidden><pre data-hl="rust"><code></code></pre></div>
+    <div class="pane" role="tabpanel" id="c1" aria-labelledby="t1" hidden><pre data-hl="php"><code></code></pre></div>
+    <div class="pane" role="tabpanel" id="c2" aria-labelledby="t2" hidden><pre data-hl="rust"><code></code></pre></div>
+    <div class="pane" role="tabpanel" id="c3" aria-labelledby="t3" hidden><pre data-hl="go"><code></code></pre></div>
     <div class="foot"><span>part of a lane, not a whole program</span><a href="../docs/quick-start">Quick start →</a></div>
   </div>
 </div></section>
@@ -140,6 +140,7 @@ X-Forwarded-*: client address, host, proto
   <div id="bench-body" class="bench reveal">
     <div class="frame"><div class="bar">PHP lane</div><pre class="jl" data-hl="shell">oha -z 10s 'http://127.0.0.1:8080/lane/php/search?q=lamp'</pre></div>
     <div class="frame"><div class="bar">Rust lane, through the proxy</div><pre class="jl" data-hl="shell">oha -z 10s 'http://127.0.0.1:8080/search?q=lamp'</pre></div>
+    <div class="frame"><div class="bar">Go lane, through the proxy</div><pre class="jl" data-hl="shell">oha -z 10s 'http://127.0.0.1:8080/lane/go/search?q=lamp'</pre></div>
     <div class="frame" style="grid-column:1/-1"><div class="bar">needs</div><p class="pad">Start the demo (<code>demo/run.sh</code>), install <a href="https://github.com/hatoo/oha" style="color:var(--signal-ink)">oha</a> or any load tool, and compare requests per second and p99. When a bench harness writes <code>docs/bench/results.json</code>, this block shows its results at the next site build.</p></div>
   </div>
 </div></section>
@@ -173,7 +174,7 @@ X-Forwarded-*: client address, host, proto
 
 <footer><div class="wrap">
   <div class="fgrid">
-    <div><a class="brand" href="#top"><svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><g transform="translate(12.56 9.68) scale(0.8)"><path d="M-7.45 -4.2L0 0.1L0 9.3L-7.45 5z" fill="currentColor" fill-opacity="0.72"/><path d="M0 0.1L7.45 -4.2L7.45 5L0 9.3z" fill="currentColor" fill-opacity="0.46"/><path d="M0 -8.5L7.45 -4.2L0 0.1L-7.45 -4.2z" fill="currentColor" fill-opacity="1"/><path d="M1.21 0.8L8.66 5.1L8.66 14.3L1.21 10z" fill="currentColor" fill-opacity="0.72"/><path d="M8.66 5.1L16.11 0.8L16.11 10L8.66 14.3z" fill="currentColor" fill-opacity="0.46"/><path d="M8.66 -3.5L16.11 0.8L8.66 5.1L1.21 0.8z" fill="currentColor" fill-opacity="1"/><path d="M1.21 10.8L8.66 15.1L8.66 24.3L1.21 20z" fill="var(--signal-ink)" fill-opacity="0.78"/><path d="M8.66 15.1L16.11 10.8L16.11 20L8.66 24.3z" fill="var(--signal-ink)" fill-opacity="0.56"/><path d="M8.66 6.5L16.11 10.8L8.66 15.1L1.21 10.8z" fill="var(--signal-ink)" fill-opacity="1"/></g></svg>laneshift</a><p>Run selected Laravel routes in <span data-t="lane">Rust</span> behind one domain. Laravel keeps serving the rest.</p></div>
+    <div><a class="brand" href="#top"><svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><g transform="translate(12.56 9.68) scale(0.8)"><path d="M-7.45 -4.2L0 0.1L0 9.3L-7.45 5z" fill="currentColor" fill-opacity="0.72"/><path d="M0 0.1L7.45 -4.2L7.45 5L0 9.3z" fill="currentColor" fill-opacity="0.46"/><path d="M0 -8.5L7.45 -4.2L0 0.1L-7.45 -4.2z" fill="currentColor" fill-opacity="1"/><path d="M1.21 0.8L8.66 5.1L8.66 14.3L1.21 10z" fill="currentColor" fill-opacity="0.72"/><path d="M8.66 5.1L16.11 0.8L16.11 10L8.66 14.3z" fill="currentColor" fill-opacity="0.46"/><path d="M8.66 -3.5L16.11 0.8L8.66 5.1L1.21 0.8z" fill="currentColor" fill-opacity="1"/><path d="M1.21 10.8L8.66 15.1L8.66 24.3L1.21 20z" fill="var(--signal-ink)" fill-opacity="0.78"/><path d="M8.66 15.1L16.11 10.8L16.11 20L8.66 24.3z" fill="var(--signal-ink)" fill-opacity="0.56"/><path d="M8.66 6.5L16.11 10.8L8.66 15.1L1.21 10.8z" fill="var(--signal-ink)" fill-opacity="1"/></g></svg>laneshift</a><p>Run selected Laravel routes in Rust or Go behind one domain. Laravel keeps serving the rest.</p></div>
     <div><h4>Product</h4><ul><li><a href="#playground">Playground</a></li><li><a href="#features">Features</a></li><li><a href="#shadow">Shadow</a></li></ul></div>
     <div><h4>Learn</h4><ul><li><a href="../docs/quick-start">Docs</a></li><li><a href="../demo/routes">Live demo</a></li><li><a href="#faq">FAQ</a></li></ul></div>
     <div><h4>Project</h4><ul><li><a href="https://github.com/dply-io/laneshift">GitHub</a></li></ul></div>

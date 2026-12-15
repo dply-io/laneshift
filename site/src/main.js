@@ -1,5 +1,5 @@
 import './style.css'
-import { LANES as LANG, INSTALL, NEEDS, DEMO, CODE, routeMap, steps } from './stacks.js'
+import { INSTALL, NEEDS, DEMO, CODE, routeMap, steps } from './stacks.js'
 import { icon, FEATURE_ICON } from './art.js'
 import { tile, scene, platform } from './iso.js'
 
@@ -208,30 +208,14 @@ function tabbed(box) {
 }
 tabbed($('#codebox'))
 
-/* ---------- the lane language (the docs read the same key) ---------- */
-const stored = k => { try { return localStorage.getItem(k) } catch { return null } }
-const choice = { lane: stored('ls-lane') }
-function show() {
-  const lane = LANG[choice.lane] ? choice.lane : 'rust' // a stored 'php' (a docs tab): PHP is the app itself, show Rust
-  $(`input[name=lane][value=${lane}]`).checked = true
-  const [file, hl, code] = CODE[lane]
-  $$('[data-t=lane]').forEach(e => (e.textContent = LANG[lane]))
-  $('#inst').textContent = INSTALL
-  $('#needs').textContent = NEEDS[lane]
-  $('#run').innerHTML = steps(lane).map(([title, cmd], i) => `<li><h3>${i + 1}. ${title}</h3><div class="shot"><pre data-hl="${title.startsWith('In ') ? 'php' : 'shell'}"><code id="run${i}">${esc(cmd)}</code></pre><button class="copy" data-copy="#run${i}">Copy</button></div></li>`).join('')
-  $('#demo-cmd').textContent = DEMO[0]
-  $('#demo-note').textContent = `${DEMO[1]} It runs every lane at once.`
-  $('#t1').textContent = file
-  $('#c0 code').textContent = routeMap(lane)
-  $('#c1 pre').dataset.hl = hl; $('#c1 code').textContent = code
-}
-$('#pick').addEventListener('change', e => {
-  choice.lane = e.target.value
-  try { localStorage.setItem('ls-lane', choice.lane) } catch {}
-  show()
-})
-addEventListener('storage', e => { if (e.key === 'ls-lane') { choice.lane = e.newValue; show() } }) // changed in another tab
-show()
+/* ---------- the home page text: every lane shown, nothing to switch ---------- */
+$('#inst').textContent = INSTALL
+$('#needs').textContent = NEEDS
+$('#run').innerHTML = steps().map(([title, cmd], i) => `<li><h3>${i + 1}. ${title}</h3><div class="shot"><pre data-hl="${title.startsWith('In ') ? 'php' : 'shell'}"><code id="run${i}">${esc(cmd)}</code></pre><button class="copy" data-copy="#run${i}">Copy</button></div></li>`).join('')
+$('#demo-cmd').textContent = DEMO[0]
+$('#demo-note').textContent = `${DEMO[1]} It runs every lane at once.`
+$('#c0 code').textContent = routeMap()
+;['php', 'rust', 'go'].forEach((lane, i) => { const [file, hl, code] = CODE[lane]; $(`#t${i + 1}`).textContent = file; $(`#c${i + 1} pre`).dataset.hl = hl; $(`#c${i + 1} code`).textContent = code })
 
 /* ---------- bench: show real results if the harness wrote them, else the measure-it-yourself block ---------- */
 const found = Object.values(import.meta.glob('../../docs/bench/results.json', { eager: true, import: 'default' }))[0]
