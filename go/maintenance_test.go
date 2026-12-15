@@ -233,7 +233,7 @@ func TestMaintenanceExclusionsCannotBeSmuggled(t *testing.T) {
 func TestMaintenanceHealthAlwaysPasses(t *testing.T) {
 	m := &Maintenance{File: laravelDown(t, downPayload(nil))}
 	h := m.Middleware(okHandler)
-	for path, want := range map[string]int{"/__laneshift/health": 200, "/__laneshift/health/": 200, "/x/../__laneshift/health": 200, "/__laneshift/other": 503, "/search": 503} {
+	for path, want := range map[string]int{"/__laneshift/health": 200, "/__laneshift/health/": 200, "/x/../__laneshift/health": 200, "/__laneshift%2Fhealth": 503, "/__laneshift/other": 503, "/search": 503} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
 		if rec.Code != want {
