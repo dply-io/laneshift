@@ -1,7 +1,7 @@
-//! Laravel `Encrypter` (AES-256-CBC with HMAC, AES-256-GCM) and `EncryptCookies` value prefixes.
+//! Laravel `Encrypter` (AES-128/256-CBC with HMAC, AES-128/256-GCM; the key length picks 128 or 256) and `EncryptCookies` value prefixes.
 use crate::{php, Error, Result};
-use aes::Aes256;
-use aes_gcm::{aead::Aead, Aes256Gcm, KeyInit, Nonce};
+use aes::{Aes128, Aes256};
+use aes_gcm::{aead::Aead, aes::cipher::consts::U12, AesGcm, KeyInit, Nonce};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use cbc::cipher::{block_padding::Pkcs7, BlockDecryptMut, BlockEncryptMut, KeyIvInit};
 use hmac::{Hmac, Mac};
@@ -17,17 +17,45 @@ pub enum Cipher {
 #[derive(Clone)]
 pub struct Encrypter {
     /// Current key first, then `APP_PREVIOUS_KEYS`.
-    keys: Vec<[u8; 32]>,
+    keys: Vec<Vec<u8>>,
     cipher: Cipher,
 }
 
-fn parse_key(k: &str) -> Result<[u8; 32]> {
+fn parse_key(k: &str) -> Result<Vec<u8>> {
     let k = k.trim();
     let raw = match k.strip_prefix("base64:") {
         Some(b) => B64.decode(b).map_err(|e| Error::Config(format!("APP_KEY base64: {e}")))?,
         None => k.as_bytes().to_vec(),
     };
-    raw.try_into().map_err(|_| Error::Config("only 32-byte (AES-256) keys are supported".into()))
+    match raw.len() {
+        16 | 32 => Ok(raw),
+        n => Err(Error::Config(format!("APP_KEY must be 16 or 32 bytes, got {n}"))),
+    }
+}
+
+fn cbc_encrypt(key: &[u8], iv: &[u8; 16], plain: &[u8]) -> Vec<u8> {
+    match key.len() {
+        16 => cbc::Encryptor::<Aes128>::new(key.into(), iv.into()).encrypt_padded_vec_mut::<Pkcs7>(plain),
+        _ => cbc::Encryptor::<Aes256>::new(key.into(), iv.into()).encrypt_padded_vec_mut::<Pkcs7>(plain),
+    }
+}
+
+fn cbc_decrypt(key: &[u8], iv: &[u8], ct: &[u8]) -> Option<Vec<u8>> {
+    match key.len() {
+        16 => cbc::Decryptor::<Aes128>::new(key.into(), iv.into()).decrypt_padded_vec_mut::<Pkcs7>(ct).ok(),
+        _ => cbc::Decryptor::<Aes256>::new(key.into(), iv.into()).decrypt_padded_vec_mut::<Pkcs7>(ct).ok(),
+    }
+}
+
+/// GCM with a 12-byte nonce; `data` is ciphertext || tag when decrypting.
+fn gcm(key: &[u8], iv: &[u8], data: &[u8], enc: bool) -> Option<Vec<u8>> {
+    let n = Nonce::from_slice(iv);
+    match (key.len(), enc) {
+        (16, true) => AesGcm::<Aes128, U12>::new(key.into()).encrypt(n, data).ok(),
+        (16, false) => AesGcm::<Aes128, U12>::new(key.into()).decrypt(n, data).ok(),
+        (_, true) => AesGcm::<Aes256, U12>::new(key.into()).encrypt(n, data).ok(),
+        (_, false) => AesGcm::<Aes256, U12>::new(key.into()).decrypt(n, data).ok(),
+    }
 }
 
 impl Encrypter {
@@ -43,7 +71,7 @@ impl Encrypter {
         rand::thread_rng().fill_bytes(&mut iv);
         match self.cipher {
             Cipher::Cbc => {
-                let ct = cbc::Encryptor::<Aes256>::new(key.into(), &iv.into()).encrypt_padded_vec_mut::<Pkcs7>(plain);
+                let ct = cbc_encrypt(key, &iv, plain);
                 let (iv, value) = (B64.encode(iv), B64.encode(ct));
                 j.insert("mac".into(), mac(key, &iv, &value).into());
                 j.insert("iv".into(), iv.into());
@@ -52,7 +80,7 @@ impl Encrypter {
             }
             Cipher::Gcm => {
                 let iv = &iv[..12];
-                let mut ct = Aes256Gcm::new(key.into()).encrypt(Nonce::from_slice(iv), plain).map_err(|e| Error::Crypt(e.to_string()))?;
+                let mut ct = gcm(key, iv, plain, true).ok_or_else(|| Error::Crypt("gcm encrypt failed".into()))?;
                 let tag = ct.split_off(ct.len() - 16);
                 j.insert("iv".into(), B64.encode(iv).into());
                 j.insert("value".into(), B64.encode(ct).into());
@@ -76,12 +104,12 @@ impl Encrypter {
                 let mut buf = ct.clone();
                 buf.extend(B64.decode(tag).map_err(|_| bad("tag"))?);
                 if iv.len() == 12 {
-                    if let Ok(p) = Aes256Gcm::new(key.into()).decrypt(Nonce::from_slice(&iv), buf.as_slice()) {
+                    if let Some(p) = gcm(key, &iv, &buf, false) {
                         return Ok(p);
                     }
                 }
             } else if bool::from(mac(key, iv_s, val_s).as_bytes().ct_eq(f("mac")?.as_bytes())) && iv.len() == 16 {
-                if let Ok(p) = cbc::Decryptor::<Aes256>::new(key.into(), iv.as_slice().into()).decrypt_padded_vec_mut::<Pkcs7>(&ct) {
+                if let Some(p) = cbc_decrypt(key, &iv, &ct) {
                     return Ok(p);
                 }
             }
@@ -114,7 +142,7 @@ impl Encrypter {
     }
 }
 
-fn mac(key: &[u8; 32], iv: &str, value: &str) -> String {
+fn mac(key: &[u8], iv: &str, value: &str) -> String {
     let mut m = <Hmac<sha2::Sha256> as Mac>::new_from_slice(key).unwrap();
     m.update(iv.as_bytes());
     m.update(value.as_bytes());
@@ -122,7 +150,7 @@ fn mac(key: &[u8; 32], iv: &str, value: &str) -> String {
 }
 
 /// `CookieValuePrefix::create` without the trailing `|`.
-fn cookie_prefix(name: &str, key: &[u8; 32]) -> String {
+fn cookie_prefix(name: &str, key: &[u8]) -> String {
     let mut m = <Hmac<sha1::Sha1> as Mac>::new_from_slice(key).unwrap();
     m.update(format!("{name}v2").as_bytes());
     hex::encode(m.finalize().into_bytes())
