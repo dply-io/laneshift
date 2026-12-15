@@ -30,7 +30,7 @@ pub use ratelimit::RateLimiter;
 pub use broadcast::Broadcast;
 pub use rcache::ResponseCache;
 pub use sanctum::{Auth, AccessToken};
-pub use storage::{Disk, Storage, Upload};
+pub use storage::{Disk, Storage, Upload, UploadOptions};
 pub use session::{verify_csrf, Session};
 pub use crypt::Crypt;
 pub use hash::Hash;
