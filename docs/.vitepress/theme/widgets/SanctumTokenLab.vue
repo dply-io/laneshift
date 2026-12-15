@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 11. PersonalAccessToken::findToken + Sanctum guard rules, as in ARCHITECTURE §11/§14 (go/sanctum.go, crates/laneshift/src/sanctum.rs).
+// PersonalAccessToken::findToken + Sanctum guard rules (go/sanctum.go, crates/laneshift/src/sanctum.rs).
 import { computed, onMounted, ref, watch } from 'vue'
 import { useLive } from './kit/live'
 import { lh } from './kit/csrf'
@@ -32,7 +32,7 @@ const { st, call } = useLive()
 const liveOn = computed(() => st.value.mode === 'live')
 const lane = ref<'rust' | 'go'>('rust')
 const mintedBy = ref('')
-const seen = ref('')
+const seen = ref(''), src = ref<'live' | 'browser'>('browser'), liveErr = ref('')
 let seq = 0, eseq = 0
 let minting: Promise<void> | undefined
 const mintLive = () => (minting = doMint())
@@ -52,7 +52,7 @@ async function evaluateLive() {
   const s = sent.value.trim()
   const path = lane.value === 'rust' ? `/lane/rust/protected${need.value ? '?ability=' + encodeURIComponent(need.value) : ''}` : need.value === 'export' ? '/lane/go/me/export' : '/lane/go/me'
   const h = await call(path, { headers: s ? { Authorization: 'Bearer ' + s } : {} })
-  if (!h) return false
+  if (!h) { liveErr.value = st.value.why; return false }
   if (me !== eseq) return true // a newer evaluation owns the result
   const keep = ['x-laneshift-lane', 'x-laneshift-request-id', 'www-authenticate']
   res.value = { status: h.status, body: h.text.trim().slice(0, 400), steps: [
@@ -61,7 +61,7 @@ async function evaluateLive() {
     ...keep.filter((k) => h.headers[k] && k !== 'x-laneshift-lane').map((k) => ({ ok: true, t: `${k}: ${h.headers[k]}` })),
     ...(lane.value === 'go' && need.value && need.value !== 'export' ? [{ ok: true, t: `note: the go demo route only checks ability "export"; "${need.value}" is not enforced there` }] : []),
   ] }
-  seen.value = h.lane; fire.value++
+  seen.value = h.lane; src.value = 'live'; liveErr.value = ''; fire.value++
   return true
 }
 
@@ -88,7 +88,7 @@ const row = computed(() => ({
 async function evaluate() {
   if (liveOn.value && (await evaluateLive())) return
   const steps: Step[] = [], s = sent.value.trim()
-  const done = (status: number, body: string) => { res.value = { status, body, steps }; fire.value++ }
+  const done = (status: number, body: string) => { src.value = 'browser'; res.value = { status, body, steps }; fire.value++ }
   const bad = (t: string) => { steps.push({ ok: false, t }); return done(401, '{"message":"Unauthenticated."}') }
   if (!s) return bad('no Authorization: Bearer header → no token, no session → guest')
   steps.push({ ok: true, t: `bearer token: ${s.length} chars` })
@@ -168,11 +168,22 @@ const code = computed(() => [
   { id: 'rust', label: 'rust', lane: 'rust', code: `let token = Sanctum::authenticate(&request).await?;   // 401 {"message":"Unauthenticated."}\nif !token.can("${need.value || 'orders:read'}") { /* 403 {"message":"Invalid ability provided."} */ }\n// or: sanctum.middleware(&["${need.value || 'orders:read'}"])\n` },
   { id: 'go', label: 'go', lane: 'go', code: `mux.Handle("/api/orders", sanctum.Middleware("${need.value || 'orders:read'}")(h))\n// token := laneshift.TokenFromContext(r.Context())\n` },
 ])
+const take = computed(() => {
+  const x = res.value; if (!x.status) return ''
+  const who = src.value === 'live' ? `The ${seen.value} lane answered` : 'Worked out in your browser'
+  const why = x.steps.filter((s) => !s.ok).map((s) => s.t).pop()
+  const body = x.body ? ` (${x.body.replace(/\s+/g, ' ').slice(0, 120)})` : ''
+  const err = src.value === 'browser' && liveOn.value && liveErr.value ? ` The request failed: ${liveErr.value}, so this is the in-browser copy.` : ''
+  if (x.status === 200) return `${who}: the token was accepted, HTTP 200${body}.${err}`
+  if (x.status === 403) return `${who}: the token is real, but it lacks the ability this route needs, HTTP 403${body}.${err}`
+  if (x.status === 401) return `${who}: the token was rejected, HTTP 401${why && src.value === 'browser' ? ' (' + why + ')' : body}.${err}`
+  return `${who}: HTTP ${x.status}${body}.${err}`
+})
 const ann = computed(() => (res.value.status ? `HTTP ${res.value.status} ${res.value.body}` : ''))
 </script>
 
 <template>
-  <WidgetFrame title="personal_access_tokens" :announce="ann" :live="st" @reset="reset()">
+  <WidgetFrame title="Check an API token" goal="Edit the token or the saved token row, or pick an example, and see whether the server lets the request in (200), asks you to log in (401) or says the token is not allowed to do this (403)." :announce="ann" :live="st" @reset="reset()">
     <Presets v-model="preset" :items="P" label="try" @pick="apply($event.id)" />
     <div>
       <label class="wg-label" for="st-t">Authorization: Bearer</label>
@@ -214,6 +225,12 @@ const ann = computed(() => (res.value.status ? `HTTP ${res.value.status} ${res.v
         <p style="margin:8px 0 0"><b :class="res.status === 200 ? 'wg-ok' : 'wg-bad'">{{ res.status }}</b> <code><Hl :text="res.body" /></code></p>
       </div>
     </div>
+    <Takeaway :text="take" />
     <CodeOut :tabs="code" copy-label="copy" />
   </WidgetFrame>
 </template>
+
+<style>
+/* the frame body is a grid with an auto column: one long code line would stretch the whole widget */
+.wg[aria-label="Check an API token"] > .wg-body { grid-template-columns: minmax(0, 1fr); }
+</style>

@@ -1,1 +1,1 @@
-{ "title": "Session cookie lab", "feature": "Sessions, auth, CSRF", "link": "/features/sessions", "blurb": "Encrypt a real Laravel cookie, watch Rust and Go decrypt it, break the CSRF token." }
+{ "title": "Session cookie lab", "feature": "Sessions, auth, CSRF", "link": "/features/sessions", "blurb": "Make a Laravel login cookie, see Rust and Go open it, then break the key or the CSRF token." }

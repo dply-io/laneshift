@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 3. Real Illuminate\Encryption\Encrypter + CookieValuePrefix (Laravel 11/12) via WebCrypto; decrypt mirrors go/crypt.go + crates/laneshift/src/crypt.rs.
+// Real Illuminate\Encryption\Encrypter + CookieValuePrefix (Laravel 11/12) via WebCrypto; decrypt mirrors go/crypt.go + crates/laneshift/src/crypt.rs.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useLive, stackBase } from './kit/live'
 import { csrf as csrfTok, post, type Lane } from './kit/lanes'
@@ -23,17 +23,22 @@ const preset = ref('')
 const lv = useLive()
 const isLive = computed(() => lv.st.value.mode !== 'simulated')
 type Row = { lane: string; sess: any; sMs: number; csrf: { status: number; ok: boolean; ms: number; lane: string } | null }
-const rows = ref<Record<string, Row>>({}), liveMsg = ref(''), badCsrf = ref(false), busy = ref(false)
+const rows = ref<Record<string, Row>>({}), liveMsg = ref(''), liveTake = ref(''), badCsrf = ref(false), busy = ref(false)
 const LANES3: Lane[] = ['php', 'rust', 'go']
 async function refresh() {
   busy.value = true
   try {
     for (const l of LANES3) {
-      const h = await lv.call(`/lane/${l}/session`); if (!h) return
+      const h = await lv.call(`/lane/${l}/session`); if (!h) { liveTake.value = 'The request failed: ' + (lv.st.value.why || 'the stack did not answer') + '.'; return }
       const c = await post(lv.call, l, '/csrf', {}, badCsrf.value ? { 'X-CSRF-TOKEN': 'not-the-token' } : {})
       rows.value[l] = { lane: h.lane, sess: h.json, sMs: h.ms, csrf: c && { status: c.status, ok: c.status === 200, ms: c.ms, lane: c.lane } }
     }
     liveMsg.value ||= 'one Laravel session cookie, read by php, rust and go'
+    const R = LANES3.map((l) => rows.value[l]).filter(Boolean)
+    const who = (x: Row) => (x.sess?.user_id != null ? 'user ' + x.sess.user_id : 'no user (guest)')
+    const ids = new Set(R.map((x) => x.sess?.session_id))
+    const cs = R.map((x) => `${x.lane} ${x.csrf ? x.csrf.status : 'no answer'}`).join(', ')
+    liveTake.value = `${R.map((x) => x.lane).join(', ')} read ${ids.size === 1 ? 'the same session' : 'different sessions'} (${R.map(who).filter((v, i, a) => a.indexOf(v) === i).join(' / ')}). CSRF check${badCsrf.value ? ' with a wrong token' : ''}: ${cs}.`
   } finally { busy.value = false }
 }
 async function liveAuth(kind: 'login' | 'logout') {
@@ -41,6 +46,9 @@ async function liveAuth(kind: 'login' | 'logout') {
   const h = await lv.call(kind === 'login' ? '/login' : '/logout', { method: 'POST', redirect: 'follow', form: kind === 'login' ? { _token: t, email: 'demo@example.com', password: 'password' } : { _token: t }, headers: { 'X-CSRF-TOKEN': t } })
   if (h) liveMsg.value = `POST /${kind} → ${h.status}, final response from ${h.lane}`
   await csrfTok(lv.call, true); await refresh()
+  if (!h) liveTake.value = 'The request failed: ' + (lv.st.value.why || 'no answer') + '.'
+  else if (h.status >= 400) liveTake.value = `The ${kind} request was refused (${h.status} from ${h.lane}). ` + liveTake.value
+  else liveTake.value = (kind === 'login' ? 'Logged in' : 'Logged out') + ` (${h.status} from ${h.lane}). ` + liveTake.value
 }
 onMounted(() => { lv.call('/lane/php/session').then((h) => h && refresh()) })
 const origin = typeof location === 'undefined' ? '' : location.origin // no location at build time (server HTML)
@@ -177,6 +185,13 @@ const groups = computed(() => {
   return [['cookie', vis(r.steps, 0)], ['session store', vis(r.sessionSteps, r.steps.length)], ['csrf', vis(r.csrfSteps, r.steps.length + r.sessionSteps.length)]] as [string, (Step & { on: boolean })[]][]
 })
 const statusText = computed(() => !result.value ? '…' : result.value.status === 200 ? '200 OK · user ' + result.value.user : result.value.status === 419 ? '419 CSRF token mismatch' : 'no session (guest)')
+const take = computed(() => {
+  const r = result.value; if (!r) return ''
+  const bad = r.steps.find((x) => !x.ok), cs = r.csrfSteps[r.csrfSteps.length - 1]
+  if (r.status === 200) return `Rust and Go opened the cookie and found ${r.user === 'guest' ? 'a guest session' : 'user ' + r.user}; the CSRF token matched, so the request went through (200).`
+  if (r.status === 419) return 'Rust and Go opened the cookie, but the CSRF token did not match the one in the session, so the request was refused (419).'
+  return 'Rust and Go could not use the cookie, so they treated the visitor as a guest: ' + (bad ? bad.t : cs?.t ?? 'no session found') + '.'
+})
 const ann = computed(() => 'Rust and Go: ' + statusText.value)
 
 const P = [
@@ -212,7 +227,7 @@ const tabs = computed(() => {
 </script>
 
 <template>
-  <WidgetFrame title="storage/sessions · laravel_session" :announce="ann" :live="lv.st.value" @reset="reset()">
+  <WidgetFrame title="Send a login cookie to Rust and Go" goal="Change a setting below (a wrong key, a tampered cookie, a bad CSRF token) and watch whether Rust and Go still accept the login cookie PHP made. When the demo is running, press the buttons to read one real session from all three languages." :announce="ann" :live="lv.st.value" @reset="reset()">
     <template v-if="isLive">
       <div class="wg-row">
         <button type="button" class="wg-btn primary" :disabled="busy" @click="liveAuth('login')">log in as demo@example.com (php)</button>
@@ -221,7 +236,8 @@ const tabs = computed(() => {
         <label class="wg-check"><input v-model="badCsrf" type="checkbox" @change="refresh" /> send a wrong CSRF token</label>
       </div>
       <p class="wg-hint">{{ liveMsg || 'reading the session…' }}</p>
-      <div class="wg-two">
+      <Takeaway :text="liveTake" />
+      <div class="wg-lanes">
         <div v-for="l in LANES3" :key="l" class="wg-box on" :data-lane="l" style="display:block">
           <LanePill :lane="(rows[l]?.lane || l) as any" /> <span class="wg-dim">GET /lane/{{ l }}/session {{ rows[l] ? rows[l].sMs + 'ms' : '' }}</span>
           <dl v-if="rows[l]" class="wg-kv">
@@ -274,7 +290,14 @@ const tabs = computed(() => {
       </div>
     </div>
     <p class="wg-hint">Both lanes run the same routine (<code>Encrypter::decrypt</code> + <code>CookieValuePrefix</code>, ported from Laravel). Result: <b :class="result?.status === 200 ? 'wg-ok' : 'wg-bad'">{{ statusText }}</b></p>
+    <Takeaway :text="take" />
     <CodeOut :tabs="tabs" copy-label="copy" />
     </template>
   </WidgetFrame>
 </template>
+
+<style>
+/* the frame body is a grid with an auto column: one long code line would stretch the whole widget */
+.wg[aria-label="Send a login cookie to Rust and Go"] > .wg-body { grid-template-columns: minmax(0, 1fr); }
+.wg[aria-label="Send a login cookie to Rust and Go"] .wg-kv dd, .wg[aria-label="Send a login cookie to Rust and Go"] .wg-kv code { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+</style>

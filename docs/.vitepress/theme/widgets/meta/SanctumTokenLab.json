@@ -1,1 +1,1 @@
-{ "title": "Sanctum token lab", "feature": "Sanctum", "link": "/features/sanctum", "blurb": "id|secret anatomy, a real sha256 check, abilities, expiry, 401 vs 403." }
+{ "title": "Sanctum token lab", "feature": "Sanctum", "link": "/features/sanctum", "blurb": "Take an API token apart, check it the way the lanes do, and see why it gets a 200, 401 or 403." }

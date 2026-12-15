@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 8. Port of Laneshift\Models\Generator (TYPES, castKind, columnKind, goName, rust(), go()) fed by a
+// Port of Laneshift\Models\Generator (TYPES, castKind, columnKind, goName, rust(), go()) fed by a
 // CREATE TABLE or Schema::create parser instead of a live DB.
 import { computed, onMounted, ref } from 'vue'
 import { useLive, useServer } from './kit/live'
@@ -171,11 +171,24 @@ const go = computed(() => {
   return o + `}\n\nfunc (${m.name}) TableName() string { return "${m.table}" }\n`
 })
 const tabs = computed(() => [{ id: 'rust', label: 'models.rs', lane: 'rust', code: rust.value }, { id: 'go', label: 'models.go', lane: 'go', code: go.value }])
+const take = computed(() => {
+  if (!gen.offline.value) {
+    if (gen.error.value) return 'The request failed: ' + gen.error.value + '.'
+    const a = app.value; if (!a) return ''
+    const n = a.models.reduce((t, m) => t + m.fields.length, 0)
+    const got = rows.value.map((r) => `${r.lane} ${r.status === 200 ? 'read a real product row' : 'answered HTTP ' + r.status}`).join(', ')
+    return `PHP read this app's database and wrote ${a.models.length} model${a.models.length === 1 ? '' : 's'} (${n} fields) for Rust and Go${got ? '; then ' + got + ' using them' : ''}.`
+  }
+  const m = model.value as any
+  if (m.err) return `Nothing was generated: ${m.err}.`
+  const hid = m.fields.filter((f: any) => f.hidden).length, cs = m.fields.filter((f: any) => f.cast).length, nl = m.fields.filter((f: any) => f.nullable).length
+  return `Worked out in your browser: table "${m.table}" became a ${m.name} struct with ${m.fields.length} field${m.fields.length === 1 ? '' : 's'} in Rust and Go; ${nl} can be empty${cs ? `, ${cs} changed by a cast` : ''}${hid ? `, ${hid} hidden from JSON` : ''}.`
+})
 const ann = computed(() => ('err' in model.value ? `parse error: ${(model.value as any).err}` : `${(model.value as any).name}: ${(model.value as any).fields.length} fields`))
 </script>
 
 <template>
-  <WidgetFrame title="database/migrations → lanes/*/models" :live="gen.st.value" :announce="ann" @reset="gen.offline.value ? reset() : refresh()">
+  <WidgetFrame title="Turn a database table into Rust and Go structs" goal="Pick an example or paste your own table definition and see the Rust and Go code made for it. When the demo is running, it reads the real database instead." :live="gen.st.value" :announce="ann" @reset="gen.offline.value ? reset() : refresh()">
     <template v-if="!gen.offline.value">
       <div class="wg-row">
         <button type="button" class="wg-btn sm" :disabled="gen.busy.value" @click="refresh">run laneshift:models again</button>
@@ -198,7 +211,7 @@ const ann = computed(() => ('err' in model.value ? `parse error: ${(model.value 
     </div>
     <p v-if="(model as any).err" class="wg-bad">✘ {{ (model as any).err }}</p>
     <template v-else>
-      <table style="width:100%;font-size:12px">
+      <div style="overflow-x:auto"><table style="width:100%;font-size:12px">
         <thead><tr><th>column</th><th>kind</th><th>Rust</th><th>Go</th></tr></thead>
         <tbody>
           <tr v-for="f in (model as any).fields" :key="f.column">
@@ -208,9 +221,15 @@ const ann = computed(() => ('err' in model.value ? `parse error: ${(model.value 
             <td><LanePill lane="go">{{ (f.nullable && f.kind !== 'json' ? '*' : '') + TYPES[f.kind as Kind][1] }}</LanePill></td>
           </tr>
         </tbody>
-      </table>
+      </table></div>
       <CodeOut v-model="lang" :tabs="tabs" copy-label="copy struct" />
     </template>
     </template>
+    <Takeaway :text="take" />
   </WidgetFrame>
 </template>
+
+<style>
+/* the frame body is a grid with an auto column: one long code line would stretch the whole widget */
+.wg[aria-label="Turn a database table into Rust and Go structs"] > .wg-body { grid-template-columns: minmax(0, 1fr); }
+</style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 27. Laravel 11/12 paginator JSON: LengthAware (with UrlWindow links), simple, cursor; as Resource::collection or raw.
+// Laravel 11/12 paginator JSON: LengthAware (with UrlWindow links), simple, cursor; as Resource::collection or raw.
 import { computed, reactive, ref, watch } from 'vue'
 import { useLive } from './kit/live'
 import { lengthAware, simple, cursor } from './lib/paginate.ts'
@@ -37,6 +37,7 @@ const lane = ref<L>('rust')
 const livePer = ref(5)
 const livePage = ref(1)
 const liveData = ref<any>(null)
+const liveFail = ref('')
 const liveRes = ref<{ status: number; lane: string; ms: number; url: string } | null>(null)
 async function fetchLive() {
   if (!liveOn.value) return
@@ -45,7 +46,8 @@ async function fetchLive() {
   const q = new URLSearchParams({ kind, per_page: String(livePer.value) })
   if (mode.value === 'cursor') { if (cur.value) q.set('cursor', cur.value) } else q.set('page', String(livePage.value))
   const h = await call(`${path}?${q}`)
-  if (h?.json) { liveData.value = h.json; liveRes.value = { status: h.status, lane: h.lane, ms: h.ms, url: h.url } }
+  if (h?.json) { liveData.value = h.json; liveFail.value = ''; liveRes.value = { status: h.status, lane: h.lane, ms: h.ms, url: h.url } }
+  else liveFail.value = h ? `HTTP ${h.status} from ${h.lane} with no JSON` : st.value.why || 'the stack did not answer'
 }
 watch([lane, mode, livePer, livePage, cur, liveOn], () => { if (liveOn.value) fetchLive() }, { immediate: true })
 const showLive = computed(() => liveOn.value && !!liveData.value)
@@ -74,16 +76,28 @@ const snippets = computed(() => {
   const goArgs = args.replace('&query', 'query').replace(/_(\w)/g, (_: string, c: string) => c.toUpperCase())
   return [
     { id: 'json', label: 'JSON', code: json.value },
-    { id: 'rust', label: 'Rust', lane: 'rust', code: `// ARCHITECTURE.md §27\nlet body = laneshift::${fn}(${args});\n// total = ${total.value}, per_page = ${per.value}, page = ${page.value}, path = "${s.path}"\nJson(body)` },
-    { id: 'go', label: 'Go', lane: 'go', code: `// ARCHITECTURE.md §27\nbody := laneshift.${goFn}(${goArgs})\njson.NewEncoder(w).Encode(body)` },
+    { id: 'rust', label: 'Rust', lane: 'rust', code: `let body = laneshift::${fn}(${args});\n// total = ${total.value}, per_page = ${per.value}, page = ${page.value}, path = "${s.path}"\nJson(body)` },
+    { id: 'go', label: 'Go', lane: 'go', code: `body := laneshift.${goFn}(${goArgs})\njson.NewEncoder(w).Encode(body)` },
     { id: 'php', label: 'PHP', lane: 'php', code: `// the shape both lanes reproduce\nreturn UserResource::collection(\n    User::query()->orderBy('name')->${phpFn}(${per.value})\n);${s.wrap ? '' : '\n// raw paginator JSON (no data/links/meta wrapper): return the paginator itself'}` },
   ]
+})
+const take = computed(() => {
+  const d: any[] = result.value.data ?? [], range = d.length ? `ids ${d[0].id} to ${d[d.length - 1].id}` : 'no rows'
+  const kind = { length: 'full', simple: 'simple', cursor: 'cursor' }[mode.value]
+  if (liveOn.value && liveFail.value) return `The request failed: ${liveFail.value}.`
+  if (showLive.value && liveRes.value) {
+    const m = meta.value
+    return `The ${liveRes.value.lane} lane answered (HTTP ${liveRes.value.status}) with ${d.length} row${d.length === 1 ? '' : 's'} (${range})${mode.value === 'length' && m.last_page ? `, page ${m.current_page} of ${m.last_page}` : ''}${mode.value === 'cursor' ? (m.next_cursor ? ', and a cursor for the next page' : ', and no next page') : ''}.`
+  }
+  if (liveOn.value) return ''
+  const more = mode.value === 'cursor' ? (meta.value.next_cursor ? 'a cursor for the next page' : 'no next page') : next.value ? 'a next page' : 'no next page'
+  return `Worked out in your browser (${kind} pagination): ${d.length} row${d.length === 1 ? '' : 's'} (${range})${mode.value === 'length' ? `, page ${page.value} of ${lastPage.value}` : ''}, and ${more}.`
 })
 const ann = computed(() => showLive.value ? `live ${lane.value} page, ${result.value.data.length} items` : mode.value === 'cursor' ? `cursor page, ${result.value.data.length} items` : `page ${page.value} of ${lastPage.value}, ${items.value.length} items`)
 </script>
 
 <template>
-  <WidgetFrame title="GET /api/users → paginator JSON" :announce="ann" :live="st" @reset="reset">
+  <WidgetFrame title="Page through a long list" goal="Choose a style of paging, then press the page buttons or change the numbers. The row numbers and the JSON below show exactly what an API would send for that page." :announce="ann" :live="st" @reset="reset">
     <Presets :model-value="mode" :items="modes" label="method" @pick="setMode($event.id)" />
     <div v-if="liveOn" class="wg-row">
       <label class="wg-check"><span class="wg-label">answered by</span><Select v-model="lane" aria-label="lane" @change="livePage = 1; cur = null"><option>php</option><option>rust</option><option>go</option></Select></label>
@@ -120,6 +134,12 @@ const ann = computed(() => showLive.value ? `live ${lane.value} page, ${result.v
       <span v-for="r in result.data.slice(0, 40)" :key="r.id" class="wg-pill" data-lane="none" style="min-width:34px;text-align:center">{{ r.id }}</span>
       <span v-if="!result.data.length" class="wg-dim">no rows: data is [] and from/to are null</span>
     </div>
+    <Takeaway :text="take" />
     <CodeOut v-model="tab" :tabs="snippets" copy-label="copy" />
   </WidgetFrame>
 </template>
+
+<style>
+/* the frame body is a grid with an auto column: one long code line would stretch the whole widget */
+.wg[aria-label="Page through a long list"] > .wg-body { grid-template-columns: minmax(0, 1fr); }
+</style>

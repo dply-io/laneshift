@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 26. Runs a port of Laravel 11's validator with the English validation.php messages.
+// Runs a port of Laravel 11's validator with the English validation.php messages.
 import { computed, reactive, ref, watch } from 'vue'
 import { useLive, type Hit } from './kit/live'
 import { lh } from './kit/csrf'
@@ -30,19 +30,33 @@ const LIVE_IN = (l: L, kind: string) => {
 }
 const lin = ref(JSON.stringify(LIVE_IN('rust', 'invalid'), null, 2))
 const lres = ref<Hit | null>(null)
-const lbusy = ref(false)
+const lbusy = ref(false), lfail = ref('')
 async function send() {
-  let body: unknown; try { body = JSON.parse(lin.value) } catch { return }
+  let body: unknown; try { body = JSON.parse(lin.value) } catch (e: any) { lfail.value = 'The input is not valid JSON, so nothing was sent: ' + e.message + '.'; return }
   lbusy.value = true
   const h = await call(`/lane/${lane.value}/validate`, { json: body, headers: await lh(lane.value) })
   lbusy.value = false
-  if (h) lres.value = h
+  if (h) { lres.value = h; lfail.value = '' } else lfail.value = 'The request failed: ' + (st.value.why || 'the stack did not answer') + '.'
 }
 let tm: number | undefined
 watch([lin, lane, liveOn], () => { if (!liveOn.value) return; clearTimeout(tm); tm = window.setTimeout(send, 350) })
 function lpick(kind: string) { lin.value = JSON.stringify(LIVE_IN(lane.value, kind), null, 2) }
 watch(lane, () => lpick('invalid'))
 const lerrors = computed(() => (lres.value?.json?.errors ?? {}) as Record<string, string[]>)
+const take = computed(() => {
+  if (liveOn.value) {
+    if (lfail.value) return lfail.value
+    const h = lres.value; if (!h) return ''
+    const n = Object.keys(lerrors.value).length, first = Object.entries(lerrors.value)[0]
+    if (h.ok) return `The ${h.lane} lane accepted the form (HTTP ${h.status}): every rule passed.`
+    if (n) return `The ${h.lane} lane refused the form (HTTP ${h.status}): ${n} field${n === 1 ? '' : 's'} broke a rule, for example ${first[0]}: "${first[1][0]}"`
+    return `The ${h.lane} lane answered HTTP ${h.status}: ${h.json?.message ?? h.text.slice(0, 100)}`
+  }
+  if (problems.value.length) return `Nothing could be checked yet: ${problems.value[0]}`
+  const o = out.value; if (!o) return ''
+  const n = Object.keys(o.errors).length, first = Object.entries(o.errors)[0]
+  return o.valid ? `All ${o.fields.length} fields passed, so the request would go on.` : `${n} of ${o.fields.length} fields broke a rule, so the answer is an error (422). For example ${first[0]}: "${first[1][0]}"`
+})
 const preset = ref('signup')
 const rulesText = ref(PRESETS.signup.rules)
 const inputText = ref(PRESETS.signup.input)
@@ -74,14 +88,14 @@ const ann = computed(() => problems.value.length ? `${problems.value.length} pro
 const rustRules = computed(() => Object.entries(parsedRules.value.r).map(([k, v]) => `        ("${k}", "${v}"),`).join('\n'))
 const snippets = computed(() => [
   { id: 'json', label: '422 body', code: out.value ? (out.value.valid ? '// 200: validator passed, request continues' : JSON.stringify(out.value.body, null, 2)) : '// fix the editor errors above' },
-  { id: 'rust', label: 'Rust', lane: 'rust', code: `// ARCHITECTURE.md §26\nlet v = Validator::make(&input, [\n${rustRules.value}\n]);\nif let Err(e) = v.validate() {\n    return e.into_response(); // 422 {message, errors}\n}` },
+  { id: 'rust', label: 'Rust', lane: 'rust', code: `let v = Validator::make(&input, [\n${rustRules.value}\n]);\nif let Err(e) = v.validate() {\n    return e.into_response(); // 422 {message, errors}\n}` },
   { id: 'go', label: 'Go', lane: 'go', code: `v := laneshift.ValidatorMake(input, map[string]string{\n${Object.entries(parsedRules.value.r).map(([k, r]) => `\t"${k}": "${r}",`).join('\n')}\n})\nif err := v.Validate(); err != nil {\n\terr.Write(w) // 422 {message, errors}\n}` },
   { id: 'php', label: 'PHP', lane: 'php', code: `$validated = $request->validate([\n${Object.entries(parsedRules.value.r).map(([k, r]) => `    '${k}' => '${r}',`).join('\n')}\n]);` },
 ])
 </script>
 
 <template>
-  <WidgetFrame title="Validator::make($input, $rules)" :announce="ann" :live="st" @reset="reset">
+  <WidgetFrame title="Check a form against rules" goal="Pick an example, or edit the rules and the form data, and see which fields pass and which break a rule, with the error messages a user would get." :announce="ann" :live="st" @reset="reset">
     <template v-if="liveOn">
       <div class="wg-row">
         <label class="wg-check"><span class="wg-label">validate on</span><Select v-model="lane" aria-label="lane"><option>php</option><option>rust</option><option>go</option></Select></label>
@@ -131,5 +145,11 @@ const snippets = computed(() => [
     </template>
     <CodeOut v-model="tab" :tabs="snippets" copy-label="copy" />
     </template>
+    <Takeaway :text="take" />
   </WidgetFrame>
 </template>
+
+<style>
+/* the frame body is a grid with an auto column: one long code line would stretch the whole widget */
+.wg[aria-label="Check a form against rules"] > .wg-body { grid-template-columns: minmax(0, 1fr); }
+</style>

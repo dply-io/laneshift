@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 32. The inertia-laravel 3.8 rules (Middleware::handle + PropsResolver + Response::toResponse) in kit/inertiaEngine.ts,
+// The inertia-laravel 3.8 rules (Middleware::handle + PropsResolver + Response::toResponse) in kit/inertiaEngine.ts,
 // checked against tests/Fixtures/inertia/*.json, is the static-hosting fallback. Online every panel is what the real engines answered:
 // PHP (inertia-laravel) is the reference, the Rust and Go lanes (laneshift::inertia / laneshift.NewInertia) are compared with it.
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
@@ -113,6 +113,24 @@ const verdict = computed(() => {
   return res.value.page ? `200 · ${xInertia.value ? 'page JSON' : 'HTML shell'}` : '200'
 })
 const keys = computed(() => res.value.page ? Object.keys(res.value.page).join(' → ') : '')
+const take = computed(() => {
+  const s = res.value.status, h = res.value.headers
+  if (!s) return busy.value || !offline.value ? '' : ''
+  const by = offline.value ? 'Worked out in your browser (the demo is not running)' : 'PHP answered'
+  let what: string
+  if (s === 409 && h['x-inertia-location']) what = `${s}: the page must reload fully at ${h['x-inertia-location']}${h['x-inertia-version'] ? ' because the asset version changed' : ''}`
+  else if (s === 409 && h['x-inertia-redirect']) what = `${s}: the browser is told to go to a URL with a #fragment`
+  else if (s === 303 || s === 302) what = `${s}: a redirect to ${h.location ?? 'another page'}`
+  else if (res.value.page) what = `${s}: ${xInertia.value ? 'just the page data as JSON' : 'a full HTML page with the data inside'}, with ${Object.keys(res.value.page.props ?? {}).length} props`
+  else what = `${s}`
+  const lanes = offline.value || !real.value.length ? '' : (() => {
+    const o = real.value.filter((x) => x.lane !== 'php')
+    const bad = o.filter((x) => x.diff.length)
+    return bad.length ? ` ${bad.map((x) => x.lane).join(' and ')} differed from PHP (${bad.flatMap((x) => x.diff).join(', ')}).` : o.length ? ' Rust and Go gave the same answer.' : ''
+  })()
+  return `${by}: ${what}.${lanes}`
+})
+const failed = computed(() => !offline.value && !busy.value && st.value.why.startsWith('request failed') ? st.value.why : '')
 const ann = computed(() => 'Inertia answer: ' + verdict.value)
 
 const code = computed(() => {
@@ -157,7 +175,7 @@ function apply(id: string) {
 </script>
 
 <template>
-  <WidgetFrame title="inertia · Middleware::handle" :announce="ann" note="props and session are a fixed demo page" :live="st" @reset="reset_()">
+  <WidgetFrame title="Visit an Inertia page" goal="Pick an example, or change the request yourself, and see what the server sends back: the page data, a redirect, or an order to reload. The three languages should all answer the same." :announce="ann" note="props and session are a fixed demo page" :live="st" @reset="reset_()">
     <Presets v-model="preset" :items="P" label="try" @pick="apply($event.id)" />
     <div class="wg-row">
       <label class="wg-check"><span class="wg-label">method</span>
@@ -205,6 +223,14 @@ function apply(id: string) {
     </div>
     <CodeOut :file="res.headers['content-type']?.startsWith('application/json') ? 'response body (page JSON, php json_encode form on the wire)' : 'response body'" :code="resBody" copy-label="copy" />
     <CodeOut file="session after the Inertia middleware ran (flash consumed, or kept on redirect and version mismatch)" :code="sessText" copy-label="copy" />
+    <Takeaway :text="failed ? 'The request failed: ' + failed.replace(/^request failed: /, '') + '.' : take" />
     <CodeOut :tabs="code" copy-label="copy" />
   </WidgetFrame>
 </template>
+
+<style>
+/* the frame body is a grid with an auto column: one long code line would stretch the whole widget */
+.wg[aria-label="Visit an Inertia page"] > .wg-body { grid-template-columns: minmax(0, 1fr); }
+.wg[aria-label="Visit an Inertia page"] .wg-check, .wg[aria-label="Visit an Inertia page"] .ls-sel { max-width: 100%; min-width: 0; }
+.wg[aria-label="Visit an Inertia page"] .ls-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+</style>

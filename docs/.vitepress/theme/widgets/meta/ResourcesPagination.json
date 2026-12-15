@@ -1,1 +1,1 @@
-{ "title": "Resources & pagination", "feature": "API resources", "link": "/features/resources", "blurb": "Page through Laravel LengthAware, simple and cursor JSON with real links and meta." }
+{ "title": "Resources & pagination", "feature": "API resources", "link": "/features/resources", "blurb": "Page through a list in three paging styles and read the exact JSON, links and counts the API sends." }
