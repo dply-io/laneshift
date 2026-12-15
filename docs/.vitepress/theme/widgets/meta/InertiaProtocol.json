@@ -1,1 +1,1 @@
-{ "title": "Inertia protocol lab", "feature": "Inertia", "link": "/features/inertia", "blurb": "Visit a page, break the asset version, filter partial props, and see the 409/303 and page JSON the real inertia-laravel produces." }
+{ "title": "Inertia protocol lab", "feature": "Inertia", "link": "/features/inertia", "blurb": "Visit a page, change the asset version, ask for only some props, and see the page data, redirect or reload order the real server sends." }

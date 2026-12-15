@@ -1,1 +1,1 @@
-{ "title": "Validation playground", "feature": "Validation", "link": "/features/validation", "blurb": "Write rules, paste JSON, see Laravel 11 messages and the 422 body, with wildcards." }
+{ "title": "Validation playground", "feature": "Validation", "link": "/features/validation", "blurb": "Write rules, paste a form as JSON, and see which fields fail and the exact error messages Laravel gives." }
