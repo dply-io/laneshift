@@ -120,14 +120,23 @@ The exporter does not write a `sanctum` section yet, so the Rust crate takes it 
 
 ### Minting from a lane
 
-Go can issue tokens. The plain text is `<id>|<40 random characters + crc32b hex>`, stored as sha256, so `auth:sanctum` in Laravel accepts it.
+Rust and Go can issue tokens. The plain text is `<id>|<40 random characters + crc32b hex>`, stored as sha256, so `auth:sanctum` in Laravel accepts it. Revoking deletes the row.
 
-```go
-plain, token, err := s.CreateToken(ctx, `App\Models\User`, "42", "from-go", []string{"export"}, nil)
-// plain is shown to the user once; token.ID is the row id. s.Revoke(ctx, token.ID) deletes it.
+::: code-group
+```rust [Rust]
+let (plain, token) = ls.create_token(r"App\Models\User", 42, "from-rust", Some(&["export"]), None).await?;
+// plain is shown to the user once; token.id is the row id.
+ls.revoke_token(token.id).await?;                         // delete one token
+ls.revoke_all_tokens(r"App\Models\User", 42).await?;      // delete all of one user's tokens
 ```
+```go [Go]
+plain, token, err := s.CreateToken(ctx, `App\Models\User`, "42", "from-go", []string{"export"}, nil)
+// plain is shown to the user once; token.ID is the row id.
+err = s.Revoke(ctx, token.ID)                             // delete one token
+```
+:::
 
-The Rust crate only reads tokens (`authenticate`, `Auth::can`, `AccessToken`); it has no `create_token` or `revoke`.
+Pass `None` (Go: `nil`) for abilities to get `["*"]`, and an expiry time as the last argument for `expires_at`. In Rust, `sanctum.token_prefix` in `config.json` is put in front of the token like `config('sanctum.token_prefix')`. Go has no delete-all call yet; run `DELETE` on the table yourself.
 
 ### Sessions and tokens together
 
