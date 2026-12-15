@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Console chrome shared by every widget: window dots, filename title, live pill, reset, honest footer.
 import type { LiveState } from './live'
-const props = defineProps<{ title: string; note?: string; announce?: string; noReset?: boolean; live?: LiveState; measured?: boolean }>()
+const props = defineProps<{ title: string; goal?: string; note?: string; announce?: string; noReset?: boolean; live?: LiveState; measured?: boolean }>()
 defineEmits<{ reset: [] }>()
 </script>
 <template>
@@ -18,7 +18,7 @@ defineEmits<{ reset: [] }>()
         <span v-else class="wg-live sim">connecting…</span>
       </span>
     </header>
-    <div class="wg-body"><slot /></div>
+    <div class="wg-body"><p v-if="goal" class="wg-goal">{{ goal }}</p><slot /></div>
     <footer class="wg-foot">
       <span v-if="live && live.mode === 'live'"><b>real requests</b> through the proxy → php / rust / go lanes; the pill shows the lane that answered (<code>X-Laneshift-Lane</code>){{ live.url ? ' · last: ' + live.url : '' }}{{ note ? ' · ' + note : '' }}</span>
       <span v-else-if="measured"><b>measured</b>: numbers recorded by <code>laneshift-bench</code> against the real proxy and lanes{{ note ? ' · ' + note : '' }}</span>

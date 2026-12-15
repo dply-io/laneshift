@@ -132,3 +132,10 @@ pre.wg-hl, pre.wg-log, .wg-log pre { display: block; white-space: pre-wrap; over
 .vp-doc .wg .wg-hint { font-size: 11px; }
 .vp-doc .wg p.wg-hint { margin: 4px 0 0; overflow-wrap: anywhere; }
 .vp-doc .wg .wg-log li { margin: 0; }
+
+/* plain-words layer: a goal line under the title, a "what happened" sentence after an action, lanes always in one row */
+.wg-goal { margin: 0; font: 400 14px/1.5 var(--font-sans, system-ui, sans-serif); color: var(--foreground); }
+.wg-take { margin: 0; padding: 8px 12px; border-left: 2px solid var(--signal-ink); background: var(--background); font: 400 13.5px/1.5 var(--font-sans, system-ui, sans-serif); color: var(--foreground); }
+.wg-take b { color: var(--signal-ink); font-weight: 600; }
+.wg-lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+@media (max-width: 640px) { .wg-lanes { grid-template-columns: 1fr; } }
