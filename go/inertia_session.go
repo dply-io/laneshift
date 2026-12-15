@@ -138,6 +138,13 @@ func remangle(v any) any {
 		return n
 	case *Object:
 		props := remangle(x.Props).(*Array)
+		for i, k := range props.Keys { // put back the markers the reader stripped
+			if i < len(x.Raw) {
+				if rs, ok := x.Raw[i].(string); ok && strings.HasPrefix(rs, "\x00") && strings.HasSuffix(rs, "\x00"+fmt.Sprint(k)) {
+					props.Keys[i] = rs
+				}
+			}
+		}
 		if mangledClasses[x.Class] {
 			for i, k := range props.Keys {
 				if s, ok := k.(string); ok && !strings.HasPrefix(s, "\x00") {
@@ -145,7 +152,7 @@ func remangle(v any) any {
 				}
 			}
 		}
-		return &Object{Class: x.Class, Props: props}
+		return &Object{Class: x.Class, Props: props, Raw: x.Raw}
 	}
 	return v
 }
