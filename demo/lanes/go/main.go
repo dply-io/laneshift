@@ -29,6 +29,8 @@ import (
 type app struct {
 	db *sql.DB
 	h  *helpers.App
+	// events broadcasts through the lane's Reverb/Pusher sender (set once the media routes exist; the receipt step uses it)
+	events func(ctx context.Context, channel, event string, data any) error
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -108,13 +110,6 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	h.Queue().Handle("record_event", a.runJob)
-	h.Queue().Handle("fulfil_order", a.fulfilOrder)
-	go func() {
-		if err := h.Queue().Work("go"); err != nil && !errors.Is(err, context.Canceled) {
-			log.Printf("queue worker stopped: %v", err)
-		}
-	}()
 	raw := h.Raw()
 	r2, err := newRound2(a, logs)
 	must(err)
@@ -123,7 +118,22 @@ func main() {
 	r3, err := newRound3(a, raw.Config, laneshift.NewResponseCacheFromConfig(raw.Redis, raw.Config), r2.demoPost, port)
 	must(err)
 	r3.routes(mux)
-	newMedia(r3, port).routes(mux)
+	media := newMedia(r3, port)
+	media.routes(mux)
+	if media.bc != nil {
+		a.events = func(ctx context.Context, channel, event string, data any) error {
+			return media.bc.Event(ctx, []string{channel}, event, data, "")
+		}
+	}
+	// Queue handlers are registered once everything they use exists; "go" is this lane's queue.
+	h.Queue().Handle("record_event", a.runJob)
+	h.Queue().Handle("fulfil_order", a.fulfilOrder)
+	h.Queue().Handle("send_receipt", a.sendReceipt) // pipeline.go: step 3 of the order pipeline
+	go func() {
+		if err := h.Queue().Work("go"); err != nil && !errors.Is(err, context.Canceled) {
+			log.Printf("queue worker stopped: %v", err)
+		}
+	}()
 	(&parity{r2, laneshift.NewResponseCacheFromConfig(raw.Redis, raw.Config)}).routes(mux) // parity.go: search, api/v2, rcache, info, flags
 	newInertiaDemo(a).routes(mux)
 	sh, err := newShop(a) // shop.go: GET /shop, the Go lane's page of the mixed-lane shop

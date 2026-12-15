@@ -1,1 +1,1 @@
-{ "title": "laneshift:dev log player", "feature": "Dev · laneshift:dev", "link": "/features/dev", "blurb": "One multiplexed log for php, rust, go and the proxy: filter lanes, follow a request id." }
+{ "title": "Dev log player", "feature": "Dev · laneshift:dev", "link": "/features/dev", "blurb": "One combined log for PHP, Rust, Go and the proxy: hide lanes and follow a single request." }

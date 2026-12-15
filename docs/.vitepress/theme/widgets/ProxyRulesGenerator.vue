@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 4. Online: Laneshift\Proxy\Generator and RouteMap::exportJson() on the PHP lane. Offline: the same, ported to JS line for line.
+// Online: Laneshift\Proxy\Generator and RouteMap::exportJson() on the PHP lane. Offline: the same, ported to JS line for line.
 import { computed, ref } from 'vue'
 import { useServer } from './kit/live'
 
@@ -86,27 +86,37 @@ const tabs = computed(() => [
   { id: 'traefik', label: 'traefik', code: pick('traefik', traefik.value) },
 ])
 const shadowWarn = computed(() => parsed.value.routes.some((r) => r.shadow))
-const reset = () => { text.value = DEFAULT; listen.value = '127.0.0.1:8080'; tab.value = 'proxy'; preset.value = '' }
+const touched = ref(false)
+const tip = computed(() => {
+  if (!touched.value) return ''
+  if (srv.error.value) return `The request failed: ${srv.error.value}. Showing the browser's own copy of the config.`
+  const n = parsed.value.routes.length, e = parsed.value.errors.length
+  const t = tabs.value.find((x) => x.id === tab.value)?.label
+  const bad = e ? ` ${e} line${e > 1 ? 's' : ''} could not be read and ${e > 1 ? 'were' : 'was'} skipped.` : ''
+  return (n ? `Generated a ${t} config for ${n} route${n > 1 ? 's' : ''}, listening on ${listen.value}; anything that matches no route goes to PHP.` : `No routes, so the ${t} config sends everything to PHP.`) + bad
+})
+const reset = () => { touched.value = false; text.value = DEFAULT; listen.value = '127.0.0.1:8080'; tab.value = 'proxy'; preset.value = '' }
 const ann = computed(() => `${parsed.value.routes.length} routes, ${tab.value} config updated`)
 </script>
 
 <template>
-  <WidgetFrame title="php artisan laneshift:proxy" :live="srv.st.value" :announce="ann" @reset="reset">
-    <Presets v-model="preset" :items="presets" label="map" @pick="(p: any) => (text = presets.find((x) => x.id === p.id)!.t)" />
+  <WidgetFrame title="Turn a route list into proxy config" goal="Edit the list of routes, one per line, and the proxy settings below rewrite themselves. Pick a tab to see the same routes in another proxy's format."  :live="srv.st.value" :announce="ann" @reset="reset">
+    <Presets v-model="preset" :items="presets" label="map" @pick="(p: any) => ((touched = true), (text = presets.find((x) => x.id === p.id)!.t))" />
     <div class="wg-two">
-      <div>
+      <div style="min-width:0">
         <label class="wg-label" for="pg-rules">routes (path lane [METHODS] [shadow])</label>
-        <CodeEdit id="pg-rules" v-model="text" lang="routes" rows="5" />
+        <CodeEdit id="pg-rules" v-model="text" lang="routes" rows="5" @input="touched = true" />
         <p v-for="e in parsed.errors" :key="e" class="wg-bad wg-hint">{{ e }}</p>
       </div>
-      <div>
+      <div style="min-width:0">
         <label class="wg-label" for="pg-listen">proxy.listen</label>
-        <input id="pg-listen" v-model="listen" class="wg-input" style="width:100%" spellcheck="false" />
-        <p class="wg-hint">Lanes: <LanePill lane="rust" /> :7001 <LanePill lane="go" /> :7002 <LanePill lane="php" /> :8000</p>
+        <input id="pg-listen" v-model="listen" class="wg-input" style="width:100%" spellcheck="false" @input="touched = true" />
+        <div class="wg-lanes"><LaneBox lane="rust" sub=":7001" on /><LaneBox lane="go" sub=":7002" on /><LaneBox lane="php" sub=":8000" on /></div>
         <p v-if="shadowWarn" class="wg-warn wg-hint">shadow requests exist only in laneshift-proxy; Caddy, Nginx and Traefik ignore them.</p>
       </div>
     </div>
     <p v-if="srv.error.value" class="wg-bad wg-hint">{{ srv.error.value }}</p>
-    <CodeOut v-model="tab" :tabs="tabs" copy-label="copy config" />
+    <Takeaway :text="tip" />
+    <div style="min-width:0;overflow-x:auto"><CodeOut v-model="tab" :tabs="tabs" copy-label="copy config" @update:model-value="touched = true" /></div>
   </WidgetFrame>
 </template>

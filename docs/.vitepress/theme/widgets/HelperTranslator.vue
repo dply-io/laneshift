@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 5. Snippets use the real names from crates/laneshift/src and go/ (session.rs, cache.rs, queue.rs, ratelimit.rs, sanctum.rs ...).
+// Snippets use the real names from crates/laneshift/src and go/ (session.rs, cache.rs, queue.rs, ratelimit.rs, sanctum.rs ...).
 import { computed, onMounted, ref, watch } from 'vue'
 import { useLive } from './kit/live'
 import { lh } from './kit/csrf'
@@ -56,9 +56,10 @@ const LIVE: Record<string, (l: Lane) => Parameters<typeof call>> = {
   rate: (l) => [{ php: '/lane/php/widgets/limited', rust: '/lane/rust/limited', go: '/lane/go/rate-limit' }[l]],
   sanctum: (l) => [`/lane/${l}/${l === 'go' ? 'me' : 'protected'}`],
 }
+const ran = ref(false), touched = ref(false)
 async function run() {
   const id = task.value
-  busy.value = true; out.value = []
+  busy.value = true; out.value = []; ran.value = false
   let bearer: Record<string, string> = {}
   if (id === 'sanctum') {
     const m = await call('/lane/php/widgets/sanctum/mint', { json: { abilities: ['read'] }, headers: await lh('php') })
@@ -71,38 +72,50 @@ async function run() {
     if (!h || task.value !== id) break
     out.value = [...out.value, { lane, status: h.status, ms: h.ms, text: h.text.trim().slice(0, 400) }]
   }
-  busy.value = false
+  busy.value = false; ran.value = task.value === id
 }
 // read-only or idempotent tasks show real output as soon as they are picked; queue, lock, rate and sanctum write, so they wait for a click
 const AUTO = ['session', 'csrf', 'cache']
 const auto = () => AUTO.includes(task.value) && run()
-watch(task, () => { out.value = []; auto() })
+watch(task, () => { touched.value = true; out.value = []; ran.value = false; auto() })
 onMounted(auto)
+const tip = computed(() => {
+  if (!touched.value) return ''
+  const L = { php: 'PHP', rust: 'Rust', go: 'Go' }
+  if (ran.value) {
+    if (!out.value.length) return st.value.mode === 'simulated' ? 'Nothing ran: the demo stack is offline, so only the code above is shown.' : `The request failed: ${st.value.why || 'no lane answered'}.`
+    const r = out.value.map((o) => `${L[o.lane]} ${o.status}`).join(', ')
+    const same = new Set(out.value.map((o) => o.status)).size === 1
+    return `Ran “${cur.value.label}” on ${out.value.length === 3 ? 'all three lanes' : 'only ' + out.value.length + ' of 3 lanes'}: ${r}. ` + (out.value.length === 3 ? (same ? 'Every lane gave the same status.' : 'The statuses differ between lanes.') : 'The rest did not answer.')
+  }
+  return `Showing “${cur.value.label}” in PHP, Rust and Go: ${cur.value.hint}.`
+})
 const reset = () => {
-  out.value = [];  task.value = 'session'; view.value = 'side'; tab.value = 'rust' }
+  out.value = []; ran.value = false; touched.value = false;  task.value = 'session'; view.value = 'side'; tab.value = 'rust' }
 function key(e: KeyboardEvent) { const d = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0; if (d) { task.value = ids[(ids.indexOf(task.value) + d + ids.length) % ids.length]; e.preventDefault() } }
 </script>
 
 <template>
-  <WidgetFrame title="lanes/*/handler" :live="st" :announce="`${cur.label}: ${cur.hint}`" @reset="reset">
+  <WidgetFrame title="Same task in PHP, Rust and Go" goal="Pick a task to see how each language does it. Press “run on all three lanes” to send a real request to each and compare the answers."  :live="st" :announce="`${cur.label}: ${cur.hint}`" @reset="reset">
     <div class="wg-presets" role="group" aria-label="Task" @keydown="key">
       <span class="wg-label">task</span>
       <button v-for="(t, id) in TASKS" :key="id" type="button" class="wg-btn sm" :aria-pressed="task === id" :title="t.hint" @click="task = id as string">{{ t.label }}</button>
     </div>
     <p class="wg-hint" style="margin:0">{{ cur.hint }}</p>
+    <Takeaway :text="tip" />
     <div class="wg-row">
       <button type="button" class="wg-btn sm" :aria-pressed="view === 'side'" @click="view = 'side'">side by side</button>
       <button type="button" class="wg-btn sm" :aria-pressed="view === 'tabs'" @click="view = 'tabs'">tabs</button>
     </div>
-    <div v-if="view === 'side'" class="wg-three" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))">
-      <div v-for="l in (['php', 'rust', 'go'] as const)" :key="l" :data-lane="l">
+    <div v-if="view === 'side'" class="wg-lanes">
+      <div v-for="l in (['php', 'rust', 'go'] as const)" :key="l" :data-lane="l" style="min-width:0">
         <LanePill :lane="l" />
         <CodeOut :code="cur[l]" :file="l" />
       </div>
     </div>
     <CodeOut v-else v-model="tab" :tabs="tabs" />
     <div class="wg-row">
-      <button type="button" class="wg-btn primary" :disabled="busy" @click="run">{{ busy ? 'running…' : 'run on all three lanes' }}</button>
+      <button type="button" class="wg-btn primary" :disabled="busy" @click="touched = true; run()">{{ busy ? 'running…' : 'run on all three lanes' }}</button>
       <button type="button" class="wg-btn" @click="copyAll">{{ copied || 'copy all three' }}</button>
       <span class="wg-hint">the demo's endpoint for this task in each lane, not the snippet verbatim</span>
     </div>
