@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 22: response cache with tag invalidation. Entry key = sha1(method|host|path|sorted query|vary values) (WebCrypto).
+// Response cache with tag invalidation. Entry key = sha1(method|host|path|sorted query|vary values) (WebCrypto).
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { eligible, entryKey, keyInput, type Req } from './lib/rcache.ts'
 import { useLive } from './kit/live'
@@ -8,14 +8,23 @@ import { useLive } from './kit/live'
 const { st, call } = useLive()
 const isLive = computed(() => st.value.mode === 'live')
 interface LiveEv { t: string; req: string; lane: string; cache: string; status: number; body: string; tags: string }
-const liveEvents = ref<LiveEv[]>([])
+const liveEvents = ref<LiveEv[]>([]), take = ref('')
 async function lreq(label: string, path: string, init?: RequestInit) {
   // credentials omitted: an anonymous visitor. A request carrying the docs/demo session cookie is (correctly) BYPASSed by the proxy cache.
   // Cache-Control: max-age=0 overrides the no-cache some browsers/devtools add on every fetch (the proxy rightly treats a request-side no-cache as BYPASS/MISS)
   const h = await call(path, { credentials: 'omit', ...init, headers: { 'Cache-Control': 'max-age=0', ...(init?.headers as Record<string, string>) } })
-  if (!h) return
+  if (!h) { take.value = 'The request failed: the stack did not answer.'; return }
   const j = h.json || {}
+  const prev = liveEvents.value.find((e) => e.req === label)
   liveEvents.value = [{ t: new Date().toISOString().slice(11, 19), req: label, lane: h.lane, cache: h.headers['x-laneshift-cache'] || '(none)', status: h.status, body: j.generated_at ? 'generated_at ' + j.generated_at : (h.text || '').slice(0, 90), tags: j.tags ? j.tags.join(',') : '' }, ...liveEvents.value].slice(0, 30)
+  const c = h.headers['x-laneshift-cache'], stamp = j.generated_at as string | undefined, forget = init?.method === 'POST'
+  take.value = h.status >= 400 ? `The request failed: the ${h.lane} lane answered HTTP ${h.status}.`
+    : forget ? `The tag was forgotten (HTTP ${h.status}): the next GET of the tagged page should be a MISS with a new timestamp.`
+    : c === 'HIT' ? `The ${h.lane} lane's answer came straight from the proxy's cache (HIT), so the page was not built again${stamp && prev?.body.endsWith(stamp) ? `: generated_at ${stamp} is the same as last time` : ''}.`
+    : c === 'MISS' ? `The proxy had nothing cached (MISS), so the ${h.lane} lane built the page fresh${stamp ? ` (generated_at ${stamp})` : ''} and the proxy stored it for next time.`
+    : c === 'BYPASS' ? `The proxy skipped its cache (BYPASS)${label.includes('Authorization') ? ' because the request carried an Authorization header' : ''}, so the ${h.lane} lane built a fresh answer.`
+    : c ? `The proxy reported X-Laneshift-Cache: ${c} for the ${h.lane} lane's answer.`
+    : `The ${h.lane} lane answered HTTP ${h.status}, but the proxy sent no cache header, so this route is not cached.`
 }
 const DEMO = { 'X-Laneshift-Demo': '1' }
 const liveCode = `# the proxy caches this Go route (config/laneshift.php: 'cache' => ['ttl' => 60]); the lane tags it
@@ -60,7 +69,8 @@ async function send() {
   const key = await entryKey(r, vary.value)
   const reqOk = eligible(r, vary.value, { status: 200 })
   const t = clock.value
-  const push = (kind: string, why: string) => { events.value = [{ t, label: `${method.value} ${path.value}${al.value ? ' · ' + al.value : ''}${auth.value ? ' · auth' : ''}`, kind, key, why }, ...events.value].slice(0, 40); ann.value = `${kind}: ${why}`; fireC.value++ }
+  const push = (kind: string, why: string) => { events.value = [{ t, label: `${method.value} ${path.value}${al.value ? ' · ' + al.value : ''}${auth.value ? ' · auth' : ''}`, kind, key, why }, ...events.value].slice(0, 40); ann.value = `${kind}: ${why}`; fireC.value++
+    take.value = kind === 'HIT' ? `The cache answered without asking the lane (HIT): ${why}.` : kind === 'MISS' ? `The cache could not answer (MISS): ${why}.` : kind === 'BYPASS' ? `The cache was skipped (BYPASS): ${why}.` : `A kept copy was served (STALE): ${why}.` }
   const e = entries[key]
   const reqIneligible = !reqOk.ok && (method.value !== 'GET' && method.value !== 'HEAD' || auth.value)
   if (reqIneligible) { fireL.value++; push('BYPASS', reqOk.why) }
@@ -82,10 +92,10 @@ async function send() {
 function forgetTag(tag: string) {
   const n = (tagSets.value[tag] || []).length
   for (const k of tagSets.value[tag] || []) delete entries[k]
-  ann.value = `forgot tag ${tag}: ${n} entries deleted`
+  ann.value = `forgot tag ${tag}: ${n} entries deleted`; take.value = `Forgot the tag “${tag}”: ${n} cached ${n === 1 ? 'entry was' : 'entries were'} deleted, so the next matching request will be a MISS.`
 }
-const forgetAll = () => { for (const k of Object.keys(entries)) delete entries[k]; ann.value = 'forgot everything' }
-function skip(n: number) { clock.value += n; ann.value = `+${n}s` }
+const forgetAll = () => { for (const k of Object.keys(entries)) delete entries[k]; ann.value = 'forgot everything'; take.value = 'Forgot everything: the cache is empty, so the next request will be a MISS.' }
+function skip(n: number) { const alive = Object.values(entries).filter((e) => e.expires > clock.value).length; clock.value += n; ann.value = `+${n}s`; const gone = alive - Object.values(entries).filter((e) => e.expires > clock.value).length; take.value = `The clock moved ${n}s forward; ${gone} cached ${gone === 1 ? 'entry' : 'entries'} ran out of time${gone ? ' and will no longer be served unless the lane is failing' : ''}.` }
 const presets = [
   { id: 'en', label: 'GET /products (en)' }, { id: 'de', label: 'GET /products (de)' }, { id: 'order', label: 'same, query reordered' }, { id: 'auth', label: 'with Authorization' },
   { id: 'post', label: 'POST /products' }, { id: 'cookie', label: 'lane sets cookie' },
@@ -99,7 +109,7 @@ async function preset(id: string) {
   if (id === 'cookie') { setCookie.value = true; path.value = '/cart' }
   await send()
 }
-function reset() { forgetAll(); events.value = []; ttl.value = 20; varyTxt.value = 'Accept-Language'; routeTags.value = ''; laneTags.value = 'products,catalog'; laneDown.value = false; clock.value = 0; method.value = 'GET'; path.value = '/products?page=1&sort=price'; al.value = 'en'; auth.value = false; setCookie.value = false; running.value = true }
+function reset() { forgetAll(); take.value = ''; events.value = []; ttl.value = 20; varyTxt.value = 'Accept-Language'; routeTags.value = ''; laneTags.value = 'products,catalog'; laneDown.value = false; clock.value = 0; method.value = 'GET'; path.value = '/products?page=1&sort=price'; al.value = 'en'; auth.value = false; setCookie.value = false; running.value = true }
 const inputPreview = ref('')
 import { watch } from 'vue'
 watch([method, path, al, auth, varyTxt], () => {
@@ -115,7 +125,7 @@ const entryList = computed(() => Object.values(entries))
 </script>
 
 <template>
-  <WidgetFrame title="laneshift:rcache · X-Laneshift-Cache" :announce="ann" :live="st" :note="isLive ? '' : 'sha1 via WebCrypto'" @reset="reset">
+  <WidgetFrame title="Watch the cache answer, miss and forget" :goal="isLive ? 'Press “GET /lane/go/tagged” twice: the first answer is built fresh, the second comes straight from the cache. Then forget the tag and press it again.' : 'Press a “send” example, then send the same request again. See whether the cache answered (HIT) or the lane had to build a fresh answer (MISS).'" :announce="ann" :live="st" :note="isLive ? '' : 'sha1 via WebCrypto'" @reset="reset">
     <template v-if="isLive">
       <div class="wg-row">
         <button type="button" class="wg-btn primary" @click="lreq('GET /lane/go/tagged', '/lane/go/tagged')">GET /lane/go/tagged</button>
@@ -125,6 +135,7 @@ const entryList = computed(() => Object.values(entries))
         <button type="button" class="wg-btn ghost" @click="liveEvents = []">clear</button>
       </div>
       <p class="wg-hint" style="margin:0">Every row is a real request, sent without cookies (a request with a session cookie is BYPASSed). <code>generated_at</code> is stamped by the lane: while it stays the same the answer came from the proxy's cache (HIT); forgetting the tag makes the next request a MISS with a fresh stamp.</p>
+      <Takeaway :text="take" />
       <div class="wg-log" role="log" style="min-height:140px">
         <div v-for="(e, i) in liveEvents" :key="i + e.t" class="rc-ev"><span class="wg-dim">{{ e.t }}</span> <LanePill :lane="e.lane as any" /> <b :class="e.cache === 'HIT' ? 'wg-ok' : e.cache === 'BYPASS' ? 'wg-warn' : ''">X-Laneshift-Cache: {{ e.cache }}</b> <span class="wg-dim">{{ e.status }}</span> {{ e.req }}<br /><span class="wg-hint">{{ e.body }}{{ e.tags ? ' · tags ' + e.tags : '' }}</span></div>
         <div v-if="!liveEvents.length" class="wg-dim">press GET /lane/go/tagged twice…</div>
@@ -149,6 +160,7 @@ const entryList = computed(() => Object.values(entries))
     </form>
     <p class="wg-hint" style="margin:0">key input: <code>{{ inputPreview }}</code> → sha1 → entry key</p>
 
+    <Takeaway :text="take" />
     <div class="wg-flow stack">
       <LaneBox lane="proxy" title="proxy" :sub="`clock +${clock}s`" on />
       <PacketLine lane="redis" :fire="fireC" :on="fireC > 0" label="lookup" />

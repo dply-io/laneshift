@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Features 18: shared feature flags (crc32 bucketing) + maintenance mode (Laneshift\Maintenance::decide + bypass cookie).
+// Shared feature flags (crc32 bucketing) + maintenance mode (Laneshift\Maintenance::decide + bypass cookie).
 import { computed, ref, watch } from 'vue'
 import { evaluate, phpArr, type Flag } from './lib/flags.ts'
 import { lane as mlane, bypassCookie, type Decision, type Payload } from './lib/maintenance.ts'
@@ -14,17 +14,20 @@ import { csrf, post } from './kit/lanes'
 const lv = useLive()
 const isLive = computed(() => lv.st.value.mode !== 'simulated')
 type Rd = { lane: string; status: number; text: string }
+const saveTake = ref(''), drillTake = ref(''), touched = ref(false)
 const rdFlag = ref<Rd[]>([]), drill = ref<(Rd & { retry: string; path: string })[]>([]), drillBusy = ref(false), liveNote = ref('')
 const short = (h: any): Rd => ({ lane: h.lane, status: h.status, text: JSON.stringify(h.json ?? h.text).slice(0, 360) })
 async function liveFlag() {
   const body = { name: name.value, enabled: f.value.enabled, percentage: f.value.percentage, users: flag.value.users }
-  const w = await post(lv.call, 'go', '/features', body); if (!w) return
+  const w = await post(lv.call, 'go', '/features', body); if (!w) { saveTake.value = 'The request failed: the stack did not answer.'; return }
   const out: Rd[] = [{ ...short(w), text: 'POST /lane/go/features ' + JSON.stringify(body) + ' → ' + short(w).text }]
   if (w.status === 422) liveNote.value = 'the demo lanes only manage the flags new-checkout and dark-banner: ' + (w.json?.error ?? '')
   else liveNote.value = ''
   const r = await lv.call('/lane/rust/flags'); if (r) out.push({ ...short(r), text: 'GET /lane/rust/flags (lists the lane-banner flag hash, not new-checkout) → ' + JSON.stringify(r.json?.flags ?? []) })
-  const g = await lv.call('/lane/go/features'); if (g) out.push({ ...short(g), text: 'GET /lane/go/features → ' + JSON.stringify((g.json?.flags ?? []).filter((x: any) => x.name === name.value)) })
+  const g = await lv.call('/lane/go/features');  if (g) out.push({ ...short(g), text: 'GET /lane/go/features → ' + JSON.stringify((g.json?.flags ?? []).filter((x: any) => x.name === name.value)) })
   rdFlag.value = out
+  const back = (g?.json?.flags ?? []).filter((x: any) => x.name === name.value).length
+  saveTake.value = w.status >= 400 ? `The request failed: the go lane answered HTTP ${w.status}${w.json?.error ? ' (' + w.json.error + ')' : ''}.` : `Saved “${name.value}” through the go lane (HTTP ${w.status}), then read it back: the go lane lists ${back} matching flag${back === 1 ? '' : 's'}${r ? ` and the rust lane answered HTTP ${r.status}` : ''}.`
 }
 async function liveDrill() {
   drillBusy.value = true; drill.value = []
@@ -37,6 +40,9 @@ async function liveDrill() {
     const u = await post(lv.call, 'go', '/maintenance/up', {})
     if (u) drill.value.push({ ...short(u), text: 'removed the down file, stack is up again', retry: '', path: 'POST /lane/go/maintenance/up' })
     drillBusy.value = false
+    const dn = drill.value.find((r) => r.path.endsWith('/down')), probes = drill.value.filter((r) => r.path.startsWith('GET')), up = drill.value.find((r) => r.path.endsWith('/up'))
+    drillTake.value = !dn ? 'The request failed: the stack did not answer, so the site was never taken down.' : dn.status >= 400 ? `The request failed: taking the site down answered HTTP ${dn.status}.`
+      : `While the site was down: ${probes.map((p) => `${p.lane} answered ${p.status}${p.status === 503 ? ' (maintenance)' : ''}`).join(', ') || 'no lane was probed'}. ` + (up && up.status < 400 ? 'The site was then brought back up.' : 'Bringing the site back up did not succeed: check it by hand.')
   }
 }
 const tab = ref<'flags' | 'maint'>('flags')
@@ -116,7 +122,7 @@ const artisan = computed(() => !down.value ? '# app is up: delete storage/framew
   : ['php artisan down', secret.value && `--secret=${q(secret.value)}`, retry.value && `--retry=${retry.value}`, refresh.value && `--refresh=${refresh.value}`, redirect.value && `--redirect=${redirect.value}`, status.value !== 503 && `--status=${status.value}`, ...exceptTxt.value.split(',').map((s) => s.trim()).filter(Boolean).map((e) => `--except=${e}`)].filter(Boolean).join(' \\\n  '))
 const mcode = computed(() => [
   { id: 'php', label: 'PHP', lane: 'php', code: artisan.value + '\n\n# storage/framework/down is JSON the lanes read:\n' + JSON.stringify(payload.value === 'unreadable' ? '<<garbage>>' : payload.value ?? 'absent', null, 2) },
-  { id: 'rust', label: 'Rust', lane: 'rust', code: `// crates/laneshift: honours the same down file (§18)\nlet app = laneshift::Laneshift::from_env()?;\n// lane middleware answers 503/redirect/bypass exactly like PreventRequestsDuringMaintenance\nlet router = app.wrap(router);${secret.value ? `\n// bypass: GET /${secret.value} sets laravel_maintenance (needs maintenance.bypass=true in config)` : ''}` },
+  { id: 'rust', label: 'Rust', lane: 'rust', code: `// crates/laneshift: honours the same down file\nlet app = laneshift::Laneshift::from_env()?;\n// lane middleware answers 503/redirect/bypass exactly like PreventRequestsDuringMaintenance\nlet router = app.wrap(router);${secret.value ? `\n// bypass: GET /${secret.value} sets laravel_maintenance (needs maintenance.bypass=true in config)` : ''}` },
   { id: 'go', label: 'Go', lane: 'go', code: `// go/ module: same file, same rules\nls := laneshift.FromEnv()\nhandler := ls.Maintenance(mux) // 503 + Retry-After / Refresh, except paths, secret cookie` },
 ])
 const fcode = computed(() => [
@@ -124,12 +130,27 @@ const fcode = computed(() => [
   { id: 'rust', label: 'Rust', lane: 'rust', code: `// Features::enabled(name, who) - crc32("${name.value}:<id>") % 100 < ${f.value.percentage}\nlet on = features.enabled("${name.value}", Some("${sel.value ?? '42'}")).await?;\nif on { /* new path */ }` },
   { id: 'go', label: 'Go', lane: 'go', code: `on, err := features.Enabled(ctx, "${name.value}", "${sel.value ?? '42'}")\nif on { /* new path */ }` },
 ])
-function reset() { tab.value = 'flags'; name.value = 'new-checkout'; f.value = { enabled: true, percentage: 25, users: [], lanes: [] }; usersTxt.value = ''; curLane.value = 'rust'; from.value = 1; sel.value = '1'; down.value = true; applyM('plain'); exceptTxt.value = '/health-check, admin/*'; retry.value = 60; secret.value = 's3cret-bypass' }
+watch([tab, name, f, usersTxt, curLane, from, sel, down, unreadable, template, exceptTxt, secret, retry, refresh, redirect, status, reqPath, cookieMode], () => { touched.value = true; saveTake.value = ''; drillTake.value = '' }, { deep: true, flush: 'sync' })
+const take = computed(() => {
+  if (!touched.value) return ''
+  if (tab.value === 'flags') {
+    if (saveTake.value) return saveTake.value
+    if (!offline.value && flagSrv.error.value) return `The request failed: ${flagSrv.error.value}`
+    if (!offline.value && !flagSrv.data.value) return ''
+    const who = sel.value === null ? 'A guest (no user)' : `User #${sel.value}`
+    return `With “${name.value}” ${f.value.enabled ? `at ${f.value.percentage}%` : 'switched off'}, ${onCount.value} of ${N} users (${((onCount.value / N) * 100).toFixed(1)}%) get it on the ${curLane.value} lane. ${who}: ${one.value.on ? 'ON' : 'off'}. ${one.value.reason}`
+  }
+  if (drillTake.value) return drillTake.value
+  if (!offline.value && maintSrv.error.value) return `The request failed: ${maintSrv.error.value}`
+  if (!dec.value) return ''
+  return `A request for ${reqPath.value || '/'} ` + (dec.value.pass ? `passes through to the lane: ${dec.value.why}` : `gets ${dec.value.status}${dec.value.status === 302 ? ' (a redirect)' : dec.value.status === 503 ? ' (maintenance page)' : ''}: ${dec.value.why}`)
+})
+function reset() { tab.value = 'flags'; name.value = 'new-checkout'; f.value = { enabled: true, percentage: 25, users: [], lanes: [] }; usersTxt.value = ''; curLane.value = 'rust'; from.value = 1; sel.value = '1'; down.value = true; applyM('plain'); exceptTxt.value = '/health-check, admin/*'; retry.value = 60; secret.value = 's3cret-bypass'; touched.value = false; saveTake.value = ''; drillTake.value = '' }
 const ann = computed(() => tab.value === 'flags' ? `${onCount.value} of ${N} users have ${name.value} on` : dec.value ? (dec.value.pass ? 'request passes: ' : `status ${dec.value.status}: `) + dec.value.why : '')
 </script>
 
 <template>
-  <WidgetFrame title="storage/framework/down · laneshift:feature:*" :announce="ann" :live="lv.st.value" @reset="reset">
+  <WidgetFrame title="Roll out a feature, or switch on maintenance" :goal="tab === 'flags' ? 'Move the percentage slider and watch the dots: each dot is one user, lit if they get the feature. Click a dot to see why that user got it or not.' : 'Change a setting or the request, and see whether the site shows its maintenance answer or lets the request through.'" :announce="ann" :live="lv.st.value" @reset="reset">
     <div class="wg-presets" role="tablist" aria-label="Section">
       <button v-for="t in [['flags', 'feature flags'], ['maint', 'maintenance mode']]" :key="t[0]" type="button" role="tab" class="wg-btn" :aria-selected="tab === t[0]" :aria-pressed="tab === t[0]" @click="tab = t[0] as any">{{ t[1] }}</button>
     </div>
@@ -172,6 +193,7 @@ const ann = computed(() => tab.value === 'flags' ? `${onCount.value} of ${N} use
       <div v-if="isLive" class="wg-row"><button type="button" class="wg-btn primary" @click="liveFlag">save flag via go → read back from rust and go</button><span class="wg-hint">real Redis entry <code>laneshift:feature:{{ name }}</code>, shared by every lane</span></div>
       <div v-if="isLive && liveNote" class="wg-bad">{{ liveNote }}</div>
       <div v-if="rdFlag.length" class="wg-log" style="max-height:none"><div v-for="(r, i) in rdFlag" :key="i"><LanePill :lane="r.lane as any" /> <b :class="r.status < 400 ? 'wg-ok' : 'wg-bad'">{{ r.status }}</b> <span style="overflow-wrap:anywhere">{{ r.text }}</span></div></div>
+      <Takeaway :text="take" />
       <CodeOut :tabs="fcode" copy-label="copy as code" />
     </template>
 
@@ -214,6 +236,7 @@ const ann = computed(() => tab.value === 'flags' ? `${onCount.value} of ${N} use
       </dl>
       <div v-if="isLive" class="wg-row"><button type="button" class="wg-btn primary" :disabled="drillBusy" @click="liveDrill">{{ drillBusy ? 'drill running…' : 'real drill: down → probe php, rust, go → up' }}</button><span class="wg-hint">takes the demo stack down for about a second, then restores it automatically</span></div>
       <div v-if="drill.length" class="wg-log" style="max-height:none"><div v-for="(r, i) in drill" :key="i"><LanePill :lane="r.lane as any" /> {{ r.path }} → <b :class="r.status === 503 ? 'wg-warn' : r.status < 400 ? 'wg-ok' : 'wg-bad'">{{ r.status }}</b> {{ r.text }}<span v-if="r.retry"> · Retry-After: {{ r.retry }}</span></div></div>
+      <Takeaway :text="take" />
       <CodeOut :tabs="mcode" copy-label="copy as artisan" />
     </template>
   </WidgetFrame>

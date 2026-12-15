@@ -1,1 +1,1 @@
-{ "title": "Locks racing in Redis", "feature": "Cache and locks", "link": "/features/cache#try-it", "blurb": "Three lanes race for one SET NX PX lock; watch the TTL drain and the compare-and-delete release." }
+{"title": "Race three lanes for one lock", "feature": "Cache and locks", "link": "/features/cache#try-it", "blurb": "Press a button and PHP, Rust and Go all try to take the same lock in Redis at once; watch who wins and how the rest wait."}

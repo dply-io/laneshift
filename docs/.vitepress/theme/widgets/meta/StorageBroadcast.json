@@ -1,1 +1,1 @@
-{ "title": "Storage and Broadcasting", "feature": "Storage and Broadcasting", "link": "/features/storage", "blurb": "S3 SigV4 presign and Pusher auth signatures, step by step with real HMACs." }
+{"title": "Sign a download link or a live message", "feature": "Storage and Broadcasting", "link": "/features/storage", "blurb": "Build a temporary file link and a signed live message step by step, with real signatures, and see whether a browser may join a channel."}
