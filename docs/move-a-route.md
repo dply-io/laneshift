@@ -76,11 +76,25 @@ The demo shop at `/shop` is split by path, not per visitor: each path has one la
 | `/cart/*` | POST | `php` | Cart writes need CSRF and write the Laravel session, then redirect back |
 | `/cart` | GET | `rust` | Reads the PHP session cart: the same session PHP just wrote |
 | `/checkout` | GET, POST | `php` | Login, CSRF and the order write |
-| `/order/*` | GET | `php` | Shows the order PHP saved and the queue job's steps |
+| `/order/*` | GET | `php` | Shows the order PHP saved and the steps Rust, Go and PHP workers added |
 | `/search*` | GET | `rust` | A read-only endpoint, the hot path moved first |
 | `/export/*` | GET, POST | `go` | Streams large files without holding a PHP worker |
 
 A visitor goes catalog (Go), product (PHP), add to cart (PHP), cart (Rust), checkout (PHP), order (PHP). The cart is one Laravel session value that PHP writes and Rust reads ([Sessions](/features/sessions)); the rules are the [route map](/features/route-map) syntax above.
+
+### Walk an order through all three lanes
+
+Checkout does not end in PHP. After PHP saves the order it starts a pipeline over the shared Redis queues, and each worker adds its own step to the order page at `/order/{id}` (`/shop/routes` prints the same table):
+
+| Step | Lane | What it proves |
+|---|---|---|
+| Order saved | `php` | The proxy sent `POST /checkout` to Laravel: cache lock, shared-session cart, order row. PHP pushes `fulfil_order` to the `rust` queue |
+| Packed (`fulfil_order`) | `rust` | Queue bridge PHP to Rust. The worker writes the shared cache key `order:{id}:summary` and pushes `send_receipt` to the `go` queue |
+| Receipt sent (`send_receipt`) | `go` | Queue bridge Rust to Go and the notification path. The worker reads the key Rust wrote and logs the receipt to a mail-log table (no real email) |
+| Event broadcast | `go` | Event path: a signed broadcast event on `demo.orders`, then `order_completed` pushed to PHP's `default` queue |
+| Order completed (`order_completed`) | `php` | Round trip back to PHP, which reads the same cache key and closes the order |
+
+The page builds its headline from the steps that really ran ("PHP saved your order, Rust packed it, Go sent the receipt, PHP completed it"). A step that failed shows as failed and stops the line. The code is the [queue](/send-jobs#queued-job) and [cache](/features/cache) calls from those pages; the handlers are in `demo/lanes/rust/src/main.rs`, `demo/lanes/go/pipeline.go` and `demo/app/Bridge/RunLaneJob.php`.
 
 ## How it works
 

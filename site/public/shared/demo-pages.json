@@ -94,7 +94,7 @@
             "group": "routing",
             "title": "Shop",
             "desc": "One shop, three lanes: catalog in Go, cart in Rust, the rest in PHP.",
-            "see": "Browse (Go), add to cart (PHP), see the cart (Rust), check out; the order page then shows the queue job on the shared queue.",
+            "see": "Browse (Go), add to cart (PHP), see the cart (Rust), check out; the order then walks PHP, Rust, Go, PHP over the shared queues and the order page shows each step.",
             "href": "/shop",
             "lanes": [
                 "php",

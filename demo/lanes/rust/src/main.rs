@@ -87,9 +87,10 @@ async fn main() {
             }
         });
         let pool = worker.pool.clone();
+        let app = worker.app.clone();
         q.handle("fulfil_order", move |job| {
-            let pool = pool.clone();
-            async move { fulfil_order(&pool, job.args).await.map_err(|e| e.to_string()) }
+            let (pool, app) = (pool.clone(), app.clone());
+            async move { fulfil_order(&pool, &app, job.args).await }
         });
         let r = q.work("rust").await;
         eprintln!("queue worker stopped: {r:?}");
@@ -402,17 +403,80 @@ async fn ws(headers: HeaderMap, up: WebSocketUpgrade) -> Response {
     })
 }
 
-/// Same work as the PHP and Go handlers: add the order's lines up again, mark it fulfilled, list it on the queue page.
-async fn fulfil_order(pool: &sqlx::SqlitePool, args: serde_json::Value) -> Result<(), sqlx::Error> {
-    let now = || chrono::Utc::now().timestamp_micros() as f64 / 1000.0;
-    let id = args.get("order_id").and_then(|v| v.as_i64()).unwrap_or(0);
-    sqlx::query("UPDATE orders SET picked_at_ms = ?, worker = ? WHERE id = ?").bind(now()).bind(format!("rust pid {}", std::process::id())).bind(id).execute(pool).await?;
-    let (items, total): (String, i64) = sqlx::query_as("SELECT items, total_cents FROM orders WHERE id = ?").bind(id).fetch_one(pool).await?;
-    let lines: Vec<serde_json::Value> = serde_json::from_str(&items).unwrap_or_default();
-    let sum: i64 = lines.iter().map(|l| l["qty"].as_i64().unwrap_or(0) * l["cents"].as_i64().unwrap_or(0)).sum();
-    let result = json!({"order_id": id, "lines_added_up": lines.len(), "total_matches": sum == total, "status": "fulfilled"});
-    sqlx::query("UPDATE orders SET finished_at_ms = ?, result = ? WHERE id = ?").bind(now()).bind(result.to_string()).bind(id).execute(pool).await?;
-    sqlx::query("INSERT INTO lane_events (origin, ran_in, kind, payload, created_at) VALUES ('php','rust','checkout',?,?)")
-        .bind(args.to_string()).bind(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()).execute(pool).await?;
+fn now_ms() -> f64 {
+    chrono::Utc::now().timestamp_micros() as f64 / 1000.0
+}
+
+/// One row of the order's shared trace (`order_steps`); a redelivered job replaces its own row.
+async fn record_step(pool: &sqlx::SqlitePool, id: i64, key: &str, title: &str, status: &str, at: f64, data: serde_json::Value) -> Result<(), sqlx::Error> {
+    sqlx::query("INSERT OR REPLACE INTO order_steps (order_id, key, lane, title, status, at_ms, ms, data) VALUES (?,?,'rust',?,?,?,?,?)")
+        .bind(id).bind(key).bind(title).bind(status).bind(at).bind(now_ms() - at).bind(data.to_string()).execute(pool).await?;
     Ok(())
+}
+
+/// What Rust writes to the shared cache for PHP and Go to read back.
+fn summary(id: i64, items: &str, total: i64) -> serde_json::Value {
+    let lines: Vec<serde_json::Value> = serde_json::from_str(items).unwrap_or_default();
+    let units: i64 = lines.iter().map(|l| l["qty"].as_i64().unwrap_or(0)).sum();
+    let sum: i64 = lines.iter().map(|l| l["qty"].as_i64().unwrap_or(0) * l["cents"].as_i64().unwrap_or(0)).sum();
+    json!({"order_id": id, "lines": lines.len(), "units": units, "total_cents": total, "total_matches": sum == total,
+           "items": lines.iter().map(|l| format!("{} x {}", l["qty"], l["name"].as_str().unwrap_or("?"))).collect::<Vec<_>>(),
+           "packed_by": format!("rust pid {}", std::process::id())})
+}
+
+/// Step 2 of the order pipeline (php -> RUST -> go -> php): pack the order, write the shared cache key
+/// `order:{id}:summary`, then hand the receipt to the go queue. A failure is recorded as a failed step, not hidden.
+async fn fulfil_order(pool: &sqlx::SqlitePool, app: &laneshift::helpers::App, args: serde_json::Value) -> Result<(), String> {
+    let id = args.get("order_id").and_then(|v| v.as_i64()).unwrap_or(0);
+    let start = now_ms();
+    match pack(pool, app, id, start).await {
+        Ok(()) => Ok(()),
+        Err(e) => {
+            let _ = record_step(pool, id, "packed", "Rust could not pack the order", "failed", start, json!({"error": e})).await;
+            Err(e)
+        }
+    }
+}
+
+async fn pack(pool: &sqlx::SqlitePool, app: &laneshift::helpers::App, id: i64, start: f64) -> Result<(), String> {
+    let e = |e: &dyn std::fmt::Display| e.to_string();
+    // at-least-once queue: a job delivered twice must not push the receipt twice
+    if sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM order_steps WHERE order_id = ? AND key = 'packed' AND status = 'ok'").bind(id).fetch_one(pool).await.map_err(|x| e(&x))? > 0 {
+        return Ok(());
+    }
+    sqlx::query("UPDATE orders SET picked_at_ms = ?, worker = ? WHERE id = ?").bind(start).bind(format!("rust pid {}", std::process::id())).bind(id).execute(pool).await.map_err(|x| e(&x))?;
+    let (items, total): (String, i64) = sqlx::query_as("SELECT items, total_cents FROM orders WHERE id = ?").bind(id).fetch_one(pool).await.map_err(|x| e(&x))?;
+    let sum = summary(id, &items, total);
+    let key = format!("order:{id}:summary");
+    app.cache().put(&key, &sum.to_string(), 600).await.map_err(|x| e(&x))?;
+    let job = app.queue().push("go", "send_receipt", &json!({"order_id": id, "origin": "rust", "kind": "order_pipeline"})).to("go").await.map_err(|x| e(&x))?;
+    sqlx::query("UPDATE orders SET result = ? WHERE id = ?").bind(sum.to_string()).bind(id).execute(pool).await.map_err(|x| e(&x))?;
+    record_step(pool, id, "packed", "Rust packed the order and wrote the summary to the shared cache", "ok", start,
+        json!({"packed": sum["units"], "total_matches": sum["total_matches"], "cache_key": key, "pushed": {"queue": "go", "handler": "send_receipt", "job_id": job}})).await.map_err(|x| e(&x))?;
+    sqlx::query("INSERT INTO lane_events (origin, ran_in, kind, payload, created_at) VALUES ('php','rust','checkout',?,?)")
+        .bind(json!({"order_id": id}).to_string()).bind(chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()).execute(pool).await.map_err(|x| e(&x))?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod pipeline_tests {
+    use super::*;
+
+    #[test]
+    fn summary_adds_the_lines_up() {
+        let s = summary(7, r#"[{"qty":2,"cents":1250,"name":"Mug"},{"qty":1,"cents":500,"name":"Pen"}]"#, 3000);
+        assert_eq!((s["lines"].as_i64(), s["units"].as_i64(), s["total_matches"].as_bool()), (Some(2), Some(3), Some(true)));
+        assert_eq!(s["items"][0], "2 x Mug");
+        assert_eq!(summary(7, "[]", 5)["total_matches"], false);
+    }
+
+    #[tokio::test]
+    async fn a_step_is_replaced_not_duplicated() {
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        sqlx::query("CREATE TABLE order_steps (order_id INT, key TEXT, lane TEXT, title TEXT, status TEXT, at_ms REAL, ms REAL, data TEXT, UNIQUE(order_id, key))").execute(&pool).await.unwrap();
+        record_step(&pool, 1, "packed", "t", "failed", now_ms(), json!({})).await.unwrap();
+        record_step(&pool, 1, "packed", "t", "ok", now_ms(), json!({"a": 1})).await.unwrap();
+        let (n, st): (i64, String) = sqlx::query_as("SELECT COUNT(*), MAX(status) FROM order_steps").fetch_one(&pool).await.unwrap();
+        assert_eq!((n, st.as_str()), (1, "ok"));
+    }
 }

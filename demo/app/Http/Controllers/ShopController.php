@@ -35,7 +35,7 @@ class ShopController extends Controller
         $mine = array_filter(config('laneshift.routes'), fn ($r) => in_array($r['path'], $rules, true));
         $snippet = "'routes' => [\n".collect($mine)->map(fn ($r) => "    ['path' => '{$r['path']}', 'lane' => '{$r['lane']}', 'methods' => ['".implode("', '", $r['methods'])."']],")->implode("\n")."\n],";
 
-        return view('shop.routes', ['snippet' => $snippet]);
+        return view('shop.routes', ['snippet' => $snippet, 'pipeline' => json_decode(file_get_contents(base_path('config/order-pipeline.json')), true)]);
     }
 
     public function show(string $slug)
@@ -82,8 +82,9 @@ class ShopController extends Controller
         $steps[] = ['runtime' => 'php', 'title' => 'Laravel started the request: session loaded and CSRF token checked',
             'at' => $start * 1000, 'ms' => ($entered - $start) * 1000, 'data' => []];
 
-        $lane = 'php';
-        $queue = 'default';
+        // The pipeline starts on the Rust queue: Rust packs, Go sends the receipt, PHP completes (see config/order-pipeline.json).
+        $lane = 'rust';
+        $queue = 'rust';
 
         $t = microtime(true);
         $key = 'checkout:'.substr(sha1($request->session()->getId()), 0, 12);
@@ -103,12 +104,13 @@ class ShopController extends Controller
             $id = DB::table('orders')->insertGetId(['lane' => $lane, 'items' => json_encode($items), 'total_cents' => $total,
                 'request_id' => $request->header('X-Laneshift-Request-Id')]);
             $step('Order saved', $t, ['order_id' => $id]);
+            $steps[array_key_last($steps)]['key'] = 'saved';
 
             $job = new RunLaneJob($lane, 'fulfil_order', ['order_id' => $id, 'origin' => 'php', 'kind' => 'checkout']);
             $t = microtime(true);
             $jobId = Queue::pushOn($queue, $job);
             $pushed = microtime(true) * 1000;
-            $step('Job pushed to the shared queue', $t, ['queue' => $queue, 'job_id' => $jobId,
+            $step('Job fulfil_order pushed to the Rust queue', $t, ['queue' => $queue, 'job_id' => $jobId,
                 'job' => $job::class, 'lane' => $job->lane, 'handler' => $job->handler, 'payload' => $job->payload]);
 
             DB::table('orders')->where('id', $id)->update(['steps' => json_encode($steps), 'pushed_at_ms' => $pushed]);
@@ -143,13 +145,15 @@ class ShopController extends Controller
             $steps[] = ['runtime' => $o->lane, 'title' => 'Queue worker picked up the job', 'at' => $o->picked_at_ms, 'ms' => null,
                 'data' => ['worker' => $o->worker] + ($o->pushed_at_ms ? ['waited_in_queue_ms' => round(max(0, $o->picked_at_ms - $o->pushed_at_ms), 1)] : [])];
         }
-        if ($o->finished_at_ms) {
-            $steps[] = ['runtime' => $o->lane, 'title' => 'Job finished', 'at' => $o->finished_at_ms,
-                'ms' => $o->finished_at_ms - $o->picked_at_ms, 'data' => json_decode($o->result, true)];
+        foreach (DB::table('order_steps')->where('order_id', $id)->get() as $r) {
+            $steps[] = ['key' => $r->key, 'runtime' => $r->lane, 'title' => $r->title, 'status' => $r->status, 'at' => $r->at_ms, 'ms' => $r->ms, 'data' => json_decode($r->data ?? '{}', true)];
         }
         usort($steps, fn ($a, $b) => $a['at'] <=> $b['at']);
 
-        return response()->json(['id' => $o->id, 'lane' => $o->lane, 'done' => (bool) $o->finished_at_ms, 'steps' => $steps])
+        // done = the last step ran, or a step failed (nothing more will happen); the page stops polling then
+        $done = (bool) $o->finished_at_ms || collect($steps)->contains(fn ($s) => ($s['status'] ?? 'ok') === 'failed');
+
+        return response()->json(['id' => $o->id, 'lane' => $o->lane, 'done' => $done, 'steps' => $steps])
             ->header('Cache-Control', 'no-store');
     }
 

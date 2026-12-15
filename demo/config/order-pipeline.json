@@ -1,0 +1,7 @@
+[
+  {"step": "Order saved", "lane": "php", "why": "the proxy sent POST /checkout to Laravel: lock, shared-session cart, order row"},
+  {"step": "Packed (fulfil_order)", "lane": "rust", "why": "queue bridge PHP to Rust: the job PHP pushed to the rust queue; the worker also writes the shared cache key order:{id}:summary"},
+  {"step": "Receipt sent (send_receipt)", "lane": "go", "why": "queue bridge Rust to Go and the notification path: the worker reads the key Rust wrote (shared cache) and writes the receipt to the mail log"},
+  {"step": "Event broadcast", "lane": "go", "why": "event path: Go sends a signed broadcast event on demo.orders, then pushes the last job"},
+  {"step": "Order completed (order_completed)", "lane": "php", "why": "round trip Go back to PHP's default queue; PHP reads the shared cache key again and closes the order"}
+]
