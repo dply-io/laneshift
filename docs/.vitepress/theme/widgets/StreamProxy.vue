@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 16. SSE flush-per-write + idle timeout, and the WebSocket upgrade tunnel, as proxy/stream.go does them.
+// SSE flush-per-write + idle timeout, and the WebSocket upgrade tunnel, as proxy/stream.go does them.
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { b64, hex } from './lib/hash'
 import { describeFrame, encodeFrame, OPCODES, tunnelDecision, wsAccept, wsKey, type LaneAnswer, type Step } from './lib/stream'
@@ -168,14 +168,43 @@ const tabs = computed(() => [
   { id: 'flags', label: 'proxy flags', lane: 'proxy', code: `laneshift-proxy \\\n  --dial-timeout 5s \\\n  --header-timeout 60s \\\n  --ws-handshake-timeout 10s \\\n  --stream-idle-timeout 5m   # no server read/write timeout: streams may live for hours\n` },
 ])
 const ann = computed(() => announce.value)
+const take = computed(() => {
+  if (isLive.value) {
+    if (mode.value === 'sse') {
+      if (lsse.err) return `The request failed: ${lsse.err}.`
+      if (lsse.open || !lsse.status) return ''
+      if (lsse.status >= 400) return `${lsse.lane} answered ${lsse.status}, so no stream was opened.`
+      const n = lsse.ev.length
+      if (!n) return `${lsse.lane} answered ${lsse.status} but sent no events.`
+      const first = lsse.ev[0].dt, spread = n > 1 && first < lsse.total / 2
+      return `${lsse.lane} sent ${n} event${n > 1 ? 's' : ''} over ${lsse.total}ms.` + (spread ? ` The first arrived after ${first}ms, long before the last, so the proxy passed each one on as it was written instead of holding them back.` : '')
+    }
+    if (lws.err) return `The request failed: ${lws.err}.`
+    const out = lws.msgs.filter((m) => m.dir === '→').length, inn = lws.msgs.filter((m) => m.dir === '←').length
+    if (lws.open) return `Connected through the proxy to ${lws.lane || lane.value}. You have sent ${out} message${out === 1 ? '' : 's'} and received ${inn}.`
+    return inn || out ? `The connection is closed. It carried ${out} message${out === 1 ? '' : 's'} from you and ${inn} back.` : ''
+  }
+  if (mode.value === 'sse') {
+    if (sse.closed) return `No bytes arrived for ${idleLimit.value} seconds, so the proxy ended the stream cleanly (the real limit is 5 minutes). The browser reconnects by itself; reconnects so far: ${sse.reconnects}.`
+    if (running.value && buffering.value && sse.heldBytes) return `The buffering proxy is holding ${sse.heldBytes} bytes back, so the browser has received only ${sse.bytes} bytes so far. Untick it to release them.`
+    if (running.value && silent.value) return heartbeat.value ? 'The lane has nothing to say but sends a ping every 3 seconds, so the stream never looks idle and stays open.' : `The lane has gone quiet. The idle timer is counting up and will end the stream at ${idleLimit.value} seconds.`
+    if (running.value) return 'Each lane write reaches the browser as soon as it is written, with no waiting.'
+    return log.length ? `The stream was stopped after ${sse.sent} events.` : ''
+  }
+  if (!wsSteps.value.length || wsShown.value < wsSteps.value.length) return ''
+  if (wsOpen.value || wsStatus.value === 101) return `The handshake was accepted (101 Switching Protocols), so the proxy now passes bytes straight through.${frames.length ? ` Frames sent or received so far: ${frames.length}.` : ' Send a frame to see it pass.'}`
+  const f = wsSteps.value.find((x) => !x.ok)
+  return `The handshake failed and the client sees ${wsStatus.value}${f ? `. The step that stopped it: ${f.label} (${f.detail})` : ''}.`
+})
 </script>
 
 <template>
-  <WidgetFrame title="proxy/stream.go · SSE and WebSocket" :announce="ann" :note="isLive ? '' : 'timers scaled: the 5 min idle timeout is shown as seconds'" :live="lv.st.value" @reset="reset">
+  <WidgetFrame title="Keep a live connection open" goal="Open a stream or a WebSocket and watch messages pass through the proxy as they happen. Then make the lane go quiet or fail and see what the proxy does." :announce="ann" :note="isLive ? '' : 'timers scaled: the 5 min idle timeout is shown as seconds'" :live="lv.st.value" @reset="reset">
     <div class="wg-row">
       <Presets v-model="mode" :items="modes" label="mode" />
       <Presets v-model="lane" :items="lanesOpt" label="lane" />
     </div>
+    <Takeaway :text="take" />
 
     <template v-if="isLive">
       <template v-if="mode === 'sse'">
@@ -280,6 +309,7 @@ const ann = computed(() => announce.value)
 </template>
 
 <style scoped>
+:deep(.wg-code-bar), :deep(.wg-code-bar [role="tablist"]) { flex-wrap: wrap; }
 .sp-log { min-height: 120px; max-height: 220px; font-size: 11.5px; }
 .sp-ev { display: grid; grid-template-columns: 44px 16px 1fr; gap: 6px; } .sp-ev > span:last-child { overflow-wrap: anywhere; }
 .sp-ev.flush { color: var(--signal-ink); } .sp-ev.close { color: var(--destructive); } .sp-ev.held { color: var(--warn); } .sp-ev.comment { color: var(--muted-foreground); } .sp-ev.open { color: var(--muted-foreground); }

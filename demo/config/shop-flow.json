@@ -5,7 +5,7 @@
   {"id": "add", "chip": "add to cart", "rule": "/cart/*", "methods": ["POST"], "lane": "php", "why": "writes need CSRF and write the Laravel session; it redirects back"},
   {"id": "cart", "chip": "cart", "rule": "/cart", "methods": ["GET"], "lane": "rust", "href": "/cart", "why": "reads the PHP session cart: the same Laravel session PHP just wrote"},
   {"id": "checkout", "chip": "checkout", "rule": "/checkout", "methods": ["GET", "POST"], "lane": "php", "href": "/checkout", "why": "needs login, CSRF and writes the order"},
-  {"id": "order", "chip": "order", "rule": "/order/*", "methods": ["GET"], "lane": "php", "why": "shows the order PHP just saved and the queue job's steps"},
+  {"id": "order", "chip": "order", "rule": "/order/*", "methods": ["GET"], "lane": "php", "why": "shows the order PHP saved and the steps Rust, Go and PHP workers added"},
   {"id": "search", "rule": "/search*", "methods": ["GET"], "lane": "rust", "why": "a read-only JSON endpoint: the hot path moved to Rust"},
   {"id": "export", "rule": "/export/*", "methods": ["GET", "POST"], "lane": "go", "why": "streams large CSV/JSON files without holding a PHP worker"}
 ]

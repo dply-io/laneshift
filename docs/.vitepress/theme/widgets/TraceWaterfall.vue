@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 13. W3C traceparent handling per §13/§14/§19: join valid inbound (same trace id + flags, new span id), else mint; request id kept if valid uuid.
+// W3C traceparent handling: join valid inbound (same trace id + flags, new span id), else mint; request id kept if valid uuid.
 import { computed, reactive, ref } from 'vue'
 import { copy, randHex, uuid, pretty } from './kit/util'
 import { useLive } from './kit/live'
@@ -7,6 +7,7 @@ import { useLive } from './kit/live'
 // live mode: a real request with your traceparent / request id through the proxy to a lane's trace endpoint; the spans shown are the ones the stack minted.
 const { st, call } = useLive()
 const isLive = computed(() => st.value.mode === 'live')
+const lfail = ref('')
 const lLane = ref<'rust' | 'go' | 'php'>('rust')
 const lRes = ref<{ lane: string; ms: number; status: number; h: Record<string, string>; body: any; sent: string } | null>(null)
 const LPATH = { rust: '/lane/rust/trace', go: '/lane/go/trace', php: '/lane/php/ping' }
@@ -14,7 +15,9 @@ async function lSend() {
   const headers: Record<string, string> = {}
   if (inbound.value.trim()) headers.traceparent = inbound.value.trim()
   if (inboundRid.value.trim()) headers['X-Laneshift-Request-Id'] = inboundRid.value.trim()
+  lfail.value = ''
   const h = await call(LPATH[lLane.value], { headers })
+  if (!h) lfail.value = (st.value.why || 'no answer').replace(/^request failed: /, '')
   if (h) lRes.value = { lane: h.lane, ms: h.ms, status: h.status, h: h.headers, body: h.json || {}, sent: inbound.value.trim() }
 }
 const lChain = computed(() => {
@@ -30,6 +33,14 @@ const lChain = computed(() => {
   return rows
 })
 
+const liveTake = computed(() => {
+  if (lfail.value) return `The request failed: ${lfail.value}.`
+  const r = lRes.value; if (!r) return ''
+  const id = r.h['x-laneshift-trace-id']
+  if (!id) return `${r.lane} answered ${r.status} in ${r.ms}ms, but no trace id came back in the headers.`
+  const joinedIt = r.sent && r.sent.includes(id)
+  return `${r.lane} answered ${r.status} in ${r.ms}ms. ` + (joinedIt ? `The trace id ${id.slice(0, 8)}… is the one you sent, so the proxy joined your trace.` : r.sent ? `The trace id ${id.slice(0, 8)}… is not the one you sent, so your header was not usable and the proxy started a new trace.` : `You sent no trace id, so the proxy started a new trace (${id.slice(0, 8)}…).`)
+})
 const TP = /^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/
 const parseTp = (s: string) => { const m = TP.exec(s.trim()); if (!m || m[1] === 'ff' || /^0+$/.test(m[2]) || /^0+$/.test(m[3])) return null; return { trace: m[2], parent: m[3], flags: m[4] } }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -76,15 +87,22 @@ const otlp = computed(() => {
   spans.value.forEach((x) => (by[x.svc] ||= []).push({ traceId: trace.value, spanId: x.id, parentSpanId: x.parent, name: x.name, kind: x.kind, startTimeUnixNano: String(base + BigInt(Math.round(x.start * 1e6))), endTimeUnixNano: String(base + BigInt(Math.round((x.start + x.dur) * 1e6))) }))
   return { resourceSpans: Object.entries(by).map(([svc, spans]) => ({ resource: { attributes: [{ key: 'service.name', value: { stringValue: svc } }] }, scopeSpans: [{ spans }] })) }
 })
-const otlpText = computed(() => (isSampled.value ? pretty(otlp.value) : '// flags bit 0 clear: unsampled spans are not exported (§13)'))
+const otlpText = computed(() => (isSampled.value ? pretty(otlp.value) : '// flags bit 0 clear: unsampled spans are not exported ')) 
 const status = computed(() => !inbound.value.trim() ? 'no inbound traceparent: proxy mints a trace' : joined.value ? 'valid inbound: joined (same trace id and flags, new span id)' : 'malformed / ff / all-zero: treated as absent, a new trace is minted')
+const simTake = computed(() => {
+  if (!preset.value && !inbound.value.trim() && !inboundRid.value.trim()) return ''
+  const total = `The request touched ${spans.value.length} span${spans.value.length > 1 ? 's' : ''} and took ${T.value.toFixed(0)}ms in total`
+  const t = !inbound.value.trim() ? 'No trace id came in, so the proxy made a new one.' : joined.value ? `Your trace id ${trace.value.slice(0, 8)}… was valid, so every span joined it.` : 'The traceparent you typed is not valid, so it was ignored and a new trace was made.'
+  const rq = inboundRid.value.trim() ? (UUID.test(inboundRid.value.trim()) ? ' Your request id was kept.' : ' Your request id is not a valid uuid, so a new one was made.') : ''
+  return `${t}${rq} ${total}.`
+})
 const reset = () => { scenario.value = 'single'; inbound.value = ''; inboundRid.value = ''; sampled.value = true; Object.assign(lat, { proxy: 4, php: 40, rust: 12, go: 20 }); preset.value = ''; fresh() }
 async function cp(t: string, w: string) { await copy(t); copied.value = w; setTimeout(() => (copied.value = ''), 1500) }
 const hdrs = computed(() => `X-Laneshift-Request-Id: ${rid.value}\ntraceparent: ${tp(spans.value[1]?.id ?? '')}\nX-Laneshift-Trace-Id: ${trace.value}\nX-Laneshift-Lane: rust`)
 </script>
 
 <template>
-  <WidgetFrame title="traceparent · request waterfall" :announce="announce || status" :live="st" note="§13 / §19" @reset="reset(); lRes = null">
+  <WidgetFrame title="Follow one request across the lanes" goal="Send or type a trace id and see how the proxy and each lane join it, span by span, with how long each took." :announce="announce || status" :live="st" @reset="reset(); lRes = null; lfail = ''">
     <template v-if="isLive">
       <div class="wg-two">
         <div><label class="wg-label" for="tl-tp">inbound traceparent</label><input id="tl-tp" v-model="inbound" class="wg-input" style="width:100%" placeholder="00-<32 hex>-<16 hex>-01 (empty = none)" spellcheck="false" /></div>
@@ -96,6 +114,7 @@ const hdrs = computed(() => `X-Laneshift-Request-Id: ${rid.value}\ntraceparent: 
         <button type="button" class="wg-btn sm" @click="inbound = `00-${randHex(16)}-${randHex(8)}-01`; inboundRid = uuid()">fill a valid pair</button>
         <button type="button" class="wg-btn sm" @click="inbound = '00-xyz-123-01'">malformed</button>
       </div>
+      <Takeaway :text="liveTake" />
       <template v-if="lRes">
         <p class="wg-hint" style="margin:0"><LanePill :lane="lRes.lane as any" /> answered {{ lRes.status }} in {{ lRes.ms }}ms. Trace id {{ lRes.h['x-laneshift-trace-id'] }}{{ inbound && lRes.h['x-laneshift-trace-id'] && inbound.includes(lRes.h['x-laneshift-trace-id']) ? ' = yours: joined' : ' was minted by the proxy' }}.</p>
         <dl class="wg-kv"><template v-for="r in lChain" :key="r.span"><dt><LanePill :lane="r.lane as any" /></dt><dd>{{ r.who }}: span <code>{{ r.span }}</code> <span class="wg-dim">parent {{ r.parent || 'none' }}</span></dd></template></dl>
@@ -109,6 +128,7 @@ const hdrs = computed(() => `X-Laneshift-Request-Id: ${rid.value}\ntraceparent: 
       <div><label class="wg-label" for="tw-tp">inbound traceparent</label><input id="tw-tp" v-model="inbound" class="wg-input" style="width:100%" placeholder="00-<32 hex>-<16 hex>-01 (empty = none)" spellcheck="false" /></div>
       <div><label class="wg-label" for="tw-rid">inbound X-Laneshift-Request-Id</label><input id="tw-rid" v-model="inboundRid" class="wg-input" style="width:100%" placeholder="uuid (invalid → minted)" spellcheck="false" /></div>
     </div>
+    <Takeaway :text="lfail ? liveTake : simTake" />
     <div class="wg-hint" :class="inbound && !joined ? 'wg-warn' : ''">{{ status }}</div>
     <div class="wg-row"><label class="wg-check"><input v-model="sampled" type="checkbox" :disabled="!!joined" />sampled (flags 01)</label>
       <label v-for="k in (['proxy', 'php', 'rust', 'go'] as const)" :key="k" class="wg-check" :data-lane="k === 'proxy' ? 'proxy' : k"><LanePill :lane="k" /> {{ lat[k] }}ms <input v-model.number="lat[k]" type="range" min="1" max="120" class="wg-range" :aria-label="`${k} latency`" /></label></div>
