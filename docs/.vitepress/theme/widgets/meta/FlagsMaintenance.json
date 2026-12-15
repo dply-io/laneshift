@@ -1,1 +1,1 @@
-{ "title": "Feature flags + maintenance", "feature": "Flags and maintenance", "link": "/features/flags-maintenance", "blurb": "Real crc32 buckets over a grid of users; down-file, secret bypass cookie and except paths." }
+{"title": "Roll out a feature, or switch on maintenance", "feature": "Flags and maintenance", "link": "/features/flags-maintenance", "blurb": "Turn a feature on for a share of 200 users and click a dot to see why; then put the site in maintenance and see who still gets through."}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 12. Illuminate\Cache\RateLimiter + ThrottleRequests key layout, ARCHITECTURE §12 (go/ratelimit.go). The "Redis" is an in-browser map with real TTLs.
+// Illuminate\Cache\RateLimiter + ThrottleRequests key layout. The "Redis" is an in-browser map with real TTLs.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { md5, sha1hex } from './kit/util'
 import { useLive, type Hit } from './kit/live'
@@ -24,7 +24,7 @@ type Ent = { v: number; exp: number }
 const store = ref<Record<string, Ent>>({})
 const log = ref<{ lane: string; status: number; rem: number; t: string }[]>([])
 const last = ref<{ status: number; headers: [string, string][] } | null>(null)
-const derived = ref('')
+const derived = ref(''), take = ref('')
 
 const T = () => Date.now() + skew.value
 const ENT: Record<string, string> = { '&': 'amp', '"': 'quot', '<': 'lt', '>': 'gt', é: 'eacute', è: 'egrave', ü: 'uuml', ö: 'ouml', ä: 'auml', ñ: 'ntilde', ç: 'ccedil', ß: 'szlig', å: 'aring' }
@@ -46,13 +46,13 @@ function tooMany() {
   return false
 }
 const availableIn = () => Math.max(0, (get(timerKey.value)?.v ?? 0) - Math.floor(T() / 1000))
-async function hit(from: 'php' | 'rust' | 'go') {
+async function hit(from: 'php' | 'rust' | 'go'): Promise<number> {
   fire.value++
   const h = await call(LIVE_URL[from])
   if (h) return liveHit(from, h)
   return simHit(from)
 }
-function liveHit(from: 'php' | 'rust' | 'go', h: Hit) {
+function liveHit(from: 'php' | 'rust' | 'go', h: Hit): number {
   const t = new Date().toISOString().slice(11, 19), j = h.json || {}
   const lim = +(h.headers['x-ratelimit-limit'] || j.limit || 5), rem = h.status === 429 ? 0 : +(h.headers['x-ratelimit-remaining'] ?? j.remaining ?? 0)
   const keep = ['x-ratelimit-limit', 'x-ratelimit-remaining', 'retry-after', 'x-ratelimit-reset', 'x-served-by', 'x-laneshift-lane']
@@ -60,16 +60,21 @@ function liveHit(from: 'php' | 'rust' | 'go', h: Hit) {
   last.value = { status: h.status, headers: hdrs }
   liveSeen.value = { key: j.redis_key || '', used: Math.max(0, lim - rem), max: lim, retry: +(h.headers['retry-after'] || 0) }
   log.value = [{ lane: h.lane, status: h.status, rem, t }, ...log.value].slice(0, 8)
+  take.value = h.status === 429 ? `The ${h.lane} lane refused the request (HTTP 429): all ${lim} hits are used up${liveSeen.value.retry ? `, try again in ${liveSeen.value.retry}s` : ''}.`
+    : h.status < 400 ? `The ${h.lane} lane let the request through (HTTP ${h.status}): ${liveSeen.value.used} of ${lim} hits used, ${rem} left. The counter is shared by all three lanes.`
+    : `The request failed: the ${h.lane} lane answered HTTP ${h.status}.`
+  return h.status
 }
-function simHit(from: 'php' | 'rust' | 'go') {
-  if (!derived.value) return
+function simHit(from: 'php' | 'rust' | 'go'): number {
+  if (!derived.value) return 0
   fire.value++
   const t = new Date(T()).toISOString().slice(11, 19)
   if (tooMany()) {
     const retry = availableIn()
     last.value = { status: 429, headers: [['X-RateLimit-Limit', String(max.value)], ['X-RateLimit-Remaining', '0'], ['Retry-After', String(retry)], ['X-RateLimit-Reset', String(get(timerKey.value)!.v)]] }
     log.value = [{ lane: from, status: 429, rem: 0, t }, ...log.value].slice(0, 8)
-    return
+    take.value = `Refused with HTTP 429: all ${max.value} hits are used up, try again in ${retry}s (offline simulation).`
+    return 429
   }
   add(timerKey.value, Math.floor(T() / 1000) + decay.value, decay.value)
   const added = add(counterKey.value, 0, decay.value)
@@ -78,22 +83,29 @@ function simHit(from: 'php' | 'rust' | 'go') {
   const rem = Math.max(0, max.value - attempts())
   last.value = { status: 200, headers: [['X-RateLimit-Limit', String(max.value)], ['X-RateLimit-Remaining', String(rem)]] }
   log.value = [{ lane: from, status: 200, rem, t }, ...log.value].slice(0, 8)
+  take.value = `Let through (HTTP 200): ${attempts()} of ${max.value} hits used, ${rem} left (offline simulation).`
+  return 200
 }
-const burst = async () => { for (let i = 0; i < (isLive.value ? 7 : max.value + 2); i++) await hit(lane.value) }
+const burst = async () => {
+  const n = isLive.value ? 7 : max.value + 2; let ok = 0, no = 0, bad = 0
+  for (let i = 0; i < n; i++) { const s = await hit(lane.value); if (s === 429) no++; else if (s >= 200 && s < 400) ok++; else bad++ }
+  take.value = bad ? `The request failed: ${bad} of ${n} requests got no good answer (${ok} allowed, ${no} refused).` : `Sent ${n} requests: ${ok} allowed, ${no} refused with 429${no ? ', because the limit was used up' : ' (the limit was not reached; the counter may have been reset)'}${isLive.value ? '' : ' (offline simulation)'}.`
+}
 async function clear() {
   if (isLive.value) {
     const hh = { 'X-Laneshift-Demo': '1' }
     const h = await call('/lane/php/widgets/limited?limiter=demo', { method: 'DELETE', headers: hh }); await call('/lane/php/widgets/limited?limiter=rust-demo', { method: 'DELETE', headers: hh })
     liveSeen.value = null; last.value = null
+    take.value = h ? 'Cleared the counter: the next hit starts again at 0.' : 'The request failed: the stack did not answer.'
     log.value = [{ lane: h?.lane || 'php', status: 0, rem: 5, t: 'RateLimiter::clear (both counters)' }, ...log.value].slice(0, 8)
     return
   }
   clearSim()
 }
-const clearSim = () => { delete store.value[counterKey.value]; delete store.value[timerKey.value]; last.value = null; log.value = [{ lane: lane.value, status: 0, rem: max.value, t: 'RateLimiter::clear' }, ...log.value].slice(0, 8) }
+const clearSim = () => { take.value = 'Cleared the counter: the next hit starts again at 0 (offline simulation).'; delete store.value[counterKey.value]; delete store.value[timerKey.value]; last.value = null; log.value = [{ lane: lane.value, status: 0, rem: max.value, t: 'RateLimiter::clear' }, ...log.value].slice(0, 8) }
 const wait = (s: number) => {
   if (isLive.value) return // real TTLs: wait it out
-  skew.value += s * 1000; now.value = T() }
+  skew.value += s * 1000; now.value = T(); take.value = `The clock moved ${s}s ahead: the counter now reads ${attempts()} of ${max.value} (offline simulation).` }
 
 let iv: number | undefined
 onMounted(() => { derive(); iv = window.setInterval(() => { now.value = T() }, 250) })
@@ -118,7 +130,7 @@ function apply(id: string) {
   if (id === 'fast') { max.value = 3; decay.value = 10 }
   if (id === 'burst') setTimeout(burst, 60)
 }
-function reset(keep = false) { mode.value = 'guest'; max.value = 5; decay.value = 30; store.value = {}; log.value = []; last.value = null; skew.value = 0; custom.value = "login:o'brien&co"; if (!keep) preset.value = '' }
+function reset(keep = false) { take.value = ''; mode.value = 'guest'; max.value = 5; decay.value = 30; store.value = {}; log.value = []; last.value = null; skew.value = 0; custom.value = "login:o'brien&co"; if (!keep) preset.value = '' }
 const code = computed(() => [
   { id: 'redis', label: 'redis-cli', code: `GET ${counterKey.value}\nGET ${timerKey.value}\nTTL ${counterKey.value}\n# counter = ${ctr.value?.v ?? '(nil)'}   timer = ${tmr.value?.v ?? '(nil)'} (unix reset time)\n` },
   { id: 'php', label: 'php', lane: 'php', code: mode.value === 'named' ? `RateLimiter::for('${limiterName.value}', fn ($r) => Limit::perMinute(${max.value})->by('${limitKey.value}'));\nRoute::middleware('throttle:${limiterName.value}')->get('/api/orders', …);\n` : `Route::middleware('throttle:${max.value},${Math.max(1, Math.round(decay.value / 60))}')->get('/api/orders', …);\n// decay ${decay.value}s via RateLimiter::hit($key, ${decay.value})\n` },
@@ -130,7 +142,7 @@ const ttlPct = computed(() => Math.min(100, (ttl.value / decay.value) * 100))
 </script>
 
 <template>
-  <WidgetFrame title="redis · RateLimiter keys" :announce="ann" :live="st" @reset="reset()">
+  <WidgetFrame title="Hit one limit from three lanes" goal="Press “burst” (or a “hit from” button) until the answer turns into 429, which means too many requests. PHP, Rust and Go all count against the same limit." :announce="ann" :live="st" @reset="reset()">
     <Presets v-model="preset" :items="P" label="try" @pick="apply($event.id)" />
     <div class="wg-row">
       <label class="wg-check"><span class="wg-label">key</span>
@@ -160,6 +172,7 @@ const ttlPct = computed(() => Math.min(100, (ttl.value / decay.value) * 100))
       <button type="button" class="wg-btn sm" :disabled="isLive" @click="wait(10)">wait +10s</button>
       <button type="button" class="wg-btn sm" @click="clear">clear()</button>
     </div>
+    <Takeaway :text="take" />
     <div class="wg-flow stack">
       <LaneBox :lane="lane" :title="lane" sub="ThrottleRequests" on />
       <PacketLine lane="redis" :fire="fire" on label="hit" />
@@ -184,3 +197,9 @@ const ttlPct = computed(() => Math.min(100, (ttl.value / decay.value) * 100))
     <CodeOut :tabs="code" copy-label="copy" />
   </WidgetFrame>
 </template>
+
+<style scoped>
+/* long hash-like keys must wrap instead of widening the widget on phones */
+.wg-kv { grid-template-columns: max-content minmax(0, 1fr); }
+.wg-kv dd code { overflow-wrap: anywhere; }
+</style>

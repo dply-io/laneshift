@@ -1,1 +1,1 @@
-{ "title": "Rate limit lab", "feature": "Rate limiting", "link": "/features/rate-limit", "blurb": "Hit one Redis counter from php, rust and go; watch keys, TTL, headers and the 429." }
+{"title": "Hit one limit from three lanes", "feature": "Rate limiting", "link": "/features/rate-limit", "blurb": "Send requests from PHP, Rust and Go against one shared limit and watch the counter fill until you get a 429."}

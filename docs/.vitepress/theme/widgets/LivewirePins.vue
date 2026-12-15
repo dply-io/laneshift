@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 30. Proxy pins, ARCHITECTURE §30 (proxy/pins.go). Same order as the proxy: pin first, then route map, then fallback lane.
+// Proxy pins (proxy/pins.go). Same order as the proxy: pin first, then route map, then fallback lane.
 import { computed, onMounted, ref, watch } from 'vue'
 import { probe, useLive } from './kit/live'
 import { csrf } from './kit/csrf'
@@ -46,6 +46,7 @@ const fallback = ref<'php' | 'rust' | 'go'>('rust')
 const apiLane = ref<'php' | 'rust' | 'go'>('rust')
 const badRule = ref(false)
 const listed = ref(true)
+const sendFail = ref('')
 const log = ref<{ t: string; req: string; lane: string; why: string }[]>([])
 
 const routes = computed(() => SETS[set.value].routes.map((r) => (set.value === 'demo' && r.kind === 'system' ? { ...r, p: real.value[r.m] || r.p } : r)))
@@ -95,7 +96,8 @@ async function sendAll() { for (const x of [...rows.value]) await send(x) }
 async function send(x: (typeof rows.value)[number]) {
   if (isDemo.value) {
     const h = await call(x.r.p, x.r.m === 'POST' ? { json: { _token: await csrf(), components: [{ snapshot: snapshot.value, updates: {}, calls: [] }] }, headers: { 'X-Livewire': '1' } } : { redirect: 'follow' })
-    if (!h) return
+    if (!h) { sendFail.value = st.value.why || 'the stack did not answer'; return }
+    sendFail.value = ''
     const pin = h.headers['x-laneshift-pinned']
     got.value = { ...got.value, [x.r.m + x.r.p]: { lane: h.lane, status: h.status, why: pin ? `pinned: ${pin}` : 'route map / fallback' } }
     x = { r: x.r, ...got.value[x.r.m + x.r.p] }
@@ -103,8 +105,15 @@ async function send(x: (typeof rows.value)[number]) {
   log.value = [{ t: new Date().toISOString().slice(11, 19), req: `${x.r.m} ${sample(x.r.p)}`, lane: x.lane, why: x.why }, ...log.value].slice(0, 8)
 }
 const offline = computed(() => st.value.mode === 'simulated')
-function reset() { got.value = {}; set.value = offline.value ? 'counter' : 'demo'; fallback.value = 'rust'; apiLane.value = 'rust'; badRule.value = false; listed.value = true; log.value = [] }
+function reset() { sendFail.value = ''; got.value = {}; set.value = offline.value ? 'counter' : 'demo'; fallback.value = 'rust'; apiLane.value = 'rust'; badRule.value = false; listed.value = true; log.value = [] }
 watch(set, () => { log.value = []; listed.value = true })
+const take = computed(() => {
+  if (sendFail.value) return 'The request failed: ' + sendFail.value + '.'
+  const l = log.value[0]; if (!l) return ''
+  const how = isDemo.value ? '' : ' Worked out in your browser from the rules above.'
+  const sum = stuck.value.length ? ` ${stuck.value.length} Livewire route${stuck.value.length === 1 ? '' : 's'} would now reach a lane that cannot run ${stuck.value.length === 1 ? 'it' : 'them'}.` : ' Every Livewire route is still on PHP.'
+  return `${l.req} was answered by ${l.lane} (${l.why}).${how}${sum}`
+})
 const preset = ref('')
 const P = [{ id: 'ok', label: 'API moves, Livewire stays' }, { id: 'bad', label: 'wrong rule over a page' }, { id: 'forgot', label: 'forgot to pin a Blade page' }, { id: 'php', label: 'fallback back to php' }]
 function apply(id: string) {
@@ -121,13 +130,13 @@ const doctor = computed(() => [
 ].join('\n'))
 const code = computed(() => [
   { id: 'doctor', label: 'doctor', code: doctor.value + '\n' },
-  { id: 'cfg', label: 'config.json', code: `"fallback_lane": "${fallback.value}",\n"pins": [\n${[...new Set(exported.value)].map((g) => `  {"path": "${g}", "reason": "livewire"}`).join(',\n')}\n]\n// built in, always on:\n// ${BUILTIN.join('  ')}\n` },
-  { id: 'php', label: 'config/laneshift.php', lane: 'php', code: `// Livewire's own routes and full-page components are pinned by laneshift:export-config.\n// A Blade page that embeds <livewire:x /> is an ordinary route: list it.\n'pins' => [${listed.value ? "'/dashboard'" : ''}],\n` },
+  { id: 'cfg', label: 'config', code: `"fallback_lane": "${fallback.value}",\n"pins": [\n${[...new Set(exported.value)].map((g) => `  {"path": "${g}", "reason": "livewire"}`).join(',\n')}\n]\n// built in, always on:\n// ${BUILTIN.join('  ')}\n` },
+  { id: 'php', label: 'laneshift.php', lane: 'php', code: `// Livewire's own routes and full-page components are pinned by laneshift:export-config.\n// A Blade page that embeds <livewire:x /> is an ordinary route: list it.\n'pins' => [${listed.value ? "'/dashboard'" : ''}],\n` },
 ])
 </script>
 
 <template>
-  <WidgetFrame title="proxy · pins" :live="st" :announce="ann" @reset="reset()" note="proxy/pins.go: pin, then route map, then fallback">
+  <WidgetFrame title="See which language answers each route" goal="Press send on a route and see whether PHP, Rust or Go answered it. Livewire pages and updates must stay on PHP (they are pinned there); plain API routes may move to another language." :live="st" :announce="ann" @reset="reset()">
     <Presets v-if="offline" v-model="preset" :items="P" label="try" @pick="apply($event.id)" />
     <div v-if="offline" class="wg-row">
       <label class="wg-check"><span class="wg-label">route set</span>
@@ -162,6 +171,12 @@ const code = computed(() => [
         <li v-for="(l, i) in log" :key="i"><span class="wg-dim">{{ l.t }}</span> <code>{{ l.req }}</code> → <LanePill :lane="l.lane as any" /> <span class="wg-dim">{{ l.why }}</span></li>
       </ul>
     </div>
+    <Takeaway :text="take" />
     <CodeOut v-if="!isDemo" :tabs="code" copy-label="copy" />
   </WidgetFrame>
 </template>
+
+<style>
+/* the frame body is a grid with an auto column: one long code line would stretch the whole widget */
+.wg[aria-label="See which language answers each route"] > .wg-body { grid-template-columns: minmax(0, 1fr); }
+</style>
