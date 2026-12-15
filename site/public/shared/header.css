@@ -15,10 +15,6 @@
 .lsh-nav a:hover,.lsh-nav a[aria-current]{color:var(--foreground)}
 .lsh-nav a[aria-current]::after{content:'';position:absolute;left:11px;right:11px;bottom:-1px;height:2px;background:var(--signal);box-shadow:0 0 10px var(--signal)}
 .lsh-sp{flex:1}
-/* lane-switch.js adds its control once the proxy answers: hold its width so the tools beside it do not slide */
-.lsh-in>.lsw{width:268px;justify-content:flex-end}
-.lsh-in:not(:has(>.lsw))>.lsh-tools{margin-right:276px}
-@media(max-width:699px){.lsh-in>.lsw{width:46px}.lsh-in:not(:has(>.lsw))>.lsh-tools{margin-right:48px}}
 /* room for what demo-menu.js adds after load, so nothing moves: the Demo chevron, and the 37px breadcrumb on demo and shop pages */
 .lsh-nav a[data-s=demo],.lsh-nav a[data-s=features]{margin-right:15px}
 html.js body:not(.no-crumb) #lsh:has([data-s=demo][aria-current],[data-s=shop][aria-current])+main{margin-top:37px}
@@ -40,6 +36,6 @@ html.js body:not(.no-crumb) #lsh:has([data-s=demo][aria-current],[data-s=shop][a
 @media(min-width:1100px){.lsh-in{padding-inline:24px}}
 @media(max-width:699px){.lsh-nav a[data-s=home]{display:none}} /* phones: keep Features, Docs, Demo and Shop in view */
 /* narrow: the nav gets its own row, so it and every tool stay in view */
-/* ponytail: measured with the lane switch and demo@example.com; raise this if the header gains another tool */
+/* ponytail: measured with demo@example.com; raise this if the header gains another tool */
 @media(max-width:1279px){:root{--lsh-h:88px}.lsh-in{flex-wrap:wrap;height:auto;row-gap:0}.lsh-nav{order:1;flex:0 0 100%;height:36px;justify-content:space-between;border-top:1px solid var(--border)}.lsh-nav a,.lsh-nav .lsh-top{padding:0 6px}.lsh-brand span{display:inline}}
 @media(max-width:359px){.lsh-nav a,.lsh-nav .lsh-top{padding:0 2px;letter-spacing:.02em}.lsh-nav .lsh-top,.lsh-nav a[data-s]{gap:3px}}

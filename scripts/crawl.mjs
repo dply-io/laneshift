@@ -1,7 +1,7 @@
 // Link crawler: node scripts/crawl.mjs [base]  — GETs every same-origin page reachable from the seeds, reports non-2xx and broken assets.
 const base = (process.argv[2] || 'https://laneshift.test').replace(/\/$/, '')
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
-const seeds = ['/', '/demo/home', '/docs/', '/shop', '/cart', '/login', '/lane/rust/shop', '/lane/go/shop', '/lane/php/shop']
+const seeds = ['/', '/demo/home', '/docs/', '/shop', '/cart', '/login']
 try { const j = await (await fetch(base + '/shared/demo-pages.json')).json(); for (const p of JSON.stringify(j).match(/"(\/[A-Za-z0-9_\/.\-?=&%]*)"/g) || []) seeds.push(p.slice(1, -1)) } catch {}
 const seen = new Map(), q = [...new Set(seeds)], bad = []
 const skip = /^\/(logout|cart\/(add|clear)|checkout)|\.(png|jpg|svg|woff2?|ico|webp|gif|mp4|zip)$/i

@@ -39,11 +39,6 @@ async function status() {
   const h = await call('/__laneshift/fallback')
   if (h?.json?.lane) { proxy.value = h.json; fallback.value = h.json.lane; failover.value = h.json.failover === 'php' }
 }
-// your browser only: the header switch's cookie, so both stay in step
-async function choose(l: Lane | '') {
-  (window as any).laneshiftChoose?.(l)
-  await status()
-}
 async function send() {
   busy.value = true
   for (const req of LIVE) {
@@ -78,8 +73,8 @@ function step() {
 }
 const total = computed(() => Object.values(served.value).reduce((a, b) => a + b, errors.value))
 const pct = (l: Lane) => (total.value ? Math.round((100 * (served.value[l] ?? 0)) / total.value) : 0)
-const flip = (l: Lane) => { if (l === 'php') down.value = false; if (isLive.value) return choose(l); fallback.value = l }
-const reset = () => { n.value = 0; served.value = {}; failovers.value = 0; errors.value = 0; log.value = []; down.value = false; if (isLive.value) return choose(''); fallback.value = 'php'; failover.value = true; running.value = true }
+const flip = (l: Lane) => { if (l === 'php') down.value = false; if (isLive.value) return; fallback.value = l }
+const reset = () => { n.value = 0; served.value = {}; failovers.value = 0; errors.value = 0; log.value = []; down.value = false; if (isLive.value) return status(); fallback.value = 'php'; failover.value = true; running.value = true }
 
 let iv: number | undefined
 // offline only: the simulation autoplays; a real stack gets requests when you ask for them
@@ -91,11 +86,11 @@ onBeforeUnmount(() => clearInterval(iv))
 </script>
 
 <template>
-  <WidgetFrame title="proxy · fallback lane" :live="st" note="switching the lane here is the header switch: it changes the whole site, for your browser only, until reset" :announce="`fallback lane ${fallback}, ${failovers} failovers`" @reset="reset">
+  <WidgetFrame title="proxy · fallback lane" :live="st" note="live mode reads the proxy and probes it; the demo keeps php as its fallback, so switching is simulated-only" :announce="`fallback lane ${fallback}, ${failovers} failovers`" @reset="reset">
     <div class="wg-row">
       <span class="wg-label">serve everything with</span>
-      <button v-for="l in lanes" :key="l" type="button" class="wg-btn" :aria-pressed="fallback === l" @click="flip(l)">{{ l }}</button>
-      <span class="wg-hint"><template v-if="isLive">your cookie; for everyone it is </template><template v-else>= </template><code>php artisan laneshift:fallback {{ fallback }}</code></span>
+      <button v-for="l in lanes" :key="l" type="button" class="wg-btn" :aria-pressed="fallback === l" @click="flip(l)" :disabled="isLive">{{ l }}</button>
+      <span class="wg-hint"><template v-if="isLive">the demo keeps php; in your app it is </template><template v-else>= </template><code>php artisan laneshift:fallback {{ fallback }}</code></span>
     </div>
     <div class="wg-row">
       <label class="wg-check"><input v-model="failover" type="checkbox" :disabled="isLive"> fallback_failover = {{ failover ? 'php' : 'off' }}<span v-if="isLive" class="wg-dim"> (config)</span></label>

@@ -20,10 +20,8 @@ print(len(c), sum(1 for x in c if not (x and x.get("ok"))))' "$T/body" "$l")
   case $n in "0 "*|"") bad "contracts matrix has no cells for $l";; *" 0") ok "contracts matrix: all ${n% 0} cases pass in $l";; *) bad "contracts matrix: ${n#* } of ${n% *} cases fail in $l";; esac
 done
 
-# fallback: the header lane menu is a cookie, so ask with it; an unpinned page must be answered by that lane.
+# fallback: the demo keeps fallback_lane = php, so an unmatched page is answered by php.
 pk fallback
-for l in rust go php; do
-  PL=$l
-  code=$(get "$BASE/demo/home" -H 'Accept: text/html' -b "laneshift_lane=$l"); got=$(hdr x-laneshift-lane)
-  if [ "$code" = 200 ] && [ "$got" = "$l" ]; then ok "fallback=$l: GET /demo/home -> $got"; else bad "fallback=$l: GET /demo/home -> $code answered by '${got:-none}'"; fi
-done
+PL=php
+code=$(get "$BASE/demo/home" -H 'Accept: text/html'); got=$(hdr x-laneshift-lane)
+if [ "$code" = 200 ] && [ "$got" = php ]; then ok "fallback=php: GET /demo/home -> $got"; else bad "fallback=php: GET /demo/home -> $code answered by '${got:-none}'"; fi

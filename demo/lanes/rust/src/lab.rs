@@ -1,10 +1,10 @@
 //! Round-2 lab: Sanctum tokens, shared rate limit, tracing, maintenance mode and shared feature flags,
-//! served by the real laneshift crate. Page: GET /lane/rust/lab.
+//! served by the real laneshift crate.
 use crate::{fail, reply, AppState};
 use axum::{
     extract::{Extension, Query, State},
-    http::{HeaderMap, HeaderName, HeaderValue, StatusCode},
-    response::{Html, IntoResponse, Response},
+    http::{HeaderMap, HeaderName, HeaderValue},
+    response::Response,
     Json,
 };
 use laneshift::{maintenance, prelude::Ctx, Session, ratelimit::named_key, trace::{self, TraceContext}};
@@ -15,16 +15,6 @@ use std::time::Duration;
 const RATE_LIMITER: &str = "rust-demo";
 const RATE_MAX: i64 = 5;
 const RATE_DECAY_S: u64 = 30;
-
-/// The exported demo.lab-rust view (shared header and UI kit), filled for this visitor.
-pub async fn page(State(s): State<AppState>, headers: HeaderMap) -> Response {
-    let Some(html) = crate::pages::shell(&s, &headers, "/demo/lab-rust").await else {
-        return (StatusCode::SERVICE_UNAVAILABLE, "page not exported: run php artisan demo:export-pages").into_response();
-    };
-    let mut r = Html(html).into_response();
-    r.headers_mut().insert("x-served-by", HeaderValue::from_static("rust"));
-    r
-}
 
 /// Sanctum's table, created only if the demo DB doesn't have it (the demo app doesn't install Sanctum).
 pub async fn ensure_tables(pool: &sqlx::SqlitePool) {

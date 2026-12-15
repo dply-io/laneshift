@@ -42,7 +42,7 @@ export LANE_RUST_URL=http://127.0.0.1:$RUST_PORT LANE_GO_URL=http://127.0.0.1:$G
 export LANESHIFT_PHP_URL=http://127.0.0.1:$PHP_PORT
 # Laravel writes storage and the config cache under $WORK too: a demo running from this checkout hot-reloads its own config.
 export LARAVEL_STORAGE_PATH="$WORK/storage" APP_CONFIG_CACHE="$WORK/config.php" DB_URL=
-export LANESHIFT_CONFIG="$WORK/storage/laneshift/config.json" LANESHIFT_PAGES="$WORK/storage/laneshift/pages"
+export LANESHIFT_CONFIG="$WORK/storage/laneshift/config.json"
 mkdir -p "$WORK"/storage/{app,logs,laneshift,framework/{cache/data,sessions,views}}
 
 echo "installing and building (the first run takes a few minutes)"
@@ -65,7 +65,6 @@ start_stack() {
   php artisan migrate --force --quiet
   php artisan db:seed --force --quiet
   php artisan demo:export-config >/dev/null
-  php artisan demo:export-pages >/dev/null
   php artisan serve --no-reload --host=127.0.0.1 --port=$PHP_PORT >"$WORK/php.log" 2>&1 & PIDS+=($!); up $PHP_PORT php
   PORT=$RUST_PORT lanes/rust/target/release/laneshift-demo-rust >"$WORK/rust.log" 2>&1 & PIDS+=($!); up $RUST_PORT rust
   PORT=$GO_PORT "$WORK/go-lane" >"$WORK/go.log" 2>&1 & PIDS+=($!); up $GO_PORT go
@@ -92,10 +91,9 @@ for driver in redis database; do
   for lane in $LANES; do
     check "guest is a guest in $lane" '"authenticated":false' "$(session_of $lane)"
   done
-  # no switch, header or cookie moves the auth routes to a lane
+  # no header moves the auth routes to a lane
   for lane in $LANES; do
     [ $lane != php ] || continue
-    check "/login stays on Laravel (cookie=$lane)" 'x-laneshift-lane: php' "$(headers -H "cookie: laneshift_lane=$lane" $B/login)"
     for path in /login /logout; do
       check "$path stays on Laravel (forced $lane)" 'x-laneshift-lane: php' "$(headers -X POST -H "X-Laneshift-Force-Lane: $lane" $B$path)"
     done

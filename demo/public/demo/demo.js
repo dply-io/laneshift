@@ -67,58 +67,6 @@ const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersec
 // a reload, back/forward or #anchor lands mid-page after this runs: hide nothing then
 if (!location.hash && performance.getEntriesByType('navigation')[0]?.type === 'navigate') document.querySelectorAll('.rv').forEach((el) => { if (el.getBoundingClientRect().top > innerHeight) { el.classList.add('pre'); io.observe(el); } });
 
-// ---- render-lane switcher: timing history and the Compare panel (switchable pages only; see demo/render-pages.md) ----
-(function () {
-  const hist = document.getElementById('sb-hist'), btn = document.getElementById('cmp-btn'), panel = document.getElementById('cmp');
-  if (!hist || !btn || !panel) return;
-  const LANES = ['php', 'rust', 'go'], KEY = 'ls-timings', here = document.getElementById('sb-lane').textContent.trim();
-  const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; } };
-  const renderMs = (h) => { const m = /render;dur=([\d.]+)/.exec(h || ''); return m ? +m[1] : null; };
-  const fmt = (v) => v == null ? '–' : v < 10 ? v.toFixed(1) : v.toFixed(0);
-  function paint() {
-    const all = load();
-    hist.innerHTML = LANES.map((l) => `<span class="badge ${l}">${l}</span> <span title="last ${(all[l] || []).length} loads of this page with ${l}: first byte ms (server render ms)">${(all[l] || []).map((e) => `${fmt(e.t)}<i class="mut">(${fmt(e.r)})</i>`).join(' ') || '<span class="mut">–</span>'}</span>`).join(' ');
-  }
-  addEventListener('load', () => setTimeout(() => {
-    const n = performance.getEntriesByType('navigation')[0]; if (!n || !LANES.includes(here)) return paint();
-    const st = (n.serverTiming || []).find((s) => s.name === 'render');
-    const all = load(); (all[here] = all[here] || []).push({ t: n.responseStart - n.requestStart, r: st ? st.duration : null });
-    all[here] = all[here].slice(-5);
-    try { localStorage.setItem(KEY, JSON.stringify(all)); } catch (_) {}
-    paint();
-  }, 0));
-  paint();
-
-  const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.ceil(p / 100 * s.length) - 1)] : null; };
-  btn.onclick = async () => {
-    if (!panel.hidden && !btn.disabled && panel.dataset.ran) { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
-    panel.hidden = false; btn.setAttribute('aria-expanded', 'true'); btn.disabled = true;
-    const body = document.getElementById('cmp-body'), N = 20, WARM = 3, res = Object.fromEntries(LANES.map((l) => [l, { t: [], r: [], err: 0 }]));
-    for (let i = 0; i < WARM + N; i++) {
-      body.innerHTML = `<span class="mut">${i < WARM ? 'warm-up' : 'measuring'} ${i < WARM ? i + 1 : i - WARM + 1}/${i < WARM ? WARM : N}…</span>`;
-      for (const l of LANES) {
-        const t0 = performance.now();
-        try {
-          const r = await fetch(`/lane/${l}${panel.dataset.path}`, { cache: 'no-store', credentials: 'same-origin', headers: { Accept: 'text/html' } });
-          const t = performance.now() - t0; await r.text();
-          if (!r.ok) { if (i >= WARM) res[l].err++; continue; }
-          if (i >= WARM) { res[l].t.push(t); const m = renderMs(r.headers.get('Server-Timing')); if (m != null) res[l].r.push(m); }
-        } catch (_) { if (i >= WARM) res[l].err++; }
-      }
-    }
-    const max = Math.max(1, ...LANES.map((l) => pct(res[l].t, 95) || 0));
-    body.innerHTML = LANES.map((l) => {
-      const p50 = pct(res[l].t, 50), p95 = pct(res[l].t, 95);
-      if (p50 == null) return `<div class="cmp-row"><span class="badge ${l}">${l}</span><span class="err">no successful responses</span></div>`;
-      return `<div class="cmp-row"><span class="badge ${l}">${l}</span><div class="bars" role="img" aria-label="${l}: ttfb p50 ${fmt(p50)} ms, p95 ${fmt(p95)} ms">
-        <div class="bar ${l}" style="width:${(p50 / max * 100).toFixed(1)}%"><b>p50 ${fmt(p50)} ms</b></div>
-        <div class="bar ${l} hi" style="width:${(p95 / max * 100).toFixed(1)}%"><b>p95 ${fmt(p95)} ms</b></div></div>
-        <span class="mut">server render p50 ${fmt(pct(res[l].r, 50))} ms${res[l].err ? ` · ${res[l].err} failed` : ''}</span></div>`;
-    }).join('') + `<p class="mut cmp-note">ttfb in this browser, ${N} requests per lane after ${WARM} warm-up, round-robin. dev machine, includes proxy hop; nothing cached.</p>`;
-    panel.dataset.ran = '1'; btn.disabled = false;
-  };
-})();
-
 // the "?" button explains every number in the status bar
 (function () {
   const b = document.getElementById('sb-help'), p = document.getElementById('sb-explain'); if (!b || !p) return;

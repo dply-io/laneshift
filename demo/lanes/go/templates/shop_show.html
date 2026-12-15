@@ -1,6 +1,0 @@
-{{define "content"}}
-<h1>{{.Product.Name}}</h1><p class="lead">{{.Product.Description}}</p>
-<p>${{.Product.Price}} · released {{.Released}}</p>
-<form method="post" action="/cart/add"><input type="hidden" name="_token" value="{{.CSRF}}" autocomplete="off"><input type="hidden" name="product_id" value="{{.Product.ID}}"><button>Add to cart</button></form>
-<p><a href="{{.P}}/shop">‹ back to the shop</a></p>
-{{end}}

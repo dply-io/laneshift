@@ -11,10 +11,6 @@
 <link rel="stylesheet" href="/shared/highlight.css">
 </head>
 <body{!! request()->is('demo/home', 'login') ? ' class="no-crumb"' : '' !!}>
-@use('App\Support\Lane')
-@php
-  $lane = Lane::current(); $sw = Lane::switchPath();
-@endphp
 <a class="skip" href="#main">Skip to content</a>
 @php
   [$head, $rest] = explode('<!--acct-->', file_get_contents(base_path('../site/public/shared/header.html')), 2);
@@ -26,33 +22,19 @@
 </main>
 <footer class="statusbar" role="status" aria-label="Lane and timing">
   <div class="statusbar-in">
-    <span title="Lane that rendered this page"><span class="badge {{ $lane }}" id="sb-lane">{{ $lane }}</span> <span class="hide-s">built this page</span></span>
-    @if ($sw !== null)
-    <span class="pills" role="group" aria-label="Render this page with"><span class="hide-s mut">switch to</span>@foreach (['php','rust','go'] as $l)<a class="pill {{ $l }}" data-lane="{{ $l }}" href="/lane/{{ $l }}{{ $sw }}" @if ($l === $lane) aria-current="true" @endif>{{ $l }}</a>@endforeach</span>
-    @endif
+    <span title="Every page is built by PHP; the lanes answer the API calls"><span class="badge php" id="sb-lane">php</span> <span class="hide-s">built this page</span></span>
     <span title="Time until the first byte of this page arrived: proxy hop plus the lane building the page">first byte <b class="ms" id="sb-ttfb">…</b></span>
     <span class="hide-s" title="Time until the page and all its files finished loading">fully loaded <b class="ms" id="sb-load">…</b></span>
-    @if ($sw !== null)
-    <span class="hide-s" id="sb-hist" title="Your last 5 loads of this page per lane: first byte (server render)"></span>
     <button type="button" class="alt cmp-btn" id="sb-help" aria-expanded="false" aria-controls="sb-explain" title="What do these numbers mean?">?</button>
-    <button type="button" class="alt cmp-btn" id="cmp-btn" aria-expanded="false" aria-controls="cmp">Compare</button>
-    @endif
     <span id="sb-last" class="push" aria-live="polite"><span class="mut">no lane calls yet</span></span>
     <span class="hide-s"><kbd>t</kbd> theme</span>
   </div>
-  @if ($sw !== null)
-  <div class="cmp" id="cmp" hidden data-path="{{ $sw }}">
-    <div class="cmp-head"><b>Same page, every lane</b> <span class="mut">fetched 3 warm-up + 20 timed times per lane from this browser; dev machine, includes proxy hop; no caching</span></div>
-    <div class="cmp-body" id="cmp-body"><span class="mut">press Compare</span></div>
-  </div>
-  @endif
   <div class="sb-explain" id="sb-explain" hidden>
     <b>Reading the bar</b>
     <dl>
-      <dt><span class="badge php">lane</span> built this page</dt><dd>Which lane rendered the HTML you are looking at. Use <i>switch to</i> to render the same page with another lane.</dd>
+      <dt><span class="badge php">lane</span> built this page</dt><dd>PHP builds every page; Rust and Go answer the API calls the demo widgets make.</dd>
       <dt>first byte</dt><dd>Milliseconds from your browser asking for this page until the first byte came back (proxy hop + the lane building the page).</dd>
       <dt>fully loaded</dt><dd>Milliseconds until the page and its CSS, JS and images had all finished.</dd>
-      <dt>php 17 <i>(14)</i> 33 <i>(22)</i> …</dt><dd>Your last 5 loads of this page with that lane, oldest first. The big number is the first byte; the small one in brackets is how long the lane itself spent rendering (the <code>Server-Timing: render</code> header). The gap between them is the network and the proxy. A dash means that lane has not been tried yet: click its pill.</dd>
       <dt>last call</dt><dd>The most recent API request this page made: which lane answered it and how long it took.</dd>
     </dl>
   </div>

@@ -47,7 +47,7 @@ const DOCS = `<div class="mm-cols docs">${
 const DEMO_FALLBACK = `<a class="mm-feat" href="../demo/home"><b>Demo hub</b><small>Every demo page, with the lane that answers it.</small><span class="mm-go">Open the hub <i aria-hidden="true">→</i></span></a>`
 const loadDemoMenu = () => { const box = document.querySelector('#mm-demo .mm-in'); if (!box) return
   const s = document.createElement('script'); s.src = new URL('../shared/demo-menu.js', location.href).href
-  s.onload = async () => { try { const m = window.LSDemoMenu, d = await m.data(); await Promise.all([m.css(), m.sprite()]); box.innerHTML = m.inner(d); m.wireServeAll(box) } catch {} }
+  s.onload = async () => { try { const m = window.LSDemoMenu, d = await m.data(); await Promise.all([m.css(), m.sprite()]); box.innerHTML = m.inner(d) } catch {} }
   document.head.append(s) }
 
 const LANES = [

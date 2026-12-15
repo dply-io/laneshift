@@ -49,7 +49,6 @@ php artisan db:seed --force --quiet
 php artisan config:clear --quiet
 php artisan demo:export-config
 php artisan laneshift:models
-php artisan demo:export-pages   # the pages the Rust and Go lanes serve when they are the fallback lane (feature 29)
 
 # PHP_SERVER=artisan (default) | fpm | octane. Only what is already installed is used; nothing is ever installed for you.
 PHP_SERVER=${PHP_SERVER:-artisan}
@@ -91,7 +90,7 @@ say "Starting"
 export PHP_CLI_SERVER_WORKERS=4
 export DEMO_DB="$DEMO/database/database.sqlite" DATABASE_URL="sqlite://$DEMO/database/database.sqlite" REDIS_URL="redis://127.0.0.1:$REDIS_PORT/0"
 _rp=$REDIS_PORT; _au=$APP_URL; set -a; . ./.env; set +a; REDIS_PORT=$_rp; APP_URL=$_au   # lanes read the same env as Laravel (APP_KEY, SESSION_*, CACHE_PREFIX, REDIS_*)
-export LANESHIFT_CONFIG="$DEMO/storage/laneshift/config.json" LANESHIFT_PAGES="$DEMO/storage/laneshift/pages"
+export LANESHIFT_CONFIG="$DEMO/storage/laneshift/config.json"
 case "$PHP_SERVER" in
   artisan) start php php artisan serve --no-reload --host=127.0.0.1 --port="$PHP_PORT" ;;
   fpm)
@@ -145,7 +144,7 @@ cat <<EOF
   Live console    $B/__laneshift/console?token=demo
   Benchmarks      $B/demo/bench
   Doctor          $B/demo/doctor
-  Fallback lane   the lane menu in the header of every page, per visitor (php server: $PHP_LABEL)
+  PHP server      $PHP_LABEL
   Docs            $B/docs/
 
   Ctrl-C stops everything.

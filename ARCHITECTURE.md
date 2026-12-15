@@ -154,7 +154,7 @@ Which lane serves every request **no route matches**. Today that is always PHP; 
 - **Proxy endpoint** `GET /__laneshift/fallback` -> `{"lane","source":"config|redis|cookie","cookie","origin":"php","lanes":[..],"configured","failover","failovers":n,"served":{"php":n,...}}` (no secrets; `lanes` is every configured lane, and the header switch renders its options from it).
 - **Startup.** `laneshift-proxy` checks `/__laneshift/health` of the effective fallback lane when it is not PHP (retrying about 5 s) and exits non-zero if it is unreachable, unless `--force`. A config reload that names an unreachable fallback lane is rejected (previous config kept) unless `--force`.
 - **PHP.** `php artisan laneshift:fallback [php|rust|go|status] [--clear]` sets/clears the Redis override and prints the effective lane (an argument other than a lane or `status` is an error). `laneshift:doctor` warns (not fails) when the effective fallback lane is unhealthy, when the fallback is not PHP and no route is pinned to PHP, or when the pinned list is a catch-all for GET (`/*`, `*`).
-- **Demo.** The shared header of every page has a lane menu (sets the `laneshift_lane` cookie) and a badge with the lane that answered (`site/public/shared/lane-switch.js`). Pages no lane can render are pinned to PHP with a reason (`demo/serve-matrix.md` lists every route).
+- **Demo.** The demo keeps `fallback_lane` on `php`: every page is rendered by PHP; Rust and Go keep only their endpoint examples. There is no per-visitor switch.
 
 ## 31. Contracts and lane attributes (php + proxy + rust + go + demo)
 Two parts. Both are PHP-side declarations that end up as ordinary §1 route-map entries and, for part B, as generated lane code. HTTP + JSON only (no protobuf, no streaming).

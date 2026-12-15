@@ -269,6 +269,6 @@ PHP's numbers depend on how PHP is served. `php artisan serve` is a development 
 
 #### Demo
 
-The header of every page (site, docs, shop, demo) has a lane menu and a badge. The menu sets your `laneshift_lane` cookie; the badge shows which lane actually answered the page you are on, and why when it is not the one you picked. Pages only Laravel can serve (artisan reports, Livewire, the Inertia PHP adapter, login, writes) say **pinned**. [`demo/serve-matrix.md`](https://github.com/dply-io/laneshift/blob/main/demo/serve-matrix.md) lists every route, who can serve it and why a pin is a pin. The cross-lane test crawls every page and file under each lane and compares them with PHP's.
+The demo keeps `fallback_lane` on `php`: every page of the demo (shop, cart, checkout, the `/demo/*` pages, the docs and the site) is rendered by PHP, and Rust and Go only answer the API endpoints the demo and these widgets call. The fallback lane is for your own app, where you move the long tail one route at a time.
 
 ::::

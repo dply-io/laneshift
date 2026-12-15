@@ -8,8 +8,6 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Laneshift\Bridge\RunLaneJob;
-use Laneshift\Fallback;
-use Laneshift\RouteMap;
 
 class ShopController extends Controller
 {
@@ -46,12 +44,7 @@ class ShopController extends Controller
         $cart[(int) $data['product_id']] = ($cart[(int) $data['product_id']] ?? 0) + 1;
         $request->session()->put('cart', $cart);
 
-        // Lane-prefixed pages (/lane/<lane>/...) are rendered by lanes that cannot consume a flash; they show the cart count instead.
-        $back = back();
-
-        $laneRendered = $this->visitorLane($request) !== 'php' || str_contains((string) $request->headers->get('referer'), '/lane/');
-
-        return $laneRendered ? $back : $back->with('status', 'Added to cart (the Rust and Go lanes can read this cart from the shared session).');
+        return back()->with('status', 'Added to cart (the Rust and Go lanes can read this cart from the shared session).');
     }
 
     public function clear(Request $request)
@@ -78,10 +71,8 @@ class ShopController extends Controller
         $steps[] = ['runtime' => 'php', 'title' => 'Laravel started the request: session loaded and CSRF token checked',
             'at' => $start * 1000, 'ms' => ($entered - $start) * 1000, 'data' => []];
 
-        // where the shopper came from decides which lane's queue gets the job and which lane shows the order
-        $from = preg_match('#/lane/(php|rust|go)/#', (string) $request->headers->get('referer'), $m) ? $m[1] : null;
-        $lane = $from ?? $this->visitorLane($request);
-        $queue = $lane === 'php' ? 'default' : $lane;
+        $lane = 'php';
+        $queue = 'default';
 
         $t = microtime(true);
         $key = 'checkout:'.substr(sha1($request->session()->getId()), 0, 12);
@@ -116,7 +107,7 @@ class ShopController extends Controller
             $lock->release();
         }
 
-        return redirect(($from ? "/lane/$from" : '')."/order/$id");
+        return redirect("/order/$id");
     }
 
     public function order(int $id)
@@ -149,14 +140,6 @@ class ShopController extends Controller
 
         return response()->json(['id' => $o->id, 'lane' => $o->lane, 'done' => (bool) $o->finished_at_ms, 'steps' => $steps])
             ->header('Cache-Control', 'no-store');
-    }
-
-    /** The lane answering this visitor's unrouted pages. The cookie is unencrypted (bootstrap/app.php). */
-    private function visitorLane(Request $request): string
-    {
-        $lane = $request->cookie(config('laneshift.fallback_cookie'));
-
-        return $lane === 'php' || isset(config('laneshift.lanes')[$lane ?? '']) ? $lane : app(Fallback::class)->effective(app(RouteMap::class));
     }
 
     private function lines(array $cart)

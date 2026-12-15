@@ -7,10 +7,8 @@ mod inertia_demo;
 mod lab;
 mod media;
 mod models;
-mod pages;
 mod parity;
 mod r3;
-mod render;
 mod widgets;
 
 use axum::{
@@ -113,16 +111,6 @@ async fn main() {
         .route("/lane/rust/rcache/catalog", get(parity::catalog))
         .route("/lane/rust/rcache/product", post(parity::update_product))
         .route("/demo/rcache/catalog", get(parity::catalog))
-        .route("/lane/rust/shop", get(render::shop))
-        .route("/lane/rust/shop/{slug}", get(render::show))
-        .route("/lane/rust/cart", get(render::cart))
-        .route("/lane/rust/checkout", get(render::checkout))
-        .route("/lane/rust/order/{id}", get(render::order))
-        .route("/shop", get(render::shop)) // unprefixed: this lane is the visitor's fallback lane
-        .route("/shop/{slug}", get(render::show))
-        .route("/cart", get(render::cart))
-        .route("/checkout", get(render::checkout))
-        .route("/order/{id}", get(render::order))
         .route("/api/v2/products", get(api_products))
         .layer(middleware::from_fn_with_state(ls.clone(), laneshift::axum_support::maintenance_layer))
         .layer(middleware::from_fn(laneshift::axum_support::trace_layer));
@@ -164,11 +152,9 @@ async fn main() {
         .route("/lane/rust/ping", get(ping))
         .route("/lane/rust/sse", get(sse))
         .route("/lane/rust/ws", get(ws))
-        .fallback(pages::serve) // fallback lane: exported pages + static pass-through; inside web_api so it gets trace + maintenance + session
         .web_api(&app);
     let app = Router::new()
         .merge(laneshift::axum_support::health_router())
-        .route("/lane/rust/lab", get(lab::page))
         .route("/lane/rust/canary/state", get(canary::state))
         .route("/lane/rust/canary/{action}", post(canary::act))
         .route("/lane/rust/features", get(parity::features))

@@ -7,15 +7,14 @@ All through the proxy, `X-Laneshift-Lane: go`. Same shapes as Rust/PHP. Code: `d
 | routes | `GET /lane/go/session` (existing), `GET /lane/go/info` | ok |
 | search | `GET /lane/go/search?q=&limit=` (also `/search`) | new; results identical to `/lane/php/search` |
 | export | `/export/products.{csv,json}` | existing |
-| shop | `/lane/go/shop`, `/cart` | existing |
 | session | `/lane/go/session`, `POST /lane/go/csrf` | existing |
 | cache | `/lane/go/cache`, `/cache/remember`, `POST /lock` | existing |
 | queue | `POST /lane/go/queue` | existing |
 | models | `GET /lane/go/products?limit=` | existing |
-| sanctum | `/lane/go/round2`, `POST /tokens`, `/me`, `/me/export` | existing |
+| sanctum | `POST /lane/go/tokens`, `/me`, `/me/export` | existing |
 | shadow | `GET /api/v2/products?q=` and `/lane/go/api/v2/products` (no `lane` field, so diff vs PHP is data only) | new |
 | canary / canary-live | `/lane/go/canary/failing`, `/demo/canary-live/hit` | existing |
-| fallback | whole lane answers (`pages.go`, `shop`, `inertia`) | existing |
+| fallback | `GET /lane/go/info` (the demo keeps `fallback_lane` php; no lane renders pages) | ok |
 | rcache | `GET /lane/go/rcache/catalog` (tag `products`), `POST /lane/go/rcache/product` (needs `X-Laneshift-Demo: 1`) | new; proxy only caches it if a route entry `cache: {tags:[products]}` points at it (config, not Go) |
 | bench | `GET /lane/go/products`, `/lane/go/search`, `/lane/go/ping` | existing/new; bench results are `docs/bench/results.json` (harness output, not an endpoint) |
 | console | `GET /lane/go/info` (`uptime_seconds`, `down`, `flags`, request id); stats stay at proxy `/__laneshift/stats` | new |
@@ -47,16 +46,15 @@ Probe every endpoint with `X-Laneshift-Demo: 1` on POSTs; the proxy sets `X-Lane
 | routes | `GET /lane/rust/info` (lane, version, pid, uptime, db/redis/maintenance checks) | new, curl-verified |
 | search | `GET /search` | existing |
 | export | `GET /lane/rust/export/products.csv`, `.json` (also `/export/products.*` if the route map points there) | new, curl-verified (same columns as Go) |
-| shop | `GET /lane/rust/shop`, `/shop/{slug}`, `/cart` | existing |
 | session | `GET /lane/rust/session`, `POST /lane/rust/csrf` | existing |
 | cache | `/lane/rust/cache`, `/cache/remember`, `POST /lock` | existing |
 | queue | `POST /lane/rust/queue` | existing |
 | models | `GET /lane/rust/products` | existing |
-| sanctum | `/lane/rust/lab`, `tokens`, `protected`, `whoami` | existing |
+| sanctum | `/lane/rust/tokens`, `protected`, `whoami` | existing |
 | shadow | `GET /api/v2/products` (shadowed route) | existing |
 | canary | `GET /lane/rust/canary/failing` (state) | new, curl-verified; the canary route itself is a route-map entry, not a lane endpoint |
 | canary-live | `GET /demo/canary-live/hit` (500 while switch on), `GET/POST /lane/rust/canary/failing?on=1` | new, curl-verified; route-map canary lane is still Go until ws14 adds a rust variant |
-| fallback | `GET /lane/rust/info` + exported pages fallback | info new; fallback existing |
+| fallback | `GET /lane/rust/info` (the demo keeps `fallback_lane` php; no lane renders pages) | ok |
 | rcache | `GET /lane/rust/tagged`, `POST /lane/rust/tagged/forget`, `GET /lane/rust/rcache/catalog` (tag `products`), `POST /lane/rust/rcache/product` | new, curl-verified; proxy-side caching needs the two new route-map rows in `demo/config/laneshift.php` (added) and a proxy restart |
 | bench | `GET /lane/rust/ping`, `/lane/rust/products` | existing |
 | console | `GET /lane/rust/info`, `/lane/rust/logs`, `/lane/rust/trace` | info new, rest existing |
@@ -91,7 +89,6 @@ Code: `app/Http/Controllers/LaneParityController.php`, routes `routes/widgets/la
 | routes | `GET /lane/php/info` (health, version, maintenance, flags, route count), `GET /lane/php/maintenance?path=` (reports whether a secret is set, never the secret) | ok |
 | search | `GET /lane/php/search` | ok (existing) |
 | export | `GET /lane/php/export/products.csv`, `.../products.json` (Go: `/export/products.*`) | ok |
-| shop | `GET /lane/php/shop`, `/shop/{slug}`, `/cart` | ok (existing) |
 | session | `GET /lane/php/session`, `POST /lane/php/csrf` | ok (existing) |
 | cache | `GET/POST /lane/php/cache`, `GET /cache/remember`, `POST /lock` | ok (existing) |
 | queue | `POST /lane/php/queue` | ok (existing) |
@@ -100,7 +97,7 @@ Code: `app/Http/Controllers/LaneParityController.php`, routes `routes/widgets/la
 | shadow | `GET /api/v2/products` (the replay target), `GET /lane/php/ping` | ok (existing) |
 | canary | `GET /lane/php/ping` (the 30 % canary target of `/lane/go/ping`) | ok (existing) |
 | canary-live | `GET/POST /lane/php/canary/failing?on=1\|0` and `GET /demo/canary-live/hit` (500s while failing) | ok |
-| fallback | `GET /lane/php/info`; the header lane menu (cookie `laneshift_lane`) | ok |
+| fallback | `GET /lane/php/info` | ok |
 | rcache | `GET /lane/php/tagged` (cache entry in `config/laneshift.php`), `POST /lane/php/tagged/forget` | ok (MISS then HIT verified) |
 | bench | `GET /lane/php/ping`, `GET /lane/php/products` | ok (existing) |
 | console | `GET /lane/php/info`, `GET /lane/php/trace`, `GET /lane/php/logs` | ok |
@@ -127,8 +124,7 @@ Code: `app/Http/Controllers/LaneParityController.php`, routes `routes/widgets/la
 
 # Ops pages on all three lanes (ws21-pages-ops)
 
-`/demo/{doctor,ops,routes,bench,canary,canary-live}` are exported shells (ServeMatrix::PAGES), so Rust and Go serve them; their
-scripts call `/lane/<the lane that served the page>/...`.
+`/demo/{doctor,ops,routes,bench,canary,canary-live}` are rendered by PHP; their scripts call `/lane/<lane>/...`.
 
 | endpoint | php | rust | go |
 |---|---|---|---|
@@ -136,11 +132,11 @@ scripts call `/lane/<the lane that served the page>/...`.
 | `POST /lane/<l>/canary/{set,promote,rollback}` `{path,percent}` + `X-Laneshift-Demo: 1` | new | new | new |
 | `GET /lane/<l>/features`, `maintenance`; `POST maintenance/{down,up}` | existing | existing | existing |
 | `POST /lane/<l>/features` | existing | no (crate flags are read-only) | existing |
-| `GET /demo/bench/results.json` (read per request) | new | export manifest | export manifest |
+| `GET /demo/bench/results.json` (read per request) | new | no | no |
 
 Same body from all three for canary state (`lane` aside). Timestamps are unix seconds whether PHP or the proxy wrote them.
 
-Still PHP, as pinned fragments the pages name on screen: `/demo/doctor/data` (`laneshift:doctor`), `/demo/ops/data`
+PHP fragments the pages name on screen: `/demo/doctor/data` (`laneshift:doctor`), `/demo/ops/data`
 (`laneshift:suggest`, `laneshift:compose`), `/demo/routes/data` (`laneshift:proxy`), and from the Rust lane also flag writes
 (`/demo/ops/flags`). "Forget a flag" is PHP from every lane.
 
@@ -153,14 +149,13 @@ Still PHP, as pinned fragments the pages name on screen: `/demo/doctor/data` (`l
 The other `/lane/php/widgets/*` routes (compose, proxy, contracts, make-lane, suggest, models, flags, maintenance) are PHP-only on
 purpose: they run the package's artisan generators and reference classes, which only exist in PHP.
 
-## Fallback lane (whole site, per visitor)
+## Fallback lane
 
-With the `laneshift_lane` cookie on `rust` or `go`, that lane answers every unrouted GET: the marketing site, the docs, `/shared/*`, `/art/*`, `/build/*`, the exported demo shells and `/shop`, `/shop/{slug}`, `/cart` (rendered natively). Same content types and cache policy in all three lanes. PHP-only routes are listed with reasons in `demo/serve-matrix.md`. Checked by `tests/Feature/ServeAllParityTest.php` (`LANESHIFT_TEST_BASE=...`).
+The demo keeps `fallback_lane` = `php`: every page (shop, cart, checkout, order, `/demo/*`, docs, site) is rendered by PHP. Rust and Go keep only the endpoints listed above.
 
 # Security demo pages (ws21-pages-security)
 
-`/demo/signed`, `/demo/crypt`, `/demo/validation`, `/demo/resources`, `/demo/storage`, `/demo/broadcast` are one page each, exported
-shells served by php, rust or go; their live calls default to the lane that rendered them. The old `-rust` and `rust-` names redirect.
+`/demo/signed`, `/demo/crypt`, `/demo/validation`, `/demo/resources`, `/demo/storage`, `/demo/broadcast` are one page each, rendered by PHP; their live calls pick the lane. The old `-rust` and `rust-` names redirect.
 Every data call is a `/lane/{php,rust,go}/...` endpoint with one shared shape, so none needs a PHP-only fragment. Test:
 `tests/Feature/SecurityLaneParityTest.php`.
 
@@ -170,10 +165,10 @@ Every data call is a `/lane/{php,rust,go}/...` endpoint with one shared shape, s
 
 ## Framework pages: contracts, inertia, livewire (ws21)
 
-Served by Rust and Go when the visitor's `laneshift_lane` cookie picks them; `tests/Feature/FrameworkPagesParityTest.php` checks all three lanes.
+PHP renders the pages. Rust and Go keep the endpoints below.
 
-| page | from the lane | stays on PHP, and why |
+| page | lane endpoints | stays on PHP, and why |
 |---|---|---|
-| `/demo/contracts` | exported shell; `GET /demo/contracts/data?op=` (the JSON PHP produced at `demo:export-pages` time) | `POST /matrix` and `/break`: `laneshift:contracts:test` / `diff` are PHP tools |
-| `/demo/inertia` | `GET /demo/inertia` (lane's own Inertia handler), `POST /lane/<lane>/inertia/items`, `/build/*` | `/demo/inertia/start`: creates the Laravel session |
-| `/demo/livewire` | exported shell; search and CSRF calls go to the lane that built the page | `GET /demo/livewire/counter` + `/livewire/*`: PHP renders the component and signs its state for the request's origin |
+| `/demo/contracts` | the `billing.invoice.*` contract handlers | `GET /demo/contracts/data`, `POST /matrix` and `/break`: `laneshift:contracts:test` / `diff` are PHP tools |
+| `/demo/inertia` | `GET /lane/<lane>/inertia` (Inertia visits, protocol only), `POST /lane/<lane>/inertia/items` | `/demo/inertia/start`: creates the Laravel session; the page itself |
+| `/demo/livewire` | search and CSRF calls from the page | `GET /demo/livewire/counter` + `/livewire/*`: PHP renders the component and signs its state for the request's origin |

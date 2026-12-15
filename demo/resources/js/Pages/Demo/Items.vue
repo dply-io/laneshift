@@ -42,10 +42,10 @@ function partial() {
             <span class="badge" :class="lane">{{ lane }}</span> answered by the <b>{{ lane }}</b> lane
             <span class="mut">· handler {{ served_ms.toFixed(2) }} ms<template v-if="roundTrip !== null"> · browser round trip {{ roundTrip }} ms</template></span>
         </div>
-        <!-- plain links: a full load, so the header and footer badge belong to the lane you went to -->
+        <!-- Inertia visits to each lane's protocol endpoint: same component, props answered by that lane -->
         <nav class="row pills" aria-label="Lane">
-            <a v-for="[l, href] in lanes" :key="l" :href="href" class="pill" :class="l" :aria-current="l === lane ? 'true' : undefined">{{ l }}</a>
-            <span class="mut">same page, same props, {{ lanes.length }} servers</span>
+            <button v-for="[l, href] in lanes" :key="l" type="button" class="pill" :class="l" :aria-current="l === lane ? 'true' : undefined" @click="router.visit(href)">{{ l }}</button>
+            <span class="mut">same component, same props, {{ lanes.length }} servers</span>
         </nav>
 
         <p class="mut">
