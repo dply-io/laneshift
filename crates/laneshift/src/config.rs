@@ -84,6 +84,8 @@ pub struct SanctumCfg {
     /// `tokenable_type` of the users this lane may treat as the logged-in user (morph alias or class name).
     pub user_model: String,
     pub users_table: String,
+    /// `config('sanctum.token_prefix')`, put in front of newly created tokens.
+    pub token_prefix: String,
 }
 impl Default for SanctumCfg {
     fn default() -> Self {
@@ -93,6 +95,7 @@ impl Default for SanctumCfg {
             table: "personal_access_tokens".into(),
             user_model: "App\\Models\\User".into(),
             users_table: "users".into(),
+            token_prefix: String::new(),
         }
     }
 }

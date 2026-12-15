@@ -464,3 +464,17 @@ fn unknown_rule_fails_at_build() {
     assert!(Validator::try_make(json!({}), [("a", "required|digits_between:1,2|declined|filled|present")]).is_ok());
     assert!(std::panic::catch_unwind(|| Validator::make(json!({}), [("a", "nope")])).is_err());
 }
+
+#[test]
+fn hash_check_refuses_huge_bcrypt_cost_without_computing() {
+    let salt_hash = "N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+    let t = std::time::Instant::now();
+    assert!(!Hash::check("x", &format!("$2y$31${salt_hash}")));
+    assert!(!Hash::check("x", &format!("$2y$15${salt_hash}")));
+    assert!(!Hash::check("x", "$2y$zz$short"));
+    assert!(t.elapsed().as_millis() < 500, "refusal must not run bcrypt");
+    // a cost under the ceiling still verifies; a lower ceiling refuses it
+    let h = Hash::make_with_cost("pw", 5).unwrap();
+    assert!(Hash::check("pw", &h) && Hash::check_with_max_cost("pw", &h, 5));
+    assert!(!Hash::check_with_max_cost("pw", &h, 4));
+}
