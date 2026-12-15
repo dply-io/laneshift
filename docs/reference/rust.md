@@ -72,7 +72,7 @@ let ls = laneshift::Laneshift::connect(cfg).await?;              // Redis and th
 |---|---|
 | `trace::TraceContext` | `request_id`, `trace_id`, `span_id`, `parent_span_id`, `flags`. `from_headers`, `traceparent()`, `inject(&mut HeaderMap)`, `child()`. |
 | `trace::log(level, &ctx, msg, fields)` | Prints one JSON line and keeps it in a 200-line ring; `recent_logs(Option<&str>)` reads it. |
-| `trace::exporter()` | OTLP/HTTP JSON exporter from `OTEL_EXPORTER_OTLP_*` env, `http://` only. |
+| `trace::exporter()` | OTLP/HTTP JSON exporter from `OTEL_EXPORTER_OTLP_*` env (`http://` or `https://`, headers via `OTEL_EXPORTER_OTLP_HEADERS`). Sampled traces only. |
 | `axum_support::trace_layer` | `middleware::from_fn(trace_layer)`; handlers read `Extension<TraceContext>`. |
 
 ## Maintenance and flags ([page](/features/flags-maintenance))

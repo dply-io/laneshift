@@ -2,7 +2,7 @@
 //! per event (always carrying the request id), and optional OTLP/HTTP-JSON span export.
 //!
 //! Export is on when `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` (full URL) or `OTEL_EXPORTER_OTLP_ENDPOINT`
-//! (`/v1/traces` is appended) is set. Plain `http://` only: an `https://` endpoint is rejected loudly.
+//! (`/v1/traces` is appended) is set. `http://` and `https://` work; `OTEL_EXPORTER_OTLP_HEADERS` (`k=v,k=v`) adds request headers.
 use crate::{Error, Result};
 use http::{HeaderMap, HeaderName, HeaderValue};
 use serde_json::{json, Value};
@@ -160,14 +160,19 @@ pub fn otlp_body(service: &str, spans: &[Span]) -> Value {
 
 #[derive(Debug, Clone)]
 pub struct Otlp {
-    host: String,
-    port: u16,
-    path: String,
+    url: String,
+    headers: Vec<(String, String)>,
+    client: reqwest::Client,
     pub service: String,
 }
 
+/// `OTEL_EXPORTER_OTLP_HEADERS` style: `k=v,k=v`. Pairs without `=` are ignored; no percent-decoding (same as Go).
+pub fn parse_headers(s: &str) -> Vec<(String, String)> {
+    s.split(',').filter_map(|p| p.split_once('=')).map(|(k, v)| (k.trim().to_string(), v.trim().to_string())).collect()
+}
+
 impl Otlp {
-    /// `None` when no endpoint env var is set; `Err` for an endpoint this exporter cannot use (`https`).
+    /// `None` when no endpoint env var is set; `Err` for an endpoint this exporter cannot use (not `http(s)://`).
     pub fn from_env() -> Result<Option<Self>> {
         let get = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
         let url = match (get("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"), get("OTEL_EXPORTER_OTLP_ENDPOINT")) {
@@ -176,36 +181,52 @@ impl Otlp {
             _ => return Ok(None),
         };
         let service = get("OTEL_SERVICE_NAME").unwrap_or_else(|| format!("laneshift-{}", crate::LANE));
-        Self::new(&url, &service).map(Some)
+        let headers = get("OTEL_EXPORTER_OTLP_HEADERS").map(|h| parse_headers(&h)).unwrap_or_default();
+        Self::new(&url, &service).map(|o| o.with_headers(headers)).map(Some)
     }
 
     pub fn new(url: &str, service: &str) -> Result<Self> {
-        // ponytail: plain-HTTP POST over a TcpStream, no TLS/gzip/retry; put a collector sidecar in front, or
-        // add an HTTP client dep if you need to export straight to an https endpoint.
-        let rest = url.strip_prefix("http://").ok_or_else(|| Error::Config(format!("OTLP endpoint must be http:// (got {url})")))?;
-        let (hostport, path) = rest.split_once('/').map_or((rest, "/".to_string()), |(h, p)| (h, format!("/{p}")));
-        let (host, port) = match hostport.rsplit_once(':') {
-            Some((h, p)) => (h, p.parse().map_err(|_| Error::Config(format!("bad OTLP port in {url}")))?),
-            None => (hostport, 80),
-        };
-        Ok(Self { host: host.into(), port, path, service: service.into() })
+        if !(url.starts_with("http://") || url.starts_with("https://")) {
+            return Err(Error::Config(format!("OTLP endpoint must be http:// or https:// (got {url})")));
+        }
+        let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(10)).build().map_err(|e| Error::Config(e.to_string()))?;
+        Ok(Self { url: url.into(), headers: vec![], client, service: service.into() })
+    }
+
+    /// Extra request headers (an API key, say) sent with every export.
+    pub fn with_headers(mut self, headers: Vec<(String, String)>) -> Self {
+        self.headers = headers;
+        self
     }
 
     /// POST the spans; resolves when the collector answered 2xx.
     pub async fn export(&self, spans: &[Span]) -> Result<()> {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let body = otlp_body(&self.service, spans).to_string();
-        let req = format!(
-            "POST {} HTTP/1.1\r\nHost: {}:{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            self.path, self.host, self.port, body.len()
-        );
-        let mut s = tokio::net::TcpStream::connect((self.host.as_str(), self.port)).await?;
-        s.write_all(req.as_bytes()).await?;
-        let mut resp = Vec::new();
-        s.read_to_end(&mut resp).await?;
-        let line = String::from_utf8_lossy(&resp);
-        let status = line.split_whitespace().nth(1).unwrap_or("");
-        if status.starts_with('2') { Ok(()) } else { Err(Error::Config(format!("OTLP collector answered {status:?}"))) }
+        let mut rb = self.client.post(&self.url).header("content-type", "application/json").body(otlp_body(&self.service, spans).to_string());
+        for (k, v) in &self.headers {
+            rb = rb.header(k, v);
+        }
+        let status = rb.send().await.map_err(|e| Error::Config(format!("OTLP export failed: {e}")))?.status();
+        if status.is_success() { Ok(()) } else { Err(Error::Config(format!("OTLP collector answered {status:?}"))) }
+    }
+}
+
+/// Paths the trace layer neither logs nor exports: the health probe plus `LANESHIFT_TRACE_SKIP_PATHS`
+/// (comma-separated exact paths). Same names and rules as Go's `tracing.skip_paths`.
+pub fn skip_paths() -> &'static [String] {
+    static S: OnceLock<Vec<String>> = OnceLock::new();
+    S.get_or_init(|| parse_skip_paths(std::env::var("LANESHIFT_TRACE_SKIP_PATHS").ok().as_deref()))
+}
+
+pub fn parse_skip_paths(extra: Option<&str>) -> Vec<String> {
+    let mut v = vec!["/__laneshift/health".to_string()];
+    v.extend(extra.unwrap_or("").split(',').map(str::trim).filter(|p| !p.is_empty()).map(String::from));
+    v
+}
+
+impl TraceContext {
+    /// W3C sampled flag (trace-flags bit 0). Only sampled spans are exported, like the Go lane.
+    pub fn sampled(&self) -> bool {
+        self.flags & 1 == 1
     }
 }
 
