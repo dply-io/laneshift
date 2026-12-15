@@ -478,3 +478,23 @@ fn hash_check_refuses_huge_bcrypt_cost_without_computing() {
     assert!(Hash::check("pw", &h) && Hash::check_with_max_cost("pw", &h, 5));
     assert!(!Hash::check_with_max_cost("pw", &h, 4));
 }
+
+#[test]
+fn crypt_128_bit_keys_match_php() {
+    let (k16, old16) = ("base64:AAECAwQFBgcICQoLDA0ODw==", "0123456789abcdef");
+    for (name, c) in [("AES-128-CBC", Cipher::Cbc), ("AES-128-GCM", Cipher::Gcm)] {
+        let crypt = Crypt::new(k16, &[old16.into()], c).unwrap();
+        let payload = p("crypt_encrypt", json!({"key": k16, "cipher": name, "value": {"a": [1, 2]}})).as_str().unwrap().to_string();
+        assert_eq!(crypt.decrypt(&payload).unwrap().to_json(), json!({"a": [1, 2]}), "{name} php->rust");
+        let ours = crypt.encrypt(&Value::from(&json!("héllo"))).unwrap();
+        assert_eq!(p("crypt_decrypt", json!({"key": k16, "cipher": name, "payload": ours})), json!("héllo"), "{name} rust->php");
+        let old = p("crypt_encrypt", json!({"key": old16, "cipher": name, "value": "rotated"})).as_str().unwrap().to_string();
+        assert_eq!(crypt.decrypt(&old).unwrap().to_json(), json!("rotated"), "{name} previous key");
+    }
+    let cookie = Crypt::new(k16, &[], Cipher::Cbc).unwrap().0;
+    assert_eq!(cookie.decrypt_cookie("c", &cookie.encrypt_cookie("c", "v").unwrap()).as_deref(), Some("v"));
+    for bad in ["short", "base64:AAECAwQFBgcICQoLDA0ODxAR", "base64:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8fICEi"] {
+        let e = Crypt::new(bad, &[], Cipher::Cbc).err().expect(bad).to_string();
+        assert!(e.contains("16 or 32 bytes"), "{e}");
+    }
+}

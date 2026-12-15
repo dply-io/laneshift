@@ -65,7 +65,7 @@ impl Laneshift {
     /// Connects to Redis and the database for whichever of them the config names.
     pub async fn connect(config: Config) -> Result<Self> {
         sqlx::any::install_default_drivers();
-        let cipher = if config.cipher.eq_ignore_ascii_case("AES-256-GCM") { crypt::Cipher::Gcm } else { crypt::Cipher::Cbc };
+        let cipher = if config.cipher.to_ascii_uppercase().ends_with("-GCM") { crypt::Cipher::Gcm } else { crypt::Cipher::Cbc };
         let enc = crypt::Encrypter::new(&config.app_key, &config.previous_keys, cipher)?;
         let (redis, session_redis, cache_redis, lock_redis) = match config.redis.url.as_str() {
             "" => (None, None, None, None),

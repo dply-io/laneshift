@@ -124,7 +124,6 @@ Everything else is below, one section per feature.
 - A signature over `http://` does not verify against `https://`. Behind the proxy, trust `X-Forwarded-Proto` and `X-Forwarded-Host`. [Signed URLs](/features/signed-urls#signed-url-gotchas)
 - `Expired` needs a correct signature first. A tampered link is always `Invalid`. [Signed URLs](/features/signed-urls#signed-url-gotchas)
 - A link signed without the host (`absolute: false`) signs only path and query. [Signed URLs](/features/signed-urls#relative-links)
-- In Rust, `APP_KEY` must be 32 bytes. Go also reads 128-bit keys. [Signed URLs](/features/signed-urls#config), [Signed URLs](/features/signed-urls#crypt-and-hash-gotchas)
 - Do not expose an open encrypt or decrypt endpoint on the real `APP_KEY`. [Signed URLs](/features/signed-urls#crypt-and-hash-gotchas)
 
 ## Storage and Broadcasting

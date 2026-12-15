@@ -153,7 +153,7 @@ err := signed.VerifyRelative(laneshift.RequestURL(r), nil)
 
 ### Encrypt and decrypt
 
-Payloads are base64 JSON `{iv, value, mac, tag}`: AES-256-CBC with an HMAC-SHA256 mac, or AES-256-GCM. `APP_PREVIOUS_KEYS` still decrypt. `encrypt_string` carries raw text (`Crypt::encryptString`); `encrypt` PHP-serializes the value first (`Crypt::encrypt`), so PHP gets its string, int or array back. Use the string pair when only text crosses the lane boundary.
+Payloads are base64 JSON `{iv, value, mac, tag}`: AES-CBC with an HMAC-SHA256 mac, or AES-GCM (128 or 256 bit, by key length). `APP_PREVIOUS_KEYS` still decrypt. `encrypt_string` carries raw text (`Crypt::encryptString`); `encrypt` PHP-serializes the value first (`Crypt::encrypt`), so PHP gets its string, int or array back. Use the string pair when only text crosses the lane boundary.
 
 ### Encrypted cookies
 
@@ -205,9 +205,9 @@ rehash := hash.NeedsRehash(h)
 
 | Option | Where | Default | Meaning |
 |---|---|---|---|
-| `APP_KEY` | `.env` / config `app_key` | none | Signs links (raw string) and encrypts (a `base64:` prefix is decoded; must be 32 bytes in Rust). |
+| `APP_KEY` | `.env` / config `app_key` | none | Signs links (raw string) and encrypts (a `base64:` prefix is decoded; must be 16 or 32 bytes; the length picks AES-128 or AES-256). |
 | `APP_PREVIOUS_KEYS` | `.env` / config `previous_keys` | empty | Extra keys tried when verifying and decrypting; never used to sign. |
-| `APP_CIPHER` | `.env` / config `cipher` | `AES-256-CBC` | Rust: `AES-256-GCM` switches encryption to GCM. Go: set `crypt.Cipher = "aes-256-gcm"`. |
+| `APP_CIPHER` | `.env` / config `cipher` | `AES-256-CBC` | Rust: a cipher ending in `-GCM` (`AES-256-GCM`, `AES-128-GCM`) switches encryption to GCM. Go: set `crypt.Cipher = "aes-256-gcm"` or `"aes-128-gcm"`. In both lanes the key length, not the cipher name, picks 128 or 256 bits, so keep them matching as Laravel requires. |
 | `HASH_COST` | environment | `12` | bcrypt cost for `make` and `needs_rehash`. Laravel's own name is `BCRYPT_ROUNDS`. |
 | `Hash.MaxCost` | Go field | `14` | Highest bcrypt cost `Check` will verify. Rust: `Hash::check_with_max_cost`, same default. |
 
@@ -222,7 +222,7 @@ rehash := hash.NeedsRehash(h)
 
 ### Crypt and Hash gotchas
 
-- Decrypting accepts both CBC and GCM payloads whatever the configured cipher is; the cipher only picks what `encrypt` produces. Go also reads 128-bit keys, Rust only 32-byte keys.
+- Decrypting accepts both CBC and GCM payloads whatever the configured cipher is; the cipher only picks what `encrypt` produces. Both lanes read 16-byte (AES-128) and 32-byte (AES-256) keys; any other length fails at startup with a clear error.
 - Bcrypt at cost 12 takes a couple of hundred milliseconds. In Rust run it on `tokio::task::spawn_blocking` so it does not stall the executor.
 - A hash from a client (not your database) can carry a huge cost. Both lanes refuse a cost above 14 without computing it. Raise the ceiling with `Hash.MaxCost` (Go) or `Hash::check_with_max_cost` (Rust).
 - Passwords longer than 72 bytes are truncated by bcrypt, as in PHP.
