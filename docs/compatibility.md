@@ -2,7 +2,7 @@
 
 ## Sessions
 - Supported stores: `redis`, `database`. `file`, `cookie`, `array`, `dynamodb` and `memcached` are not.
-- Payload: PHP `serialize` or JSON. A Go lane cannot flash validation errors into a JSON session (it returns an error).
+- Payload: PHP `serialize` or JSON. Both lanes flash validation errors into either format.
 - The lane needs the same `APP_KEY` and any `APP_PREVIOUS_KEYS`; rotating keys in only one place logs everyone out of the lane.
 - `SESSION_PATH` and `SESSION_DOMAIN` must cover the lane routes. The cookie name comes from `laneshift:export-config`.
 - Lanes read sessions; let PHP write them (login, logout, flash data) to avoid format drift.

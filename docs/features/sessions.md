@@ -107,7 +107,7 @@ Lanes read the Laravel session directly, so there is no second login.
 
 - **Cookie**: Laravel's encrypted cookie (AES-256-CBC or GCM, per `APP_KEY`). The `base64:` prefix is handled and `APP_PREVIOUS_KEYS` are tried. The decrypted value is the `session_id`, including the HMAC cookie-value prefix used by Laravel 11/12 `EncryptCookies`.
 - **Stores**: `redis` and `database` (the `sessions` table).
-- **Payload**: PHP `serialize` or JSON (`'serialization' => 'json'`, the Laravel 13 default). `login_web_<hash>` holds the user id, `_token` the CSRF token.
+- **Payload**: PHP `serialize` or JSON (`'serialization' => 'json'`, the Laravel 13 default). `login_web_<hash>` holds the user id, `_token` the CSRF token. A lane that flashes validation errors writes them in the format it read.
 - **CSRF**: `X-CSRF-TOKEN` or `X-XSRF-TOKEN` header, or a `_token` form field, compared to the session's `_token`.
 
 In PHP there is nothing to do: it is the reference implementation (`$request->session()->get('_token')`).

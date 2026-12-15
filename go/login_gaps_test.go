@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -185,5 +186,24 @@ func TestPasswordChangeEndsLaneSessions(t *testing.T) {
 	db = nil
 	if _, err := manager().Load(reqWithCookie("GET", "/", current)); err == nil || errors.Is(err, ErrNoSession) {
 		t.Errorf("no database to check against must be an error: %v", err)
+	}
+}
+
+// A PHP-format session holding an object the lane does not know must come back
+// byte for byte (private/protected markers included) after a flash write.
+func TestPHPSessionKeepsOtherObjects(t *testing.T) {
+	obj := "O:8:\"App\\Cart\":2:{s:8:\"\x00*\x00items\";a:0:{}s:12:\"\x00App\\Cart\x00id\";i:5;}"
+	in := "a:2:{s:6:\"_flash\";a:2:{s:3:\"old\";a:0:{}s:3:\"new\";a:0:{}}s:4:\"cart\";" + obj + "}"
+	m := &SessionManager{}
+	a, isJSON, err := m.parseSession([]byte(in))
+	if err != nil || isJSON {
+		t.Fatal(err, isJSON)
+	}
+	if err := applyFlash(a, SessionFlash{Errors: ErrorBags{"default": {"e": {"x"}}}}, false); err != nil {
+		t.Fatal(err)
+	}
+	out, err := encodeSession(a, false, false)
+	if err != nil || !strings.Contains(string(out), obj) {
+		t.Fatalf("object changed: %q %v", out, err)
 	}
 }

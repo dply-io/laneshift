@@ -57,7 +57,6 @@ Everything else is below, one section per feature.
 
 - Lanes read the `redis` and `database` stores only. `file`, `cookie`, `array`, `dynamodb` and `memcached` are not supported. [Compatibility](/compatibility#sessions)
 - The `database` store also needs `DATABASE_URL`. [Sessions](/features/sessions)
-- A Go lane cannot flash validation errors into a JSON session. It returns an error. [Compatibility](/compatibility#sessions)
 - A lane needs the same `APP_KEY` and any `APP_PREVIOUS_KEYS`. Rotating keys in only one place logs everyone out of the lane. [Compatibility](/compatibility#sessions)
 - `SESSION_PATH` and `SESSION_DOMAIN` must cover the lane routes. [Compatibility](/compatibility#sessions)
 - With `AuthenticateSession`, the password check is one query per logged-in request and needs `DATABASE_URL`. [Sessions](/features/sessions)
@@ -156,7 +155,6 @@ Everything else is below, one section per feature.
 
 - Not implemented: scroll props, live props, `rescue`, `preserveBigIntegers`, SSR, devtools and the previous-url store. [Inertia](/features/inertia#not-implemented)
 - Session writes need the Redis session driver. With the database driver reads work and writes return an error. [Inertia](/features/inertia#session-flash-and-errors)
-- A Go lane cannot write `errors` into a JSON session. Objects other than `errors` are not round-tripped. [Inertia](/features/inertia#session-flash-and-errors)
 - `X-Inertia-Version` is compared on GET only. [Inertia](/features/inertia#protocol)
 - Run the lane from your Laravel app folder, so it finds `public/build/manifest.json`. [Inertia](/features/inertia)
 
