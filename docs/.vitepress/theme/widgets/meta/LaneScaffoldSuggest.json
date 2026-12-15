@@ -1,1 +1,1 @@
-{ "title": "Scaffold and suggest", "feature": "make:lane + suggest", "link": "/features/make-lane", "blurb": "Preview the make:lane tree and rank which routes to move first." }
+{ "title": "Scaffold and suggest", "feature": "make:lane + suggest", "link": "/features/make-lane", "blurb": "Preview the files a new lane would get and see which routes are safest to move first." }
