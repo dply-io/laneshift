@@ -49,7 +49,7 @@ return [
         ['path' => '/demo/livewire/counter', 'lane' => 'php', 'methods' => ['GET'], 'pinned' => 'Livewire renders the component and signs its state for this domain'],
     ],
 
-    // Every request no route above matches goes to this lane. PHP renders every page of the demo.
+    // Every request no route above matches goes to this lane. Pages the shop table (config/shop-flow.json) does not name stay on PHP.
     'fallback_lane' => env('LANESHIFT_FALLBACK_LANE', 'php'),
     'fallback_failover' => 'php', // GET/HEAD that the fallback lane fails are retried once on PHP
 

@@ -45,6 +45,20 @@ class MixedLaneShopTest extends TestCase
         $this->assertSame('php', ShopFlow::find('product')['lane']);
     }
 
+    /** The real route map (the one the proxy and every lane's /info use), first match wins. */
+    public function test_the_route_map_sends_each_shop_request_to_its_lane(): void
+    {
+        $map = \Laneshift\RouteMap::fromConfig();
+        foreach ([
+            ['GET', '/shop', 'go'], ['HEAD', '/shop', 'go'], ['GET', '/shop/mug', 'php'], ['GET', '/shop/routes', 'php'],
+            ['POST', '/cart/add', 'php'], ['POST', '/cart/clear', 'php'], ['GET', '/cart', 'rust'], ['HEAD', '/cart', 'rust'],
+            ['GET', '/checkout', 'php'], ['POST', '/checkout', 'php'], ['GET', '/order/1', 'php'],
+            ['GET', '/search', 'rust'], ['GET', '/export/products.csv', 'go'], ['GET', '/login', 'php'],
+        ] as [$method, $path, $lane]) {
+            $this->assertSame($lane, $map->laneFor($path, $method), "$method $path");
+        }
+    }
+
     public function test_php_pages_show_the_strip_and_the_routes_table(): void
     {
         $p = Product::create(['name' => 'Mug', 'slug' => 'mug', 'description' => 'A mug', 'price' => '12.50', 'stock' => 3, 'tags' => [], 'released_at' => now()]);
