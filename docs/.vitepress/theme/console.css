@@ -234,6 +234,3 @@ body { font-feature-settings: 'cv11', 'ss01'; }
 @media (min-width: 1440px) {
   .VPSidebar { width: max(var(--vp-sidebar-width), calc((100% - (var(--vp-layout-max-width) - 64px)) / 2 + var(--vp-sidebar-width) - 32px)) !important; padding-left: max(32px, calc((100% - (var(--vp-layout-max-width) - 64px)) / 2)) !important; }
 }
-
-/* the other lane's tab, when the reader has chosen a language */
-.vp-code-group .tabs .ls-off { display: none; }
