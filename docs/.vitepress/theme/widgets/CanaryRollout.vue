@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 21: canary rollout. bucket = crc32(sticky key) % 100 < percent; sliding-window 5xx rollback.
+// Canary rollout. bucket = crc32(sticky key) % 100 < percent; sliding-window 5xx rollback.
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { canaryBucket, Window, type Rollback } from './lib/canary.ts'
 import { md5 } from './lib/hash.ts'
@@ -10,26 +10,34 @@ import { useLive } from './kit/live'
 const { st, call } = useLive()
 const isLive = computed(() => st.value.mode === 'live')
 const LH = { 'X-Laneshift-Demo': '1' }
+const lfail = ref('')
 const lState = ref<{ percent?: string; rolled_back_at?: string; reason?: string } | null>(null)
 const lPct = ref(40), lFail = ref(false), lBusy = ref(false)
-const lTally = reactive({ php: 0, go: 0, err: 0 })
+const lTally = reactive({ php: 0, go: 0, err: 0 }), lBatch = reactive({ php: 0, go: 0, err: 0 }), lSent = ref(false)
 const lLog = ref<{ i: number; lane: string; canary: string; status: number }[]>([])
 async function lRefresh() { const h = await call('/demo/canary-live/state'); if (h) { lState.value = h.json?.state ?? null; if (lState.value?.percent != null) lPct.value = +lState.value.percent } }
 async function lSet(p: number) { lPct.value = p; await call('/lane/php/widgets/canary/percent', { method: 'POST', headers: LH, json: { percent: p } }); await lRefresh() }
 async function lFailing(on: boolean) { const h = await call('/lane/go/canary/failing?on=' + (on ? 1 : 0), { method: 'POST', headers: LH }); if (h) lFail.value = !!h.json?.failing }
 async function lSend(n = 20) {
-  lBusy.value = true
+  lBusy.value = true; lfail.value = ''; lBatch.php = lBatch.go = lBatch.err = 0
   for (let i = 0; i < n; i++) {
     const h = await call('/demo/canary-live/hit?i=' + Date.now() + i, { headers: { 'Cache-Control': 'no-cache' } })
-    if (!h) break
-    if (h.status >= 500) lTally.err++
-    if (h.lane === 'go' || h.lane === 'php') lTally[h.lane]++
+    if (!h) { lfail.value = (st.value.why || 'no answer').replace(/^request failed: /, ''); break }
+    if (h.status >= 500) { lTally.err++; lBatch.err++ }
+    if (h.lane === 'go' || h.lane === 'php') { lTally[h.lane]++; lBatch[h.lane]++ }
     lLog.value = [{ i: lLog.value.length + 1, lane: h.lane, canary: h.headers['x-laneshift-canary'] || '-', status: h.status }, ...lLog.value].slice(0, 8)
   }
-  lBusy.value = false; await lRefresh()
+  lBusy.value = false; lSent.value = !lfail.value || lBatch.php + lBatch.go > 0; await lRefresh()
 }
-const lReset = async () => { lTally.php = lTally.go = lTally.err = 0; lLog.value = []; await lFailing(false); await lSet(20) }
+const lReset = async () => { lTally.php = lTally.go = lTally.err = lBatch.php = lBatch.go = lBatch.err = 0; lSent.value = false; lfail.value = ''; lLog.value = []; await lFailing(false); await lSet(20) }
 onMounted(lRefresh)
+const liveTake = computed(() => {
+  if (lfail.value) return `The request failed: ${lfail.value}.` + (lBatch.php + lBatch.go ? ` Before that, ${lBatch.php} went to php and ${lBatch.go} to go.` : '')
+  if (lState.value?.rolled_back_at) return `The proxy rolled the canary back to 0%: ${lState.value.reason || 'too many go errors'}. Everything now goes to php.`
+  if (!lSent.value) return ''
+  const n = lBatch.php + lBatch.go
+  return `Of ${n} requests, ${lBatch.go} were answered by go (the canary) and ${lBatch.php} by php, with the canary set to ${lPct.value}%.` + (lBatch.err ? ` ${lBatch.err} came back as a server error.` : '')
+})
 
 const SESS = ['Qm3xT9aLpV2k', 'hB7ZcN0wEr5u', 'yU4dK8sJf1Gt', 'Xo6vP2iMq9Ae', 'cR1nW7zHb3Ly', 'Ft5jD0gSe8Kx', 'aN9uY4tCm6Vp', 'Ls2qE7hZk1Rb', 'Wd8fG3xOy5Ni', 'pK0mB6vJa4Uc', 'Ie1rT9nHs7Dz', 'Zg5cL2wAu8Qf']
 const clients = SESS.map((s, i) => ({ id: i + 1, session: s, ip: `203.0.113.${10 + i * 7}` }))
@@ -94,6 +102,11 @@ function preset(id: string) {
   if (id === 'none') { sticky.value = 'none'; percent.value = 40 }
 }
 function reset() { preset('safe'); percent.value = 20; canaryLane.value = 'rust'; rps.value = 4; rb.window_seconds = 30; paused.value = false; schedule() }
+const simTake = computed(() => {
+  if (rolled.value) return `The canary was rolled back to 0%: ${rolled.value.reason}. Everything now goes to php.`
+  if (!total.value) return ''
+  return `So far ${counts.canary} of ${total.value} requests (${observed.value.toFixed(0)}%) went to the ${canaryLane.value} canary, with the setting at ${percent.value}%.` + (counts.err ? ` ${counts.err} canary answers were errors.` : '')
+})
 const routeKey = computed(() => md5('GET|/checkout/*'))
 const code = computed(() => [
   { id: 'php', label: 'config', lane: 'php', code: `// config/laneshift.php\n['path' => '/checkout/*', 'lane' => 'php', 'methods' => ['GET'], 'canary' => [\n  'percent' => ${percent.value}, 'lane' => '${canaryLane.value}', 'sticky' => '${sticky.value}',\n  'rollback' => ['max_error_rate' => ${rb.max_error_rate}, 'min_requests' => ${rb.min_requests}, 'window_seconds' => ${rb.window_seconds}],\n]],` },
@@ -103,7 +116,7 @@ const code = computed(() => [
 </script>
 
 <template>
-  <WidgetFrame title="config/laneshift.php · canary" :announce="ann" :live="st" note="live Redis state wins over config" @reset="isLive ? lReset() : reset()">
+  <WidgetFrame title="Send a few users to a new lane" goal="Slide the percent to choose how many users get the new lane, then break it and watch it switch itself off." :announce="ann" :live="st" note="live Redis state wins over config" @reset="isLive ? lReset() : reset()">
     <template v-if="isLive">
       <div class="wg-row">
         <label class="wg-label" for="cl-pct">canary % (go)</label>
@@ -123,6 +136,7 @@ const code = computed(() => [
         <PacketLine lane="go" :fire="lTally.go" :on="lTally.go > 0" class="cr-l2" />
         <LaneBox lane="go" title="go · canary" :sub="`${lTally.go} answered · ${lTally.err} 5xx`" :on="lPct > 0" class="cr-b2" />
       </div>
+      <Takeaway :text="liveTake" />
       <div v-if="lState && lState.rolled_back_at" class="cr-banner" role="alert"><b>⮌ rolled back by the proxy</b> percent={{ lState.percent }} · rolled_back_at={{ lState.rolled_back_at }}<br />reason: {{ lState.reason }}</div>
       <p class="wg-hint" style="margin:0">redis state: <code>{{ lState ? JSON.stringify(lState) : '(no live override: config percent applies)' }}</code></p>
       <div class="wg-log" aria-label="Recent requests" style="min-height:112px">
@@ -183,6 +197,7 @@ curl -si localhost:8080/demo/canary-live/hit | grep -iE 'x-laneshift-(lane|canar
       </div>
     </div>
 
+    <Takeaway :text="simTake" />
     <div v-if="rolled" class="cr-banner" role="alert">
       <b>⮌ rolled back</b> percent=0 · rolled_back_at={{ rolled.at }}<br />reason: {{ rolled.reason }}
     </div>

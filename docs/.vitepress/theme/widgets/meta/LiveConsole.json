@@ -1,1 +1,1 @@
-{ "title": "Live console", "feature": "Live console", "link": "/features/console", "blurb": "Animated sparklines, per-lane rps and p95, canary and cache state, fed by the §23 stats shape." }
+{ "title": "Live console", "feature": "Live console", "link": "/features/console", "blurb": "Animated sparklines, per-lane rps and p95, canary and cache state, from the proxy's own numbers." }

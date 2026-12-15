@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 14. Renders docs/bench/results.json (written by laneshift-bench, never hand-edited): one bar per lane, direct vs via-proxy.
+// Renders docs/bench/results.json (written by laneshift-bench, never hand-edited): one bar per lane, direct vs via-proxy.
 import { computed, onMounted, ref } from 'vue'
 import bench from '../../../bench/results.json'
 import { useLive } from './kit/live'
@@ -68,13 +68,23 @@ const table = computed(() => {
 })
 const tab = ref('table')
 const tabs = computed(() => [{ id: 'table', label: 'markdown table', code: table.value }, { id: 'cmd', label: 'reproduce', code: cmd.value }])
+const take = computed(() => {
+  const v = shown.value[0], vals = lanes.map((l) => ({ l, x: val(get(l, v)) })).filter((e) => e.x > 0)
+  if (!vals.length) return ''
+  const best = vals.slice().sort((a, b) => (metric.value === 'rps' ? b.x - a.x : a.x - b.x))[0]
+  const worst = vals.slice().sort((a, b) => (metric.value === 'rps' ? a.x - b.x : b.x - a.x))[0]
+  const ratio = best.x && worst.x ? (metric.value === 'rps' ? best.x / worst.x : worst.x / best.x) : 1
+  const path = v === 'proxy' ? 'through the proxy' : 'direct'
+  const what = metric.value === 'rps' ? `handled the most requests per second (${fmt(best.x)})` : `was fastest (${metric.value} ${fmt(best.x)} ms)`
+  return `With ${conc.value} worker${conc.value > 1 ? 's' : ''} ${path}, ${best.l} ${what}` + (worst.l !== best.l ? `, about ${ratio >= 10 ? Math.round(ratio) : ratio.toFixed(1)}× ${metric.value === 'rps' ? 'more' : 'quicker'} than ${worst.l}.` : '.')
+})
 const ann = computed(() => `${metric.value} at concurrency ${conc.value}: ` + lanes.map((l) => `${l} ${fmt(val(get(l, shown.value[0])))} ${unit.value}`).join(', '))
 function reset() { metric.value = 'p95'; conc.value = concs[concs.length > 1 ? 1 : 0]; via.value = 'both'; log.value = true }
 const lat = computed(() => metric.value !== 'rps')
 </script>
 
 <template>
-  <WidgetFrame title="docs/bench/results.json" :announce="ann" measured note="re-run with the command below; never hand-edited" @reset="reset">
+  <WidgetFrame title="Which lane is fastest?" goal="Pick a measure (speed or requests per second) and how many users at once; the bars show recorded results for each lane." :announce="ann" measured note="re-run with the command below; never hand-edited" @reset="reset">
     <template #head><span class="wg-pill" data-lane="none">{{ when }}</span></template>
     <div class="wg-row" style="gap:14px 22px;align-items:flex-start">
       <Presets v-model="metric" :items="metrics" label="metric" />
@@ -86,6 +96,7 @@ const lat = computed(() => metric.value !== 'rps')
       <label class="wg-check"><input v-model="log" type="checkbox" /> log scale</label>
     </div>
 
+    <Takeaway :text="take" />
     <div class="bc" role="img" :aria-label="ann">
       <div v-for="l in lanes" :key="l" class="bc-lane" :data-lane="l" @mouseenter="hot = l" @mouseleave="hot = ''">
         <div class="bc-name"><LanePill :lane="l" /><span v-if="vsPhp(l)" class="wg-hint">{{ vsPhp(l) }}</span></div>

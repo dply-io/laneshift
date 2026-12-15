@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 9. Mirrors proxy/shadow.go: sample only GET/HEAD on shadow:true routes (rand < sample), compare status,
+// Mirrors proxy/shadow.go: sample only GET/HEAD on shadow:true routes (rand < sample), compare status,
 // normalizeBody (JSON re-encoded with sorted keys) and ms; one JSON line per comparison (Report struct);
 // summary = laneshift:shadow:report (per-route count, status≠, body≠, p50/p95 via Report::pct).
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
@@ -11,10 +11,11 @@ import { sleep } from './kit/util'
 const { st, call } = useLive()
 const isLive = computed(() => st.value.mode === 'live')
 interface LiveRow { n: number; req: string; lane: string; status: number; ms: number; rid: string; line?: any; note?: string }
-const lrows = ref<LiveRow[]>([]), lview = ref<LiveRow | null>(null)
+const lrows = ref<LiveRow[]>([]), lview = ref<LiveRow | null>(null), lfail = ref('')
 async function lsend(method: string, path: string) {
+  lfail.value = ''
   const h = await call(path, { method })
-  if (!h) return
+  if (!h) { lfail.value = (st.value.why || 'no answer').replace(/^request failed: /, ''); return }
   const rid = (h.headers['x-laneshift-request-id'] || '').split(',')[0].trim() // the proxy and the lane both set it: fetch joins duplicates with ", "
   const row: LiveRow = { n: lrows.value.length + 1, req: `${method} ${path}`, lane: h.lane, status: h.status, ms: h.ms, rid }
   lrows.value = [row, ...lrows.value].slice(0, 30)
@@ -28,6 +29,23 @@ async function lsend(method: string, path: string) {
   if (!row.line) { row.note = 'not shadowed (sampling / method)'; lrows.value = [...lrows.value] }
 }
 const lbad = (l: any) => l && (!l.status_match || !l.body_match)
+const what = (l: any) => [!l.status_match && 'status', !l.body_match && 'body'].filter(Boolean).join(' and ')
+const liveTake = computed(() => {
+  if (lfail.value) return `The request failed: ${lfail.value}.`
+  const r = lrows.value[0]
+  if (!r) return ''
+  const head = `${r.req} was answered by ${r.lane} (status ${r.status}, ${r.ms}ms)`
+  if (r.line) return `${head}, and the proxy quietly replayed it on ${r.line.shadow.lane} (status ${r.line.shadow.status}, ${r.line.shadow.ms}ms). ${lbad(r.line) ? `The ${what(r.line)} differed.` : 'Status and body matched.'}`
+  if (r.note) return `${head}. It was not copied to php: the proxy only copies some GET and HEAD requests on shadowed routes.`
+  return `${head}. Waiting to see whether php got a copy…`
+})
+const simTake = computed(() => {
+  const r = rows.value[0]
+  if (!r) return ''
+  if (!r.line) return `Request ${r.id} (${r.method} ${r.path}) was not copied to php: ${r.why}.`
+  const l = r.line
+  return `Request ${r.id} (${r.method} ${r.path}) was answered by rust in ${l.primary.ms}ms and copied to php (${l.shadow.ms}ms). ${bad(r) ? `The ${what(l)} differed.` : 'Status and body matched.'}`
+})
 
 type Side = { lane: string; status: number; ms: number }
 type Row = { id: number; method: string; path: string; sampled: boolean; why: string; line?: any; pBody?: string; sBody?: string; open?: boolean }
@@ -101,7 +119,7 @@ const bad = (r: Row) => r.line && (!r.line.status_match || !r.line.body_match)
 </script>
 
 <template>
-  <WidgetFrame title="storage/laneshift/shadow.jsonl" :announce="ann" :live="st" @reset="isLive ? (lrows = [], lview = null) : reset()">
+  <WidgetFrame title="Compare a new lane with the old one" goal="Send a request: rust answers you, while a hidden copy goes to php. Look for match or diff beside each request." :announce="ann" :live="st" @reset="isLive ? (lrows = [], lview = null, lfail = '') : reset()">
     <template v-if="isLive">
       <div class="wg-row">
         <button class="wg-btn primary" type="button" @click="lsend('GET', '/api/v2/products')">GET /api/v2/products</button>
@@ -116,6 +134,7 @@ const bad = (r: Row) => r.line && (!r.line.status_match || !r.line.body_match)
         <PacketLine lane="php" :fire="lrows.filter((r) => r.line).length" dash label="replay" />
         <LaneBox lane="php" title="php" sub="shadow, the client never sees it" :on="false" />
       </div>
+      <Takeaway :text="liveTake" />
       <p class="wg-hint" style="margin:0">Each row is a real request; the shadow side is read back from the proxy's own <code>shadow.jsonl</code> by <code>X-Laneshift-Request-Id</code>. Click a row for the raw line.</p>
       <div class="wg-log" role="log" aria-label="Request stream" style="min-height:120px">
         <p v-if="!lrows.length" class="wg-dim">no requests yet</p>
@@ -149,6 +168,7 @@ php artisan laneshift:shadow:report" />
       <button class="wg-btn" type="button" :aria-pressed="stream" @click="toggleStream">{{ stream ? '■ stop stream' : '▶ stream' }}</button>
       <span class="wg-hint">GET and HEAD on a shadow:true route only, sampled with rand &lt; sample. Click a row to diff.</span>
     </div>
+    <Takeaway :text="lfail ? liveTake : simTake" />
     <div class="wg-log" role="log" aria-label="Request stream">
       <p v-if="!rows.length" class="wg-dim">no requests yet</p>
       <button v-for="r in rows" :key="r.id" type="button" class="wg-btn ghost" style="display:flex;width:100%;gap:10px;text-align:left;border:0;border-bottom:1px dashed var(--border);min-height:24px;align-items:baseline" :disabled="!r.line" @click="view = view === r ? null : r">
@@ -166,3 +186,7 @@ php artisan laneshift:shadow:report" />
     </template>
   </WidgetFrame>
 </template>
+
+<style scoped>
+:deep(.wg-code-bar), :deep(.wg-code-bar [role="tablist"]) { flex-wrap: wrap; }
+</style>
