@@ -2,6 +2,8 @@
 
 A thin Laravel-flavoured layer over the raw lane libraries: cache, locks, sessions, queue, rate limits, flags and Sanctum in one to three lines, with the same names in Rust and Go. Every helper expands to a raw call (named in its doc comment as `raw:`), and the raw API is untouched. Mix both in one handler.
 
+**Jump to:** [Boot](#boot) · [Cache](#cache-get-put-remember-forget) · [Lock](#lock) · [Session, auth, CSRF](#session-auth-csrf-maintenance-trace-the-web-group) · [Queue](#queue) · [Rate limit](#rate-limit) · [Feature flags](#feature-flags) · [Sanctum](#sanctum) · [Logs](#log-with-request-id) · [Not wrapped yet](#not-wrapped-yet) · [Raw or helper?](#helpers-vs-raw)
+
 ## Shape of the two layers
 
 | | Rust | Go |
