@@ -2,6 +2,16 @@
 
 What laneshift does not do, and what must be true for a feature to work. Each line links to the page it comes from. The page has the detail.
 
+## The five that bite most
+
+- Lanes must start with the same `APP_KEY` and `REDIS_URL` as Laravel. `export-config` does not write them. [Quick start](/quick-start#before-you-start)
+- Run `laneshift:export-config` again after you change a route, `REDIS_DB`, `REDIS_CACHE_DB`, a Redis connection or the session settings. [Quick start](/quick-start#before-you-start)
+- Lanes read the `redis` and `database` session stores only. `file`, `cookie`, `array`, `dynamodb` and `memcached` are not supported. [Compatibility](/compatibility#sessions)
+- A `CACHE_PREFIX` or `REDIS_PREFIX` override must match Laravel's, in every lane and in the proxy. [Compatibility](/compatibility#cache)
+- Middleware does not follow a route to a lane. Carry over what the PHP route had. [Move a route](/move-a-route#_3-implement-it-in-the-lane)
+
+Everything else is below, one section per feature.
+
 ## Quick start
 
 - Needs PHP 8.2+, Laravel 11, 12 or 13, Redis or the database session driver, and Go to build the proxy. A Rust lane needs a Rust toolchain. [Quick start](/quick-start)

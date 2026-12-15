@@ -18,7 +18,7 @@ A thin Laravel-flavoured layer over the raw lane libraries: cache, locks, sessio
 | middleware | `router.web(&app)` (axum) | `app.Web()(handler)` (net/http) |
 | request context | `Ctx` extractor | `c := app.Ctx(r)` |
 
-Differences that are the language, not the design:
+::: details Differences that are the language, not the design
 
 - Go helpers carry their `context.Context` for you: `app.Cache()` lives as long as the app, `c.Cache()` is bound to the request. No `ctx` argument on helper calls (raw calls still take one).
 - Go reads return `(value, ok, err)`; Rust returns `Result<Option<T>>`.
@@ -26,6 +26,8 @@ Differences that are the language, not the design:
 - Go `Flag(...).OnFor(...)` returns a bare `bool` (errors read as off); Rust returns `Result<bool>`.
 - Go queue pushes finish with `.Do()`; Rust's push is itself awaitable.
 - Rust stores structs as PHP arrays (PHP reads them as arrays); Go stores structs as JSON text (PHP reads a string). Scalars are stored natively by both.
+
+:::
 
 ## Boot
 
