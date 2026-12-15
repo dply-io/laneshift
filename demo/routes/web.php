@@ -9,7 +9,6 @@ use App\Http\Controllers\LaneController;
 use App\Http\Controllers\Round3Controller;
 use App\Http\Controllers\MediaController;
 use App\Http\Controllers\ShopController;
-use App\Http\Middleware\ServerTiming;
 use Illuminate\Support\Facades\Route;
 
 // Shop (PHP lane)
@@ -26,27 +25,11 @@ Route::get('/art/{path}', fn (string $path) => app(DemoController::class)->site(
 Route::get('/favicon.svg', fn () => app(DemoController::class)->site('favicon.svg'));
 // /demo itself is public/demo/ (static assets): php -S answers 404 for a bare directory, so home is /demo/home.
 Route::get('/demo/home', [DemoController::class, 'home'])->name('home');
-// Switchable pages (demo/render-pages.md): the same three are also served at /lane/php/..., and by the Rust and Go
-// lanes at /lane/rust/... and /lane/go/.... Server-Timing + no-store on all of them so timings are never cached.
-Route::middleware(ServerTiming::class)->group(function () {
-    Route::get('/shop', [ShopController::class, 'index'])->name('shop');
-    Route::get('/shop/{slug}', [ShopController::class, 'show'])->name('product');
-    Route::get('/cart', [ShopController::class, 'cart'])->name('cart');
-    Route::get('/lane/php/shop', [ShopController::class, 'index']);
-    Route::get('/lane/php/shop/{slug}', [ShopController::class, 'show']);
-    Route::get('/lane/php/cart', [ShopController::class, 'cart']);
-    Route::get('/checkout', [ShopController::class, 'review']);
-    Route::get('/order/{id}', [ShopController::class, 'order'])->whereNumber('id');
-    Route::get('/lane/php/checkout', [ShopController::class, 'review']);
-    Route::get('/lane/php/order/{id}', [ShopController::class, 'order'])->whereNumber('id');
-});
-// Lanes without a session send visitors here once, so the shared session (and its CSRF token) exists; then back.
-Route::get('/lane/boot', function (\Illuminate\Http\Request $r) {
-    $r->session()->token();
-    $next = (string) $r->query('next', '/shop');
-
-    return redirect(preg_match('#^/lane/(rust|go)/[A-Za-z0-9/_.\-?&=%+]*$#', $next) ? $next.(str_contains($next, '?') ? '&' : '?').'booted=1' : '/shop');
-});
+Route::get('/shop', [ShopController::class, 'index'])->name('shop');
+Route::get('/shop/{slug}', [ShopController::class, 'show'])->name('product');
+Route::get('/cart', [ShopController::class, 'cart'])->name('cart');
+Route::get('/checkout', [ShopController::class, 'review']);
+Route::get('/order/{id}', [ShopController::class, 'order'])->whereNumber('id');
 Route::post('/cart/add', [ShopController::class, 'add'])->name('cart.add');
 Route::post('/cart/clear', [ShopController::class, 'clear'])->name('cart.clear');
 Route::post('/checkout', [ShopController::class, 'checkout'])->name('checkout');
@@ -157,8 +140,12 @@ Route::get('/site/{path?}', [DemoController::class, 'site'])->where('path', '.*'
 // The built documentation site (docs/.vitepress/dist), served from the same origin.
 Route::get('/docs/{path?}', [DemoController::class, 'docs'])->where('path', '.*');
 
-// Fallback lane switch, session boot for lanes, shadow report fragment (ARCHITECTURE §29).
-require __DIR__.'/serve.php';
+// Fragments the demo pages fetch: shadow report, artisan output, the bench file.
+Route::get('/demo/shadow/data', [DemoController::class, 'shadowData']);
+Route::get('/demo/doctor/data', [DemoController::class, 'doctorData']);
+Route::get('/demo/ops/data', [DemoController::class, 'opsData']);
+Route::get('/demo/routes/data', [DemoController::class, 'routesData']);
+Route::get('/demo/bench/results.json', [DemoController::class, 'benchResults']);
 
 // Every lane answers the health contract; the proxy aggregates it.
 Route::get('/__laneshift/health', fn () => response()->json(['ok' => true, 'lane' => 'php']));
@@ -178,6 +165,4 @@ Route::middleware(HandleInertiaDemo::class)->prefix('demo/inertia')->group(funct
     Route::get('/', [InertiaDemoController::class, 'index'])->name('demo.inertia');
     Route::post('/items', [InertiaDemoController::class, 'store']);
     Route::get('/start', [InertiaDemoController::class, 'start']);
-    // exported for the Rust and Go lanes (demo:export-pages): same layout, their Inertia tags go where the marker is
-    Route::get('/shell', fn () => view('inertia', ['tag' => '<!--ls-inertia-->']));
 });

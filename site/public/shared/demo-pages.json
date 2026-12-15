@@ -93,8 +93,8 @@
             "key": "shop",
             "group": "routing",
             "title": "Shop",
-            "desc": "Plain PHP pages any lane can render.",
-            "see": "Browse, add to cart, check out; flip the footer pills to render it in php, rust or go.",
+            "desc": "Plain PHP pages.",
+            "see": "Browse, add to cart, check out; the order page then shows the queue job on the shared queue.",
             "href": "/shop",
             "lanes": [
                 "php",
@@ -105,13 +105,7 @@
             "glyph": "shop",
             "match": [
                 "/shop",
-                "/cart",
-                "/lane/php/shop",
-                "/lane/php/cart",
-                "/lane/rust/shop",
-                "/lane/rust/cart",
-                "/lane/go/shop",
-                "/lane/go/cart"
+                "/cart"
             ]
         },
         {
@@ -233,22 +227,6 @@
             ],
             "docs": "features/shadow#canary-rollout",
             "glyph": "health"
-        },
-        {
-            "key": "fallback",
-            "group": "safety",
-            "title": "Fallback lane",
-            "desc": "Serve everything with php, rust or go.",
-            "see": "Pick your lane in the header: every unmatched route follows, for you only; failover to PHP is automatic.",
-            "href": "/demo/routes",
-            "lanes": [
-                "php",
-                "rust",
-                "go"
-            ],
-            "docs": "features/shadow#fallback-lane",
-            "glyph": "fallback",
-            "nomatch": true
         },
         {
             "key": "rcache",
@@ -419,8 +397,8 @@
             "key": "inertia",
             "group": "frameworks",
             "title": "Inertia",
-            "desc": "One page served by PHP, Rust or Go.",
-            "see": "The same Inertia page rendered by each lane, with a form that posts back.",
+            "desc": "One Inertia page, props from PHP, Rust or Go.",
+            "see": "The same Inertia component answered by each lane, with a form that posts back.",
             "href": "/demo/inertia",
             "lanes": [
                 "php",

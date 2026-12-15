@@ -25,7 +25,6 @@
 
 <x-what>
 <p>A token looks like <code>12|abc…</code>: the number is the row id and the rest is the secret. Only <code>sha256(secret)</code> is stored, so every lane checks the same row the same way, whichever lane minted it.</p>
-<p>The old lab pages still work: <a href="/lane/rust/lab">Rust lab</a> and <a href="/lane/go/round2">Go round 2</a>.</p>
 </x-what>
 </x-pb.page>
 @endsection

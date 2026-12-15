@@ -3,7 +3,7 @@
 @section('content')
 <h1>Typed endpoints</h1>
 <p class="lead">One PHP class describes an operation: path, typed request, typed response, error codes. From it laneshift generates the JSON Schema, the Rust and Go handler traits, and the PHP request class, then runs the same cases against PHP, Rust and Go through the proxy and prints one matrix. Below is the real billing description of this demo, the real generated files, a live run, and a button that makes a breaking change.</p>
-<p class="mut">The code panels come from the lane that built this page (Rust and Go serve the excerpts PHP cut at <code>demo:export-pages</code> time). <b>Run</b> and <b>Break</b> are pinned to PHP on every lane: the cross-lane tester and differ are artisan commands.</p>
+<p class="mut">The code panels are excerpts PHP cuts from the generated files. <b>Run</b> and <b>Break</b> run on PHP: the cross-lane tester and differ are artisan commands.</p>
 
 <div class="card">
  <div class="row" id="ops">@foreach ($ops as $o)<button data-op="{{ $o }}" class="{{ $loop->first ? '' : 'alt' }}">{{ $o }}</button> @endforeach</div>

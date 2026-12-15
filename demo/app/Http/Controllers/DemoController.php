@@ -111,7 +111,7 @@ class DemoController extends Controller
         return view('demo.models', ['generated' => $generated]);
     }
 
-    /** The page is a static shell any lane can serve; the report and the CLI output come from shadowData (pinned to PHP). */
+    /** The report and the CLI output come from shadowData. */
     public function shadow()
     {
         return view('demo.shadow', ['path' => config('laneshift.shadow.report')]);
@@ -284,7 +284,7 @@ class DemoController extends Controller
         return view('demo.bench');
     }
 
-    /** The harness output, read per request; the Rust and Go lanes serve the same file (demo:export-pages manifest). */
+    /** The harness output, read per request. */
     public function benchResults()
     {
         $path = base_path('../docs/bench/results.json');
