@@ -32,7 +32,14 @@ Run `composer install` on your machine first.
 curl -i http://localhost:8080/__laneshift/health
 ```
 
-You get `200` once every lane is up.
+You get `200` once every lane is up. The body lists each lane, something like this:
+
+```text
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"lane":"proxy","lanes":{"go":{"ok":true,"status":200},"php":{"ok":true,"status":200},"rust":{"ok":true,"status":200}},"ok":true}
+```
 
 ::: warning Common mistakes
 - **A lane cannot find `APP_KEY` or the cache prefix** — compose passes only the listed variables. Add the rest to the service's `environment:` by hand.

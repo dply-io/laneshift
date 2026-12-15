@@ -35,7 +35,14 @@ Call a route you gave to a lane:
 curl -s -D - -o /dev/null "http://127.0.0.1:8080/search"
 ```
 
-`X-Laneshift-Lane` names the server that answered.
+`X-Laneshift-Lane` names the server that answered. You should see something like this:
+
+```text
+HTTP/1.1 200 OK
+Content-Type: application/json
+X-Laneshift-Lane: rust
+X-Laneshift-Request-Id: 387f03a02a3836a3c975178435d0bed9
+```
 
 ::: warning Common mistakes
 - **`/api*` also catches `/apiary`** — glob `*` crosses `/`. Use `/api/*`. [Compatibility](/compatibility#other)

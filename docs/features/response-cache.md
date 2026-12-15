@@ -41,7 +41,7 @@ curl -si http://127.0.0.1:8080/catalog | grep -i x-laneshift-cache    # MISS
 curl -si http://127.0.0.1:8080/catalog | grep -i x-laneshift-cache    # HIT
 ```
 
-`BYPASS` means the answer could not be cached. The usual causes are Laravel's default `Cache-Control: private` and a session cookie. The full list is below.
+The first call says `MISS`, the second `HIT`. `BYPASS` means the answer could not be cached. The usual causes are Laravel's default `Cache-Control: private` and a session cookie. The full list is below.
 
 ::: warning Common mistakes
 - **Every request says `BYPASS`** — a session cookie, `Set-Cookie`, `Authorization` or a body over 1 MiB stops caching. [Gotchas](#gotchas)

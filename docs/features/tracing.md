@@ -45,7 +45,15 @@ return http.ListenAndServe("127.0.0.1:7002", tr.Middleware(mux))
 curl -i http://127.0.0.1:8080/report      # any route of yours
 ```
 
-The answer has an `X-Laneshift-Request-Id` header. Search your logs for that value: it is in the proxy's access log and in the lane's log (in PHP, on any line your app logs during that request).
+The answer has an `X-Laneshift-Request-Id` header, something like this:
+
+```text
+HTTP/1.1 200 OK
+X-Laneshift-Lane: rust
+X-Laneshift-Request-Id: 387f03a02a3836a3c975178435d0bed9
+```
+
+Search your logs for that value: it is in the proxy's access log and in the lane's log (in PHP, on any line your app logs during that request).
 
 ::: warning Common mistakes
 - **No `trace_id` in lane logs** — scaffolded lanes have no tracing. Add the layer or middleware. [Limits](/reference/limits#tracing-and-json-logs)

@@ -9,7 +9,7 @@ a{color:inherit}
 ul{list-style:none;padding:0}
 code,kbd,pre{font-family:var(--font-mono)}
 h1,h2,h3{text-wrap:balance;font-weight:700;letter-spacing:-.04em;line-height:1.05}
-.wrap{max-width:1160px;margin:0 auto;padding:0 20px}
+.wrap{max-width:1280px;margin:0 auto;padding:0 20px}@media(min-width:1100px){.wrap{padding:0 24px}}
 .skip{position:absolute;left:8px;top:-60px;z-index:90;background:var(--signal);color:var(--on-signal);padding:8px 14px;font:600 12px var(--font-mono)}
 .skip:focus{top:8px}
 .eyebrow{font:500 11px/1.4 var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted-foreground)}

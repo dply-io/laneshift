@@ -42,7 +42,13 @@ With `php artisan laneshift:dev` running:
 curl -s -D - -o /dev/null "http://127.0.0.1:8080/search?q=a"
 ```
 
-The response says `X-Laneshift-Lane: rust`.
+The response says `X-Laneshift-Lane: rust`:
+
+```text
+HTTP/1.1 200 OK
+Content-Type: application/json
+X-Laneshift-Lane: rust
+```
 
 ::: warning Common mistakes
 - **The route map is rejected** — a route's `lane` must be `rust` or `go` and exist under `lanes`. [Route map](#a-fuller-config)
