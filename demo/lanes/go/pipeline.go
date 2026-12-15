@@ -94,10 +94,11 @@ func (a *app) receipt(ctx context.Context, id int64, start float64) error {
 	// The event is best effort: if the broadcast fails the step says so and the order still completes.
 	evStart := msNow()
 	ev := map[string]any{"channel": "demo.orders", "event": "OrderReceiptSent"}
+	// demo.orders is public: the payload carries no receipt text or totals
 	status, title := "ok", "Go broadcast OrderReceiptSent to browsers"
 	if a.events == nil {
 		status, title, ev["error"] = "failed", "Go could not broadcast the event", "no broadcast sender configured"
-	} else if err := a.events(ctx, "demo.orders", "OrderReceiptSent", map[string]any{"order_id": id, "subject": subject, "from": "go"}); err != nil {
+	} else if err := a.events(ctx, "demo.orders", "OrderReceiptSent", map[string]any{"order_id": id, "from": "go"}); err != nil {
 		status, title, ev["error"] = "failed", "Go could not broadcast the event", err.Error()
 	}
 	job, perr := a.h.Queue().WithContext(ctx).Push("default", "order_completed", map[string]any{"order_id": id, "origin": "go", "kind": "order_pipeline"}).To("php").Do()
