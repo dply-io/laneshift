@@ -13,7 +13,7 @@ return [
         // ['path' => '/api/v2/*', 'lane' => 'rust', 'shadow' => true],
     ],
 
-    // Lane that serves every request no route matches (§29): php (default) | rust | go. Routes with an explicit lane keep it,
+    // Lane that serves every request no route matches: php (default) | rust | go. Routes with an explicit lane keep it,
     // so pin PHP-only routes with ['path' => '/admin*', 'lane' => 'php']. `php artisan laneshift:fallback rust` flips it live.
     'fallback_lane' => env('LANESHIFT_FALLBACK_LANE', 'php'),
     // 'php': retry a GET/HEAD once on PHP when the fallback lane answers 5xx or is unreachable.
@@ -22,10 +22,10 @@ return [
     // every unmatched route is safe to serve from any lane.
     'fallback_cookie' => null,
 
-    // Read #[Lane] / #[PinnedToPhp] attributes from controllers (ARCHITECTURE §31A). Explicit `routes` above win.
+    // Read #[Lane] / #[PinnedToPhp] attributes from controllers. Explicit `routes` above win.
     'attributes' => true,
 
-    // Dev/test only (§31): let `X-Laneshift-Force-Lane: php|rust|go` from a loopback peer pick the lane. Never on in production.
+    // Dev/test only: let `X-Laneshift-Force-Lane: php|rust|go` from a loopback peer pick the lane. Never on in production.
     'allow_force_lane' => (bool) env('LANESHIFT_ALLOW_FORCE_LANE', false),
 
     'shadow' => [
@@ -56,7 +56,7 @@ return [
     // Feature flags shared with the lanes live in this Laravel cache store (null = default); must be Redis for lanes to see them.
     'flags' => ['store' => env('LANESHIFT_FLAGS_STORE')],
 
-    // Proxy console (ARCHITECTURE §23). `token` is exported for the proxy and used by laneshift:top; null = loopback only.
+    // Proxy console. `token` is exported for the proxy and used by laneshift:top; null = loopback only.
     'console' => ['token' => env('LANESHIFT_CONSOLE_TOKEN')],
 
     // laneshift:suggest skips routes whose path (no leading /) matches any of these regexes.
@@ -69,7 +69,7 @@ return [
         'go_package' => 'models',
     ],
 
-    // Typed contracts (ARCHITECTURE §31B): laneshift:contracts:generate|diff|test.
+    // Typed contracts: laneshift:contracts:generate|diff|test.
     'contracts' => [
         'paths' => [app_path('Contracts')],          // directories scanned for #[Contract] classes
         'out' => base_path('contracts'),             // openapi.json + fixtures/
