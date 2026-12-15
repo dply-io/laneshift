@@ -126,6 +126,9 @@ func main() {
 	newMedia(r3, port).routes(mux)
 	(&parity{r2, laneshift.NewResponseCacheFromConfig(raw.Redis, raw.Config)}).routes(mux) // parity.go: search, api/v2, rcache, info, flags
 	newInertiaDemo(a).routes(mux)
+	sh, err := newShop(a) // shop.go: GET /shop, the Go lane's page of the mixed-lane shop
+	must(err)
+	sh.routes(mux)
 	a.proxyDemoRoutes(mux)
 	r3a, err := newRound3a(a, raw.Config)
 	must(err)

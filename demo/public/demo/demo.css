@@ -157,3 +157,11 @@ tr:last-child td{border-bottom:0}
 #cart-toast.show{opacity:1;transform:none;pointer-events:auto}#cart-toast b{color:var(--primary,#c6f432)}#cart-toast a{margin-left:6px;text-decoration:underline}
 .timeline{list-style:none;padding:0}.timeline li{overflow-wrap:anywhere}
 .pin-note{margin:.25rem 0 1rem}
+/* shop strip: which lane answered this page, and the whole flow (written by php, go and rust alike) */
+.shop-strip{border:1px solid var(--edge);border-radius:2px;padding:8px 12px;margin:0 0 16px;background:var(--secondary)}
+.shop-strip .strip-now{margin:0 0 8px;font-size:13px}
+.strip-flow{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.strip-flow .chip{font:500 11px/1.4 var(--font-mono);padding:4px 8px;border:1px solid var(--edge);border-radius:2px;color:var(--muted-foreground)}
+.strip-flow .chip.php{--c:var(--php)}.strip-flow .chip.rust{--c:var(--rust)}.strip-flow .chip.go{--c:var(--go)}
+.strip-flow .chip b{color:var(--c)}
+.strip-flow .chip[aria-current]{color:var(--foreground);border-color:var(--c);background:color-mix(in srgb,var(--c) 12%,transparent);box-shadow:0 0 8px color-mix(in srgb,var(--c) 35%,transparent)}

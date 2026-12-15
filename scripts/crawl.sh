@@ -64,7 +64,7 @@ check() {
   else ok "$path -> ${got:-?} /$re/"; fi
 }
 for p in home routes search export session cache queue models shadow ops edge bench doctor; do check "/demo/$p" php '<h1'; done
-check /shop php 'product'; check /cart php '.'
+check /shop go 'product'; check /cart rust 'shop-strip'; check /shop/routes php 'shop-strip'
 check '/search?q=lamp'                      rust 'lamp|Lamp'
 check '/lane/rust/session'                  rust "$EMAIL|user"
 check '/lane/go/session'                    go   "$EMAIL|user"

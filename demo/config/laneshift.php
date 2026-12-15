@@ -1,5 +1,8 @@
 <?php
 
+// The shop's path -> lane table; the strip every shop page shows renders from the same file (App\Support\ShopFlow).
+$shop = json_decode(file_get_contents(__DIR__.'/shop-flow.json'), true);
+
 return [
     'lanes' => [
         'rust' => ['url' => env('LANE_RUST_URL', 'http://127.0.0.1:7001')],
@@ -8,7 +11,8 @@ return [
 
     // First match wins; PHP is the fallback.
     'routes' => [
-        ['path' => '/search*', 'lane' => 'rust'],
+        // The mixed-lane shop: /shop go, /cart rust, the rest php; /search rust, /export go (config/shop-flow.json).
+        ...array_map(fn ($s) => ['path' => $s['rule'], 'lane' => $s['lane'], 'methods' => in_array('GET', $s['methods']) ? [...$s['methods'], 'HEAD'] : $s['methods']], $shop), // HEAD follows GET: the status bar asks the page's own URL with HEAD
         // Edge rate limit, enforced by the proxy against the same Redis keys Laravel's RateLimiter uses
         // (5 requests per 20 s per client IP). See the "Edge" demo page.
         // Canary (§21): PHP is stable, Go is the canary (one side of a canary must be php). The percent is changed live from the Canary demo page
@@ -27,7 +31,6 @@ return [
         ['path' => '/lane/rust/rcache/catalog', 'lane' => 'rust', 'methods' => ['GET'], 'cache' => ['ttl' => 60, 'tags' => ['products']]],
         ['path' => '/lane/rust/limited', 'lane' => 'rust', 'methods' => ['DELETE']], // the Rust lab's Reset button
         ['path' => '/lane/rust/*', 'lane' => 'rust', 'methods' => ['GET', 'HEAD', 'POST']],
-        ['path' => '/export/*', 'lane' => 'go', 'methods' => ['GET', 'POST']],
         // Canary (feature 21): 30% of /lane/go/ping goes to PHP instead, per request; the proxy rolls it back on errors.
         ['path' => '/lane/go/ping', 'lane' => 'go', 'canary' => ['percent' => 30, 'lane' => 'php', 'sticky' => 'none',
             'rollback' => ['max_error_rate' => 0.5, 'min_requests' => 20, 'window_seconds' => 30]]],

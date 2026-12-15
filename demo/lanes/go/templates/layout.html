@@ -1,0 +1,42 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="csrf-token" content="{{.CSRF}}">
+<meta name="color-scheme" content="dark light">
+<title>{{.Title}} · laneshift</title>
+<script>document.documentElement.classList.add('js');try{var t=localStorage.getItem('vitepress-theme-appearance');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="/demo/demo.css">
+<link rel="stylesheet" href="/shared/header.css">
+<link rel="stylesheet" href="/shared/highlight.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<!--lsh-->
+<main id="main">
+{{template "strip" .}}
+{{block "content" .}}{{end}}
+</main>
+<footer class="statusbar" role="status" aria-label="Lane and timing">
+  <div class="statusbar-in">
+    <span title="Lane that rendered this page"><span class="badge go" id="sb-lane">go</span> <span class="hide-s">built this page</span></span>
+    <span title="Time until the first byte of this page arrived: proxy hop plus the lane building the page">first byte <b class="ms" id="sb-ttfb">…</b></span>
+    <span class="hide-s" title="Time until the page and all its files finished loading">fully loaded <b class="ms" id="sb-load">…</b></span>
+    <span id="sb-last" class="push" aria-live="polite"><span class="mut">no lane calls yet</span></span>
+    <span class="hide-s"><kbd>t</kbd> theme</span>
+  </div>
+</footer>
+<script src="/demo/demo.js"></script>
+<script src="/shared/header.js" defer></script>
+<script src="/shared/highlight.js" defer></script>
+</body></html>{{end}}
+{{define "account"}}{{if .Email}}<span class="who-am-i">{{.Email}}</span>
+<form method="post" action="/logout"><input type="hidden" name="_token" value="{{.CSRF}}" autocomplete="off"> <button class="lsh-btn logout" type="submit">log out</button></form>
+{{else}}<a class="lsh-btn logout" href="/login">log in</a>{{end}}
+<a class="lsh-btn logout" href="/cart">{{.CartLabel}}</a>{{end}}
+{{define "strip"}}<aside class="shop-strip" data-lane="go" aria-label="Which lane answered this page">
+<p class="strip-now">This page: <span class="badge go">go</span> · <code>{{.Now.Label}}</code> · <a href="/shop/routes">all routes</a></p>
+<ol class="strip-flow">
+{{range .Chips}}<li class="chip {{.Lane}}"{{if eq .ID $.Now.ID}} aria-current="step"{{end}}><span>{{.Chip}}</span> <code>{{.Label}}</code> → <b>{{.Lane}}</b></li>
+{{end}}</ol>
+</aside>{{end}}

@@ -65,6 +65,23 @@ Writes (POST/PUT/DELETE) are never shadowed. Port them last, behind a [feature f
 ### 8. Ship it
 Run the same stack in containers with [`laneshift:compose`](/features/compose), and keep `laneshift:doctor` in your deploy script.
 
+## Worked example: the demo shop
+
+The demo shop at `/shop` is split by path, not per visitor: each path has one lane, every page says which lane answered it, and `/shop/routes` prints the table and the config behind it. The table lives in one file, `demo/config/shop-flow.json`; `config/laneshift.php` builds its routes from it and every lane renders the page strip from it, so the table, the routes and the strip cannot drift.
+
+| Path | Methods | Lane | Why |
+|---|---|---|---|
+| `/shop` | GET | `go` | The catalog reads the shared database; it needs no session to render |
+| `/shop/*` | GET | `php` | Product pages carry the CSRF token PHP issues for a new visitor |
+| `/cart/*` | POST | `php` | Cart writes need CSRF and write the Laravel session, then redirect back |
+| `/cart` | GET | `rust` | Reads the PHP session cart: the same session PHP just wrote |
+| `/checkout` | GET, POST | `php` | Login, CSRF and the order write |
+| `/order/*` | GET | `php` | Shows the order PHP saved and the queue job's steps |
+| `/search*` | GET | `rust` | A read-only endpoint, the hot path moved first |
+| `/export/*` | GET, POST | `go` | Streams large files without holding a PHP worker |
+
+A visitor goes catalog (Go), product (PHP), add to cart (PHP), cart (Rust), checkout (PHP), order (PHP). The cart is one Laravel session value that PHP writes and Rust reads ([Sessions](/features/sessions)); the rules are the [route map](/features/route-map) syntax above.
+
 ## How it works
 
 ```

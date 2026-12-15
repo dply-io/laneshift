@@ -93,8 +93,8 @@
             "key": "shop",
             "group": "routing",
             "title": "Shop",
-            "desc": "Plain PHP pages.",
-            "see": "Browse, add to cart, check out; the order page then shows the queue job on the shared queue.",
+            "desc": "One shop, three lanes: catalog in Go, cart in Rust, the rest in PHP.",
+            "see": "Browse (Go), add to cart (PHP), see the cart (Rust), check out; the order page then shows the queue job on the shared queue.",
             "href": "/shop",
             "lanes": [
                 "php",

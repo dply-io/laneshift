@@ -60,11 +60,11 @@ if grep -rniE "x-served-by|data\.lane" "$HERE"/demo/resources/views/demo "$HERE"
 else ok "demo pages read only X-Laneshift-Lane"; fi
 # the status-bar badge asks the page's own URL with HEAD: the proxy must route HEAD to the same lane that renders it
 pk shop
-for l in rust go php; do
-  got=$(curl -s -I -m 10 -b "$J" "$BASE/lane/$l/shop" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-laneshift-lane"{print $2}')
-  PL=$l; [ "$got" = "$l" ] && ok "HEAD /lane/$l/shop -> $l" || bad "HEAD /lane/$l/shop answered by '${got:-none}', want $l"
-  check GET "/lane/$l/shop" "$l" 200 'laneshift'
-  check GET "/lane/$l/cart" "$l" 200 'laneshift'
+for want in '/shop go' '/cart rust' '/shop/routes php' '/checkout php'; do
+  set -- $want
+  got=$(curl -s -I -m 10 -b "$J" "$BASE$1" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-laneshift-lane"{print $2}')
+  PL=$2; [ "$got" = "$2" ] && ok "HEAD $1 -> $2" || bad "HEAD $1 answered by '${got:-none}', want $2"
+  check GET "$1" "$2" 200 'laneshift'
 done
 
 # ---- route-map routes (the proxy decides; the page shows the lane that answered) ----
@@ -104,7 +104,7 @@ done
 for l in php rust go; do
   for k in routes console doctor ops; do pk $k; check GET "/lane/$l/info?path=/search" $l 200 '"route_for"'; done
   pk routes
-  for want in '/search rust' '/export/products.csv go' '/shop php' '/lane/go/session go' '/lane/rust/session rust'; do
+  for want in '/search rust' '/export/products.csv go' '/shop go' '/cart rust' '/lane/go/session go' '/lane/rust/session rust'; do
     set -- $want; get "$BASE/lane/$l/info?path=$1" >/dev/null
     PL=$l; [ "$(python3 -c 'import json;print(json.load(open("'$T'/body"))["route_for"]["lane"])')" = "$2" ] && ok "routes: $l's own matcher sends $1 to $2" || bad "routes: $l's own matcher sends $1 to $(jqs route_for lane), want $2"
   done
