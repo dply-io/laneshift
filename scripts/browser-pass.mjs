@@ -9,7 +9,7 @@ const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } })
 const page = await ctx.newPage()
 if (!process.env.NOLOGIN) { await page.goto(BASE + '/login'); await page.fill('input[name=email]', 'demo@example.com'); await page.fill('input[name=password]', 'password')
 await Promise.all([page.waitForNavigation(), page.locator('form[action="/login"] button, main button[type=submit], main button').first().click()]) }
-const seen = new Set(), queue = (process.env.SEEDS || '/,/site/,/demo/home,/docs/,/docs/icons,/docs/playground,/shop,/cart,/lane/php/shop,/lane/rust/shop,/lane/go/shop,/lane/rust/cart,/lane/go/cart,/lane/go/round2,/lane/rust/inertia,/lane/go/inertia').split(','), bad = []
+const seen = new Set(), queue = (process.env.SEEDS || '/,/site/,/demo/home,/docs/,/docs/playground,/shop,/cart,/lane/php/shop,/lane/rust/shop,/lane/go/shop,/lane/rust/cart,/lane/go/cart,/lane/go/round2,/lane/rust/inertia,/lane/go/inertia').split(','), bad = []
 const skip = u => /\/(logout)|__laneshift\/(stream|console)|\/lane\/(rust|go)\/(sse|ws)|\.(csv|json|png|svg|jpg|ico|css|js|xml|txt|webp)(\?|$)|\/storage\/|\/export\/|^\/demo\/(events|edge\/log)|\/rust-storage\/file/.test(u)
 let n = 0
 while (queue.length && n < 900) {

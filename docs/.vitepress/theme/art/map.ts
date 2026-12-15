@@ -20,7 +20,6 @@ export const PAGES: Record<string, PageArt> = {
   'send-jobs': { icon: 'cache' },
   'send-lane-files': { icon: 'export-config' },
   'reference/limits': { icon: 'rate-limit' },
-  icons: { icon: 'suggest' },
   'reference/commands': { icon: 'dev' },
   'reference/rust': { icon: 'helper-rust' },
   'reference/go': { icon: 'helper-go' },

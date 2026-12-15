@@ -38,7 +38,7 @@ const group = (icon, label) => `<span class="ls-g" data-i="${icon}"></span>${lab
 
 // sidebar links by job: a feature's title comes from features.json, so an unknown slug fails the build
 const titles = Object.fromEntries(features.groups.flatMap((g) => g.features.map((f) => [f.slug, f.title])))
-const feat = (slug) => ({ text: titles[slug] ?? assert.fail(`no feature ${slug}`), link: `/features/${slug}` })
+const feat = (slug, text) => ({ text: text ?? titles[slug] ?? assert.fail(`no feature ${slug}`), link: `/features/${slug}` }) // text: a shorter sidebar label
 const page = (text, link) => ({ text, link })
 const job = (icon, label, items) => ({ text: group(icon, label), collapsed: true, items })
 
@@ -79,7 +79,7 @@ export default defineConfig({
       ]},
       job('route-map', 'Move a route', [
         page('Move a route', '/move-a-route'), page('New lanes', '/features/make-lane'), feat('route-map'), page('Dev server', '/features/dev'), feat('proxy'),
-        feat('validation'), feat('resources'), feat('inertia'), feat('livewire'), feat('contracts'), feat('streaming'),
+        feat('validation'), feat('resources'), feat('inertia'), feat('livewire'), feat('contracts', 'Typed endpoints'), feat('streaming'),
       ]),
       job('sessions', 'Share data', [
         feat('sessions'), feat('sanctum'), page('Cache, locks and queues', '/features/cache'), feat('models'), feat('storage'),
@@ -93,7 +93,7 @@ export default defineConfig({
       ]),
       { text: 'Reference', collapsed: true, items: [
         page('Commands', '/reference/commands'), page('Rust API', '/reference/rust'), page('Go API', '/reference/go'),
-        page('Helpers', '/reference/helpers'), page('Limits', '/reference/limits'), page('Compatibility & gotchas', '/compatibility'), page('Icons', '/icons'),
+        page('Helpers', '/reference/helpers'), page('Limits', '/reference/limits'), page('Compatibility & gotchas', '/compatibility'),
       ]},
     ],
     outline: false, // replaced by the sticky OutlineBar at the top of each page (theme/OutlineBar.vue)
