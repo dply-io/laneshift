@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -263,5 +264,22 @@ func TestSanctumSessionFallback(t *testing.T) {
 	// Guests stay guests.
 	if _, err := s.Authenticate(bearer("")); err != ErrUnauthenticated {
 		t.Fatalf("guest accepted: %v", err)
+	}
+}
+
+// Set by the Rust crate's tests: a token minted by Rust::create_token must be accepted here.
+func TestSanctumAcceptsRustMintedToken(t *testing.T) {
+	path, tok := os.Getenv("LANESHIFT_RUST_TOKEN_DB"), os.Getenv("LANESHIFT_RUST_TOKEN")
+	if path == "" || tok == "" {
+		t.Skip("run from the Rust crate's sanctum test")
+	}
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	at, err := NewSanctum(db).Authenticate(bearer(tok))
+	if err != nil || at.Name != "from-rust" || !at.Can("read") || at.Can("write") {
+		t.Fatalf("%+v %v", at, err)
 	}
 }

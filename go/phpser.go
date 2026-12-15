@@ -16,10 +16,12 @@ type Array struct {
 }
 
 // Object is a decoded PHP object (O:...). Properties keep their mangled-name
-// prefix stripped (private/protected markers removed).
+// prefix stripped (private/protected markers removed); Raw keeps the original
+// keys, in order, so a session rewrite can put the markers back.
 type Object struct {
 	Class string
 	Props *Array
+	Raw   []any
 }
 
 // Get looks up a key (string or integer) in the array.
@@ -191,6 +193,7 @@ func (p *phpParser) value() (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		raw := append([]any(nil), arr.Keys...)
 		for i, k := range arr.Keys { // strip \0*\0 / \0Class\0 mangling
 			if ks, ok := k.(string); ok && strings.HasPrefix(ks, "\x00") {
 				if j := strings.IndexByte(ks[1:], 0); j >= 0 {
@@ -198,7 +201,7 @@ func (p *phpParser) value() (any, error) {
 				}
 			}
 		}
-		return &Object{Class: class, Props: arr}, nil
+		return &Object{Class: class, Props: arr, Raw: raw}, nil
 	}
 	return nil, fmt.Errorf("%w: unsupported type %q", errPHPSyntax, t)
 }

@@ -57,7 +57,6 @@ Everything else is below, one section per feature.
 
 - Lanes read the `redis` and `database` stores only. `file`, `cookie`, `array`, `dynamodb` and `memcached` are not supported. [Compatibility](/compatibility#sessions)
 - The `database` store also needs `DATABASE_URL`. [Sessions](/features/sessions)
-- A Go lane cannot flash validation errors into a JSON session. It returns an error. [Compatibility](/compatibility#sessions)
 - A lane needs the same `APP_KEY` and any `APP_PREVIOUS_KEYS`. Rotating keys in only one place logs everyone out of the lane. [Compatibility](/compatibility#sessions)
 - `SESSION_PATH` and `SESSION_DOMAIN` must cover the lane routes. [Compatibility](/compatibility#sessions)
 - With `AuthenticateSession`, the password check is one query per logged-in request and needs `DATABASE_URL`. [Sessions](/features/sessions)
@@ -115,7 +114,6 @@ Everything else is below, one section per feature.
 
 ## Sanctum token auth
 
-- The Rust crate only reads tokens. It has no `create_token` or `revoke`. [Sanctum](/features/sanctum#minting-from-a-lane)
 - The exporter does not write a `sanctum` section yet. Set it in code, because `export-config` rewrites a hand-edited `config.json`. [Sanctum](/features/sanctum#configuration)
 - A token gives a user only when `tokenable_type` equals the configured user model. Tokens for other models never count as a user in Rust. [Sanctum](/features/sanctum), [Sanctum](/features/sanctum#sessions-and-tokens-together)
 - In Go the session fallback is off until you set `s.Sessions` and `s.StatefulDomains`. Unsafe methods also need a valid CSRF token. [Sanctum](/features/sanctum#sessions-and-tokens-together)
@@ -156,7 +154,6 @@ Everything else is below, one section per feature.
 
 - Not implemented: scroll props, live props, `rescue`, `preserveBigIntegers`, SSR, devtools and the previous-url store. [Inertia](/features/inertia#not-implemented)
 - Session writes need the Redis session driver. With the database driver reads work and writes return an error. [Inertia](/features/inertia#session-flash-and-errors)
-- A Go lane cannot write `errors` into a JSON session. Objects other than `errors` are not round-tripped. [Inertia](/features/inertia#session-flash-and-errors)
 - `X-Inertia-Version` is compared on GET only. [Inertia](/features/inertia#protocol)
 - Run the lane from your Laravel app folder, so it finds `public/build/manifest.json`. [Inertia](/features/inertia)
 

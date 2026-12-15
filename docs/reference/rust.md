@@ -52,9 +52,9 @@ let ls = laneshift::Laneshift::connect(cfg).await?;              // Redis and th
 |---|---|
 | `Auth` | `Session(Session)`, `Token(AccessToken)`, `Guest`; `user_id()`, `can(ability)`. |
 | `AccessToken` | `id`, `tokenable_type`, `tokenable_id`, `user_id: Option<i64>`, `name`, `abilities`, `can(ability)`. |
-| `sanctum::{bearer_token, hash_token, find_token}` | Header parsing, `sha256` hex, row lookup with Sanctum's expiry rules. |
+| `sanctum::{bearer_token, hash_token, find_token, create_token, revoke, revoke_all}` | Header parsing, `sha256` hex, row lookup with Sanctum's expiry rules, minting and deleting tokens. |
 
-Read-only: there is no `create_token` or `revoke`. Config section `sanctum`: `expiration` (minutes or `null`), `track_last_used_at`, `table`, `user_model`, `users_table`.
+`ls.create_token(type, id, name, abilities, expires_at)` returns `("<id>|<plain>", AccessToken)`; `ls.revoke_token(id)` and `ls.revoke_all_tokens(type, id)` delete rows. Config section `sanctum`: `expiration` (minutes or `null`), `track_last_used_at`, `table`, `user_model`, `users_table`, `token_prefix`.
 
 ## Rate limiting ([page](/features/rate-limit))
 
