@@ -28,6 +28,11 @@ curl -i http://localhost:8080/__laneshift/health
 
 You get `200` once every lane is up.
 
+::: warning Common mistakes
+- **A lane cannot find `APP_KEY` or the cache prefix** — compose passes only the listed variables. Add the rest to the service's `environment:` by hand.
+- **Your edits to the compose files are gone** — existing files are kept without `--force`, so a re-run does not overwrite them.
+:::
+
 ## Try it
 
 Pick lanes and get the files `laneshift:compose` writes.

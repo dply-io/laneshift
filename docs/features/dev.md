@@ -14,6 +14,10 @@ php artisan laneshift:dev
 
 Open `http://127.0.0.1:8080`. Each log line starts with `[php]`, `[rust]`, `[go]` or `[proxy]`. Only lanes that a route uses are started.
 
+::: warning Common mistakes
+- **A lane did not start** — `laneshift:dev` only starts lanes that a route uses. Add a route that points at it. [Limits](/reference/limits#dev-server)
+:::
+
 ## Try it
 
 Filter the log by lane or follow one request id.

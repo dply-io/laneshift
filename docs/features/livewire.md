@@ -21,6 +21,11 @@ php artisan laneshift:doctor
 
 Look for `✔ Livewire routes stay on php`. In the browser, a `wire:click` request answers with `X-Laneshift-Pinned: livewire`.
 
+::: warning Common mistakes
+- **A Blade page with `<livewire:... />` goes to the wrong lane** — the router cannot see inside the view. List the page in `pins`. [The one case that is yours](#the-one-case-that-is-yours)
+- **A lane tries to dispatch a Livewire event or take an upload** — it cannot. Use a broadcast, and keep `WithFileUploads` on PHP. [Not covered](#not-covered)
+:::
+
 ## Try it
 
 Pick a set of routes, change the fallback lane, and see which requests stay on PHP.

@@ -31,6 +31,12 @@ curl -s -D - -o /dev/null "http://127.0.0.1:8080/search"
 
 `X-Laneshift-Lane` names the server that answered.
 
+::: warning Common mistakes
+- **`/api*` also catches `/apiary`** — glob `*` crosses `/`. Use `/api/*`. [Compatibility](/compatibility#other)
+- **Shadow does nothing behind Caddy, Nginx or Traefik** — their snippets cannot shadow requests. Use `laneshift-proxy`. [Caddy, Nginx, Traefik](#caddy-nginx-traefik)
+- **URLs use the wrong host** — configure Laravel's trusted proxies for `X-Forwarded-*`. [Compatibility](/compatibility#other)
+:::
+
 ## Try it
 
 Edit a route map and get the proxy, Caddy, Nginx and Traefik config.

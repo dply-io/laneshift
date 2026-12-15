@@ -46,6 +46,12 @@ curl -N http://127.0.0.1:8080/events
 
 You see `data: hello`.
 
+::: warning Common mistakes
+- **Other `Upgrade` values get `400`** — only a single `Upgrade: websocket` without a body is tunnelled. [Limits](/reference/limits#sse-and-websocket-passthrough)
+- **SSE arrives in one burst** — something in front buffers it, or PHP is not flushing. Send `X-Accel-Buffering: no`. [Limits](/reference/limits#sse-and-websocket-passthrough)
+- **A stream drops after 5 minutes of silence** — send keep-alives or raise `--stream-idle-timeout`. [Doctor troubleshooting](/features/doctor#troubleshooting)
+:::
+
 ## Try it
 
 Watch events and WebSocket frames pass through the proxy.

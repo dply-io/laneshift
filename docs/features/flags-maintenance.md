@@ -36,6 +36,11 @@ curl -i http://127.0.0.1:8080/search   # a lane route: 503
 php artisan up
 ```
 
+::: warning Common mistakes
+- **A lane flag never turns on** — the flag store is not Redis, or the cache prefix differs. Fix both, then run `export-config`. [Flags](#feature-flags)
+- **Go health returns `503` during `down`** — add `/__laneshift/*` to `Maintenance.Except`. [Maintenance](#maintenance-mode)
+:::
+
 ## Try it
 
 Roll a flag out to some users and put the app in maintenance.

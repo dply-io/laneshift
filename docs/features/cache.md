@@ -127,6 +127,11 @@ Queue: start your lane worker, then dispatch from PHP. Your handler runs once. A
 php artisan queue:failed
 ```
 
+::: warning Common mistakes
+- **Cache or queue calls fail from a lane** — Laravel's cache store and queue must both be Redis. Switch them. [Limits](/reference/limits#cache-locks-and-queues)
+- **Lane jobs never run, or a plain `queue:work` chokes on them** — give lane jobs their own queue and run a lane worker for it. [Queue bridge](#queue-bridge)
+:::
+
 ## Try it
 
 Race three lanes for one lock and follow a job through the queue.

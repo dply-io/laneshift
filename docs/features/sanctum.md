@@ -66,6 +66,11 @@ curl -i -H "Authorization: Bearer 7|Zk3..." http://127.0.0.1:8080/export/orders
 
 You get `200`, and `X-Laneshift-Lane` names your lane. Without the header you get `401`. A token without `export` gets `403`.
 
+::: warning Common mistakes
+- **`401` with a valid token** — `tokenable_type` differs from the configured model (check `Relation::morphMap()`), or the token expired. [Limits](/reference/limits#sanctum-token-auth)
+- **Expiry is judged wrong** — timestamps are compared in UTC. Keep `app.timezone` at UTC. [Limits](/reference/limits#sanctum-token-auth)
+:::
+
 ## Try it
 
 Take a Sanctum token apart and check its abilities and expiry.

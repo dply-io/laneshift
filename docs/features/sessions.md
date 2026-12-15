@@ -67,6 +67,12 @@ await fetch('/account', { method: 'POST', headers: { 'X-XSRF-TOKEN': token } }).
 
 You see your user id. Without the header you get `419`. Still a guest, or a `500`? Check `APP_KEY`, the key prefixes, and that you ran `export-config` since changing the session settings.
 
+::: warning Common mistakes
+- **Lane sees no user** — `APP_KEY` mismatch, wrong session store, or `SESSION_SERIALIZATION=json`. [Compatibility](/compatibility#sessions)
+- **Everyone is logged out of the lane** — keys were rotated in one place only. Match `APP_KEY` and `APP_PREVIOUS_KEYS`. [Compatibility](/compatibility#sessions)
+- **A login or logout route goes to a lane** — it never does. Those routes always stay in Laravel. [Login and logout](#login-and-logout-stay-in-laravel)
+:::
+
 ## Try it
 
 Encrypt a Laravel cookie, watch a lane read it, then break the CSRF token.

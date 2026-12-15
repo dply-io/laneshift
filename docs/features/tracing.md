@@ -41,6 +41,11 @@ curl -i http://127.0.0.1:8080/report      # any route of yours
 
 The answer has an `X-Laneshift-Request-Id` header. Search your logs for that value: it is in the proxy's access log and in the lane's log (in PHP, on any line your app logs during that request).
 
+::: warning Common mistakes
+- **No `trace_id` in lane logs** — scaffolded lanes have no tracing. Add the layer or middleware. [Limits](/reference/limits#tracing-and-json-logs)
+- **Spans are missing in Go** — Go exports only sampled spans, and drops new ones when its queue of 2048 is full. [Limits](/reference/limits#tracing-and-json-logs)
+:::
+
 ## Try it
 
 Pick a request and see where its time went, lane by lane.

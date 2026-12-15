@@ -15,6 +15,10 @@ cd proxy && go build -o laneshift-bench ./cmd/bench
 
 The tool prints one line per measurement (requests per second, p50, p95, p99, errors) and ends with `wrote ../docs/bench/results.json`.
 
+::: warning Common mistakes
+- **The benchmark finds nothing** — it needs the proxy, the lanes and one endpoint in each lane. Route `/lane/{lane}/products` to the matching lane. [Full run](#full-run)
+:::
+
 ## Try it
 
 Chart the benchmark numbers per lane: p50, p95, p99 and requests per second.

@@ -37,6 +37,12 @@ curl -si http://127.0.0.1:8080/catalog | grep -i x-laneshift-cache    # HIT
 
 `BYPASS` means the answer could not be cached. The usual causes are Laravel's default `Cache-Control: private` and a session cookie. The full list is below.
 
+::: warning Common mistakes
+- **Every request says `BYPASS`** — a session cookie, `Set-Cookie`, `Authorization` or a body over 1 MiB stops caching. [Gotchas](#gotchas)
+- **A PHP route never caches** — it starts a session and Laravel sets a cookie. Keep it out of the `web` session middleware. [Gotchas](#gotchas)
+- **`forget_tag` finds nothing** — a prefix mismatch. Re-run `export-config` and look for a stray `CACHE_PREFIX` or `REDIS_PREFIX`. [Gotchas](#gotchas)
+:::
+
 ## Try it
 
 Load the cached catalog a few times and watch `X-Laneshift-Cache` go from `MISS` to `HIT`, then update a product and see the tag forgotten.

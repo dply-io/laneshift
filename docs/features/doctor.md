@@ -46,6 +46,12 @@ curl -i http://127.0.0.1:8080/__laneshift/health
 
 The proxy asks every lane. You get `503` if any lane is down.
 
+::: warning Common mistakes
+- **`502` from the proxy** — the lane is not running, or its URL or port differs from `lanes.*.url`. [Troubleshooting](#troubleshooting)
+- **Health returns `503`** — at least one lane's `/__laneshift/health` failed. Start that lane, then run doctor again.
+- **A config change is ignored** — invalid config is rejected and the old one kept. Check the proxy log, then send `SIGHUP`.
+:::
+
 ## Try it
 
 Break a setup on purpose and watch `laneshift:doctor` catch it.

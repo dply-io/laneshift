@@ -64,6 +64,12 @@ for i in $(seq 61); do curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1
 
 With a fresh counter you see 60 × `200` and 1 × `429`.
 
+::: warning Common mistakes
+- **Edge and PHP limits do not share a counter** — `--cache-prefix` must be Laravel's `cache.prefix` alone. [Limits](/reference/limits#shared-rate-limiting)
+- **Every client looks like one address** — the proxy keys on the TCP peer and ignores inbound `X-Forwarded-For`. Behind a load balancer that is the balancer. [Limits](/reference/limits#shared-rate-limiting)
+- **No limit applies** — the edge limit is off until you add `rate_limit` to the route, with integer `max` and `window`. [At the edge](#at-the-edge-in-the-proxy)
+:::
+
 ## Try it
 
 Hit one Redis counter from PHP, Rust and Go until you get a 429.

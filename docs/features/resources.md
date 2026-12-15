@@ -31,6 +31,11 @@ laneshift.WriteJSON(w, 200, page)
 
 Ask PHP and your lane for the same page and compare the answers. `data`, `links` and `meta` match.
 
+::: warning Common mistakes
+- **`paginate` returns the wrong rows** — it takes only the current page's rows and the total, and does not slice. Fetch that page yourself. [Gotchas](#gotchas)
+- **Cursor arguments in the wrong order** — Rust and Go order them differently. Check the signature in your lane. [Gotchas](#gotchas)
+:::
+
 ## Try it
 
 Page through the products and compare the three paginators.

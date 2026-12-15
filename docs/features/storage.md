@@ -28,6 +28,11 @@ bc.Event(ctx, []string{"orders"}, "OrderShipped", map[string]any{"id": 7}, "")
 
 `Storage::disk('uploads')->exists('reports/q3.csv')` is `true` in PHP after a lane saved the file. A browser listening with `Echo.channel('orders').listen('.OrderShipped', ...)` receives the lane's event.
 
+::: warning Common mistakes
+- **Local disk URL fails to verify** — in Rust give the disk an absolute `url` and verify the same URL you signed. [Gotchas](#gotchas)
+- **Upload gets no extension, or Go stores it as `application/octet-stream`** — only a few passive types are kept. Check the type yourself. [Accept an upload](#accept-an-upload)
+:::
+
 ## Try it
 
 Step through an S3 presigned URL and a Pusher auth signature and watch the real HMACs being built.

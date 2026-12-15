@@ -46,6 +46,11 @@ curl -si http://127.0.0.1:8080/users | grep -iE 'x-laneshift-lane|data-page'
 
 The lane is `rust` or `go`, and the page data is in the HTML. Then click to it in your app: it loads like any other Inertia page.
 
+::: warning Common mistakes
+- **Flash or errors do not stick on a lane** — session writes need the Redis session driver. With `database` they return an error. [Session, flash and errors](#session-flash-and-errors)
+- **A feature you expect is missing** — scroll props, live props, SSR and the previous-url store are not implemented. [Not implemented](#not-implemented)
+:::
+
 ## Try it
 
 Visit a page, change the asset version, and ask for only some props.

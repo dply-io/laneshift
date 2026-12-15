@@ -41,6 +41,11 @@ php artisan laneshift:contracts:test               # every lane, through the pro
 
 The second command prints one row per case. A `✘` shows the lane that answers differently.
 
+::: warning Common mistakes
+- **An int-backed enum in a path or query reads as a string in PHP** — Rust coerces it to an int, PHP does not. Use string enums there. [Honest limits](#honest-limits)
+- **A half-filled nested object passes** — a nullable or optional nested object softens its children's `required` to `sometimes`. [Honest limits](#honest-limits)
+:::
+
 ## Try it
 
 Edit a PHP endpoint description and see the JSON Schema, Rust and Go it generates.

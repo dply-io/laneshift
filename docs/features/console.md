@@ -36,6 +36,11 @@ php artisan laneshift:top --once
 
 It prints one snapshot and exits. Send a few requests first so there is something to count.
 
+::: warning Common mistakes
+- **The console is refused, even from your own machine** — a request with `X-Forwarded-For`, `Forwarded`, `X-Forwarded-Host` or `X-Real-IP` is refused. Set a token. [Access rules](#access-rules-in-detail)
+- **`/stats` or `/stream` says no with `?token=`** — those two never take the token in the URL. Send `Authorization: Bearer <token>`.
+:::
+
 ## Try it
 
 A simulated console: lane speed, route hits, canary and cache.

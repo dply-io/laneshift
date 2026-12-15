@@ -23,6 +23,10 @@ var post models.Post
 
 The command prints `Wrote ...` for each file. Open them: there is one struct per model.
 
+::: warning Common mistakes
+- **Your edits to a generated file vanish** — generated files are overwritten on each run. Do not edit them; change the model and re-run. [Limits](/reference/limits#model-import)
+:::
+
 ## Try it
 
 Paste a `CREATE TABLE` or a migration and get Rust and Go structs.

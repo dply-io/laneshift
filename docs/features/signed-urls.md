@@ -58,6 +58,11 @@ Signed link: open it and you get the file. Change one character of `42` or of th
 
 Crypt: encrypt `secret` in PHP (`php artisan tinker`), paste the result into your Rust or Go lane and decrypt it. You get `secret` back.
 
+::: warning Common mistakes
+- **A valid link is `Invalid` behind the proxy** — a signature over `http://` does not verify against `https://`. Trust `X-Forwarded-Proto` and `-Host`. [Gotchas](#signed-url-gotchas)
+- **Signatures differ from Laravel** — the key is the raw `APP_KEY` string, `base64:` prefix included. [Gotchas](#signed-url-gotchas)
+:::
+
 ## Try it
 
 Sign a link and break it, or paste a Crypt payload or a password hash.

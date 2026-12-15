@@ -108,6 +108,12 @@ php artisan laneshift:fallback status
 
 Then request a page your lane serves and no route lists. `X-Laneshift-Lane` names the fallback lane.
 
+::: warning Common mistakes
+- **The shadow report is empty** — the route lacks `shadow: true`, the request is not GET/HEAD, or the sample is too low. [Troubleshooting](/features/doctor#troubleshooting)
+- **A canary fails on a route** — it receives the original request unchanged, so both sides must answer that path. [How the canary works](#how-the-canary-works)
+- **A `404` did not fail over** — only 5xx and connection errors do. Writes are never retried. [Fallback lane](#how-the-fallback-lane-works)
+:::
+
 ## Try it
 
 Diff shadowed requests, slide a canary and flip the fallback lane.

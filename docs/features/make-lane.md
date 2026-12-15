@@ -57,6 +57,11 @@ curl -s -D - -o /dev/null "http://127.0.0.1:8080/reports/x"
 
 The response says `X-Laneshift-Lane: rust`.
 
+::: warning Common mistakes
+- **Flags or maintenance report `no redis url`** — set `REDIS_URL` in the lane's environment. [Before you start](/quick-start#before-you-start)
+- **A new lane has no tracing** — the scaffolds do not include it. Add the layer or middleware. [Tracing](/features/tracing)
+:::
+
 ## Try it
 
 Preview the `make:lane` files and rank which routes to move first.

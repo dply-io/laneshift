@@ -43,6 +43,11 @@ if errs != nil {
 
 Send a request with a bad email to the lane route. You get status `422` with `message` and `errors`, as Laravel would send.
 
+::: warning Common mistakes
+- **A Go-only rule passes in Rust** — `present`, `filled`, `declined` and `digits_between` are ignored there. [Validation rules](#rules)
+- **An empty string fails a rule** — empty strings are not `null` here. Normalise the JSON like Laravel's middleware does. [Gotchas](#gotchas)
+:::
+
 ## Try it
 
 Type some input and rules and see the messages and the 422 body.
