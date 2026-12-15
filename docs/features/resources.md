@@ -2,6 +2,12 @@
 
 Return lists and pages of results from a Rust or Go lane in the same JSON shape Laravel uses. Use it so your frontend cannot tell which one answered.
 
+::: info At a glance
+- **Does:** builds lists and pages of results in Laravel's JSON shape from Rust or Go.
+- **Need it when:** a list endpoint moves to a lane and the frontend must not notice.
+- **Start with:** `Resource::collection(rows)` in Rust or `laneshift.ResourceCollection(rows)` in Go, see [Wrap and paginate](#wrap-and-paginate).
+:::
+
 ## Do this
 
 ::: code-group

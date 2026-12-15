@@ -6,6 +6,12 @@ Move traffic to Rust or Go a little at a time. Shadow compares a lane with PHP o
 
 First: [Before you start](/quick-start#before-you-start).
 
+::: info At a glance
+- **Does:** moves traffic to a lane in steps: compare with PHP, then a small share, then a default lane.
+- **Need it when:** you want to prove a lane is right on real traffic before it takes over.
+- **Start with:** `'shadow' => true` on a route, see [Shadow requests](#shadow-requests).
+:::
+
 ## Do this
 
 ### Shadow requests
@@ -89,7 +95,17 @@ PHP answers every unlisted route by default. To change that:
 php artisan laneshift:shadow:report
 ```
 
-It shows each route's mismatches and timings.
+It shows each route's mismatches and timings. You should see something like this (numbers differ):
+
+```text
++-----------+-----+---------+-------+----------+----------+---------+---------+
+| route     | n   | status≠ | body≠ | lane p50 | lane p95 | php p50 | php p95 |
++-----------+-----+---------+-------+----------+----------+---------+---------+
+| /api/v2/* | 229 | 1       | 1     | 0        | 10       | 29      | 182     |
+| /api/v3/* | 100 | 0       | 0     | 0        | 1        | 20      | 29      |
++-----------+-----+---------+-------+----------+----------+---------+---------+
+2 diff(s)
+```
 
 **Canary.**
 
@@ -104,6 +120,13 @@ After a couple of seconds the response says `X-Laneshift-Canary: canary`. Set it
 
 ```bash
 php artisan laneshift:fallback status
+```
+
+You should see something like this (your lane and route count may differ):
+
+```text
+fallback lane: php (config php, live not set)
+29 route(s) pinned to php; failover: php
 ```
 
 Then request a page your lane serves and no route lists. `X-Laneshift-Lane` names the fallback lane.

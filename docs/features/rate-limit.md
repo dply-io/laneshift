@@ -2,6 +2,12 @@
 
 Count requests in one place, so a client cannot get a fresh limit by hitting a Rust or Go route.
 
+::: info At a glance
+- **Does:** counts requests in one shared place, so PHP and the lanes use the same limit.
+- **Need it when:** a route with a Laravel limit such as `throttle:api` moves to Rust or Go.
+- **Start with:** add the route to `'routes'`, then `php artisan laneshift:export-config`.
+:::
+
 ## Do this
 
 ::: code-group

@@ -2,6 +2,12 @@
 
 Take the app down or turn a feature on from PHP, and your Rust and Go routes follow.
 
+::: info At a glance
+- **Does:** makes `php artisan down` and your feature flags apply to Rust and Go routes too.
+- **Need it when:** you take the app down for work, or roll a feature out to a share of users.
+- **Start with:** `php artisan laneshift:flags set new-checkout 25`, see [Feature flags](#feature-flags).
+:::
+
 ## Do this
 
 ::: code-group

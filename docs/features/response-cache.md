@@ -2,6 +2,12 @@
 
 The proxy keeps a copy of a page and answers the next visitor without calling your app. Use it for public pages that are slow to build and change rarely.
 
+::: info At a glance
+- **Does:** lets the proxy keep a copy of a page and answer the next visitor without calling your app.
+- **Need it when:** a public page is slow to build and rarely changes.
+- **Start with:** turn it on for a route, then `php artisan laneshift:export-config`, see [Cache a route](#cache-a-route).
+:::
+
 ## Do this
 
 First: [Before you start](/quick-start#before-you-start).

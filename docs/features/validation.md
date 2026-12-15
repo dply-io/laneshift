@@ -2,6 +2,12 @@
 
 Check input in a Rust or Go lane with the same rules you write in Laravel, and get the same error messages back. Use it when a route that accepts input moves to a lane.
 
+::: info At a glance
+- **Does:** checks input in Rust or Go with your Laravel rules and returns the same error messages.
+- **Need it when:** a route that takes input, like a form post, moves to a lane.
+- **Start with:** `Validator::make(input, rules)` in Rust, see [Validate a request](#validate-a-request).
+:::
+
 ## Do this
 
 ::: code-group

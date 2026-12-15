@@ -4,6 +4,12 @@
 
 Run one command to catch setup mistakes before your users do, and give each lane one health URL so you can see when it is down.
 
+::: info At a glance
+- **Does:** checks your setup for mistakes, and gives each lane one health URL.
+- **Need it when:** something seems off, or you want to know a lane is down before users do.
+- **Start with:** `php artisan laneshift:doctor`, see [Doctor](#doctor).
+:::
+
 ## Do this
 
 ### Doctor
@@ -37,6 +43,22 @@ mux.HandleFunc("/__laneshift/health", func(w http.ResponseWriter, r *http.Reques
 ## Check it works
 
 Doctor: a healthy setup ends with `All good`. Stop a lane and run it again: that lane gets a `✘` and the command exits non-zero.
+
+You should see:
+
+```text
+✔ config valid
+✔ APP_KEY present
+✔ session driver 'redis' supported
+✔ table failed_jobs
+✔ table migrations
+✔ contracts generated files in sync
+✔ lane rust health (http://127.0.0.1:7001)
+✔ lane go health (http://127.0.0.1:7002)
+✔ Livewire routes stay on php (5 pinned)
+✔ exported config.json in sync
+All good
+```
 
 Health:
 

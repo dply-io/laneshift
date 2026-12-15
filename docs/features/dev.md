@@ -2,6 +2,12 @@
 
 One command starts PHP, your lanes and the proxy, with all their output in one place. Use it for local work.
 
+::: info At a glance
+- **Does:** starts PHP, your lanes and the proxy together and shows their output in one place.
+- **Need it when:** you are working on the app on your own machine.
+- **Start with:** `php artisan laneshift:dev`
+:::
+
 ## Do this
 
 See [Before you start](/quick-start#before-you-start) (the proxy has to be built and on your `PATH`), then:

@@ -2,6 +2,12 @@
 
 Livewire pages keep running on PHP while your other routes move to Rust or Go. You do not have to do anything, except in the one case below.
 
+::: info At a glance
+- **Does:** keeps Livewire pages on PHP by themselves while your other routes move.
+- **Need it when:** a Blade page embeds a Livewire component such as `<livewire:stats />`.
+- **Start with:** add the page to `'pins'` in `config/laneshift.php`, then `php artisan laneshift:export-config`.
+:::
+
 ## Do this
 
 If a Blade page embeds a component (`<livewire:stats />`), pin that page to PHP, then run `php artisan laneshift:export-config`:
@@ -20,6 +26,22 @@ php artisan laneshift:doctor
 ```
 
 Look for `✔ Livewire routes stay on php`. In the browser, a `wire:click` request answers with `X-Laneshift-Pinned: livewire`.
+
+The doctor prints (your lane lines and pin count may differ):
+
+```text
+✔ config valid
+✔ APP_KEY present
+✔ session driver 'redis' supported
+✔ table failed_jobs
+✔ table migrations
+✔ contracts generated files in sync
+✔ lane rust health (http://127.0.0.1:7001)
+✔ lane go health (http://127.0.0.1:7002)
+✔ Livewire routes stay on php (5 pinned)
+✔ exported config.json in sync
+All good
+```
 
 ::: warning Common mistakes
 - **A Blade page with `<livewire:... />` goes to the wrong lane** — the router cannot see inside the view. List the page in `pins`. [The one case that is yours](#the-one-case-that-is-yours)

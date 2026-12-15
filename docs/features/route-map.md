@@ -2,6 +2,12 @@
 
 List the routes you want Rust or Go to serve; PHP keeps the rest.
 
+::: info At a glance
+- **Does:** names which routes Rust or Go serve, while PHP keeps all the others.
+- **Need it when:** you are ready to move your first route, or the next one.
+- **Start with:** list the routes in `config/laneshift.php`, then `php artisan laneshift:export-config`.
+:::
+
 ## Do this
 
 ::: code-group

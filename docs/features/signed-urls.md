@@ -4,6 +4,12 @@ A signed link lets someone open one thing without logging in, and stops working 
 
 All lanes use the same `APP_KEY` (see [Before you start](/quick-start#before-you-start)).
 
+::: info At a glance
+- **Does:** makes signed links that every lane can check, and lets lanes read Laravel's encrypted values and hashes.
+- **Need it when:** you send download or email-confirm links, or share cookies and logins outside PHP.
+- **Start with:** `URL::temporarySignedRoute(...)`, see [Signed links](#signed-links).
+:::
+
 ## Do this
 
 ### Signed links

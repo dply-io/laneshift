@@ -2,6 +2,12 @@
 
 Generate Rust and Go structs from your Eloquent models, so you do not type them twice.
 
+::: info At a glance
+- **Does:** reads your Eloquent models and writes matching Rust and Go structs.
+- **Need it when:** a lane reads the same tables and you do not want to type each model twice.
+- **Start with:** `php artisan laneshift:models`
+:::
+
 ## Do this
 
 ::: code-group

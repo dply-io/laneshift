@@ -2,6 +2,12 @@
 
 Run PHP, your lanes, Redis and the proxy together in Docker, for development.
 
+::: info At a glance
+- **Does:** writes a compose file that starts PHP, your lanes, Redis and the proxy as containers.
+- **Need it when:** you want the whole stack in Docker for development.
+- **Start with:** `php artisan laneshift:compose`
+:::
+
 ## Do this
 
 ::: code-group

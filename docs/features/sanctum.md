@@ -2,6 +2,12 @@
 
 Your API clients keep their Sanctum tokens when you move a route to Rust or Go.
 
+::: info At a glance
+- **Does:** lets a Rust or Go lane accept the Sanctum tokens your API clients already hold.
+- **Need it when:** an API route with token login moves to a lane.
+- **Start with:** add the route to `'routes'`, then `php artisan laneshift:export-config`.
+:::
+
 ## Do this
 
 First: [Before you start](/quick-start#before-you-start).

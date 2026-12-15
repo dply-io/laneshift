@@ -4,6 +4,12 @@ Share cached values and locks between PHP, Rust and Go, and hand slow work to a 
 
 First: [Before you start](/quick-start#before-you-start) (shared keys and the export).
 
+::: info At a glance
+- **Does:** lets PHP, Rust and Go read the same cached values and locks, and pass jobs through your Redis queue.
+- **Need it when:** a lane must see what PHP cached, or slow work should leave PHP.
+- **Start with:** `Cache::put('report:42', $data, 600)`, see [Cache and locks](#cache-and-locks).
+:::
+
 ## Do this
 
 ### Cache and locks

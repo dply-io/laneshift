@@ -2,6 +2,12 @@
 
 Put PHP, Rust and Go behind one address, so visitors never see which one answered.
 
+::: info At a glance
+- **Does:** sends each request to PHP, Rust or Go from one address, using your route map.
+- **Need it when:** more than one lane serves your app and visitors should see a single site.
+- **Start with:** `laneshift-proxy --listen 127.0.0.1:8080 --config storage/laneshift/config.json --php http://127.0.0.1:8000`
+:::
+
 ## Do this
 
 First: [Before you start](/quick-start#before-you-start).

@@ -2,6 +2,12 @@
 
 Live updates (server-sent events) and WebSockets pass through the proxy. Use it when a page should get data the moment it happens.
 
+::: info At a glance
+- **Does:** passes server-sent events and WebSockets through the proxy without breaking them.
+- **Need it when:** a page should get data the moment it happens.
+- **Start with:** route the path to a lane, for example `['path' => '/events*', 'lane' => 'rust']`.
+:::
+
 ## Do this
 
 Route the path like any other:

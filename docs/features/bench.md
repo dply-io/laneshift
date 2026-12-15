@@ -2,6 +2,12 @@
 
 This measures one endpoint in PHP, Rust and Go on your own machine. Use it to see whether moving a route is worth it.
 
+::: info At a glance
+- **Does:** times the same endpoint in PHP, Rust and Go on your machine and saves the numbers.
+- **Need it when:** you are deciding whether a slow route is worth moving to another lane.
+- **Start with:** `cd proxy && go build -o laneshift-bench ./cmd/bench`
+:::
+
 ## Do this
 
 With the proxy and lanes running, and an endpoint at `/lane/{lane}/products` in each lane:

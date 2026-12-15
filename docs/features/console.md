@@ -2,6 +2,12 @@
 
 A live view of what each lane is doing right now: requests per second, speed and errors. Use it while you move routes.
 
+::: info At a glance
+- **Does:** shows each lane's requests per second, speed and errors, in a browser page or the terminal.
+- **Need it when:** you are moving routes and want to see right away how each lane copes.
+- **Start with:** `php artisan laneshift:top`
+:::
+
 ## Do this
 
 Open `http://127.0.0.1:8080/__laneshift/console` in a browser on the same machine, or use the terminal:
@@ -35,6 +41,27 @@ php artisan laneshift:top --once
 ```
 
 It prints one snapshot and exits. Send a few requests first so there is something to count.
+
+You should see something like this (numbers differ, route table trimmed):
+
+```text
+laneshift top  http://127.0.0.1:8080/__laneshift/stats  uptime 1h 07m 34s
+
++------+-----+--------+--------+--------+--------+----------+
+| lane | rps | p50    | p95    | p99    | errors | inflight |
++------+-----+--------+--------+--------+--------+----------+
+| go   | 0.0 | 0.0 ms | 0.0 ms | 0.0 ms | 0      | 0        |
+| php  | 0.0 | 0.0 ms | 0.0 ms | 0.0 ms | 36     | 0        |
+| rust | 0.0 | 0.0 ms | 0.0 ms | 0.0 ms | 3      | 0        |
++------+-----+--------+--------+--------+--------+----------+
+
++----------------------------+------+------+---------+-----------+-------------+
+| route                      | lane | hits | canary  | cache hit | shadow diff |
++----------------------------+------+------+---------+-----------+-------------+
+| /search*                   | rust | 3    | -       | -         | -           |
+| /demo/canary-live/hit      | php  | 0    | 0% go   | -         | -           |
+...
+```
 
 ::: warning Common mistakes
 - **The console is refused, even from your own machine** — a request with `X-Forwarded-For`, `Forwarded`, `X-Forwarded-Host` or `X-Real-IP` is refused. Set a token. [Access rules](#access-rules-in-detail)

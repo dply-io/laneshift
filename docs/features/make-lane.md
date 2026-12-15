@@ -2,6 +2,12 @@
 
 Get a starter Rust and Go server inside your app, find the routes worth moving first, and create a named lane for them.
 
+::: info At a glance
+- **Does:** adds starter Rust and Go servers, suggests which routes to move first, and makes a named lane.
+- **Need it when:** you have no lanes yet, or want a new lane for a few routes.
+- **Start with:** `php artisan laneshift:install`, see [Starter lanes](#starter-lanes).
+:::
+
 ## Do this
 
 ### Starter lanes

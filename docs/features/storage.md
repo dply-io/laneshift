@@ -2,6 +2,12 @@
 
 A Rust or Go lane can use the same files as Laravel and send the same live events. Use it for uploads, download links and push updates that should not go through PHP.
 
+::: info At a glance
+- **Does:** gives Rust and Go the same disks as Laravel, and lets them send the same live events.
+- **Need it when:** uploads, download links or push updates should not go through PHP.
+- **Start with:** `php artisan laneshift:export-config`
+:::
+
 ## Do this
 
 Run `php artisan laneshift:export-config` so the lanes get your disks and broadcast settings. Then save a file and send an event (for the shared keys, see [Before you start](/quick-start#before-you-start)):

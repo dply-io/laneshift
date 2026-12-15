@@ -4,6 +4,12 @@
 
 Your users log in once in PHP, and your Rust and Go routes know who they are.
 
+::: info At a glance
+- **Does:** lets Rust and Go routes read the login that PHP created, including the CSRF check.
+- **Need it when:** a route that needs a logged-in user moves to a lane.
+- **Start with:** add the route to `'routes'`, then `php artisan laneshift:export-config`.
+:::
+
 ## Do this
 
 ::: code-group

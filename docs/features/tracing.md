@@ -2,6 +2,12 @@
 
 Every request gets one id that shows up in the proxy's log and in each lane's log. Use it to follow a slow or failed request from start to end.
 
+::: info At a glance
+- **Does:** gives each request one id that appears in the proxy log and in every lane's log.
+- **Need it when:** a request is slow or fails and you need to follow it from start to end.
+- **Start with:** add the tracing middleware to each lane, such as `LaneshiftContext` in PHP.
+:::
+
 ## Do this
 
 The proxy does its part by itself. Add this to each lane:

@@ -2,6 +2,12 @@
 
 A Rust or Go lane can serve Inertia pages, using the same frontend as your Laravel app. Use it to move a slow page without rewriting the Vue or React side.
 
+::: info At a glance
+- **Does:** lets a Rust or Go lane answer Inertia page requests for your existing frontend.
+- **Need it when:** an Inertia page is slow and you do not want to rewrite its Vue or React code.
+- **Start with:** route the page to a lane, then render it there (see the code below).
+:::
+
 ## Do this
 
 Render the page from the lane you route it to:

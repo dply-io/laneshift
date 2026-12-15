@@ -77,6 +77,22 @@ curl http://127.0.0.1:8080/search   # answered by the lane that has the /search*
 curl http://127.0.0.1:8080/__laneshift/health
 ```
 
+`laneshift:doctor` should print:
+
+```text
+✔ config valid
+✔ APP_KEY present
+✔ session driver 'redis' supported
+✔ table failed_jobs
+✔ table migrations
+✔ contracts generated files in sync
+✔ lane rust health (http://127.0.0.1:7001)
+✔ lane go health (http://127.0.0.1:7002)
+✔ Livewire routes stay on php (5 pinned)
+✔ exported config.json in sync
+All good
+```
+
 The proxy's health endpoint aggregates every lane and returns 503 if any is down.
 
 ## Production proxy

@@ -2,6 +2,12 @@
 
 Describe once, in PHP, what an endpoint takes and returns. laneshift writes the matching Rust and Go code and checks that all three answer the same. Use it when the same endpoint exists in more than one lane.
 
+::: info At a glance
+- **Does:** turns one PHP description of an endpoint into Rust and Go code, and checks all three answer the same.
+- **Need it when:** the same endpoint lives in more than one lane.
+- **Start with:** write [the description](#the-description), then `php artisan laneshift:contracts:generate`.
+:::
+
 ## Do this
 
 Write the description (see [a full description](#the-description)), run `php artisan laneshift:contracts:generate`, then fill in the handler:
@@ -40,6 +46,12 @@ php artisan laneshift:contracts:test               # every lane, through the pro
 ```
 
 The second command prints one row per case. A `✘` shows the lane that answers differently.
+
+The first command prints:
+
+```text
+6 generated files up to date
+```
 
 ::: warning Common mistakes
 - **An int-backed enum in a path or query reads as a string in PHP** — Rust coerces it to an int, PHP does not. Use string enums there. [Honest limits](#honest-limits)
