@@ -124,6 +124,10 @@ func (d *inertiaDemo) page(w http.ResponseWriter, r *http.Request) {
 		Set("old", old).
 		Set("served_ms", float64(time.Since(t).Microseconds()/10)/100)
 	resp := d.in.Render(req, "Demo/Items", props)
+	if strings.HasPrefix(resp.Headers.Get("Content-Type"), "text/html") { // a full page load, not an Inertia visit: PHP renders the page
+		http.Redirect(w, r, "/demo/inertia", http.StatusFound)
+		return
+	}
 	d.in.Send(w, req, resp)
 }
 

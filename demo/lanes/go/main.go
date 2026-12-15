@@ -77,7 +77,7 @@ func main() {
 		helpers.WithDB(db),
 		helpers.WithLogs(io.MultiWriter(os.Stdout, logs)),
 		helpers.WithDownFile(downFile()),
-		helpers.WithMaintenanceExcept("/lane/go/round2", "/lane/go/maintenance*", "/lane/go/logs", "/__laneshift/*"),
+		helpers.WithMaintenanceExcept("/lane/go/maintenance*", "/lane/go/logs", "/__laneshift/*"),
 	)
 	must(err)
 	a := &app{db: db, h: h}

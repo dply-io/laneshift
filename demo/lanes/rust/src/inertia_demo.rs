@@ -35,8 +35,7 @@ fn inertia() -> &'static Inertia {
 }
 
 pub fn routes() -> Router<AppState> {
-    // /demo/inertia is the fallback-lane URL of the same page; its buttons call BASE
-    Router::new().route(BASE, get(page)).route("/demo/inertia", get(page)).route(&format!("{BASE}/items"), post(store))
+    Router::new().route(BASE, get(page)).route(&format!("{BASE}/items"), post(store))
 }
 
 fn origin(h: &HeaderMap) -> String {
@@ -99,6 +98,10 @@ async fn page(State(s): State<AppState>, uri: Uri, headers: HeaderMap) -> Respon
         .value("old", if old.as_object().is_some_and(|o| o.is_empty()) { json!({}) } else { old })
         .value("served_ms", (t.elapsed().as_secs_f64() * 100_000.0).round() / 100.0);
     let res = inertia().finish(&req, inertia().render(&req, "Demo/Items", props));
+    if res.headers.get("content-type").and_then(|v| v.to_str().ok()).is_some_and(|c| c.starts_with("text/html")) {
+        // a full page load, not an Inertia visit: PHP renders the page
+        return axum::response::Redirect::to("/demo/inertia").into_response();
+    }
     if let Err(e) = st.commit(&s.ls, &session.id, &res).await {
         eprintln!("inertia commit: {e}");
     }
