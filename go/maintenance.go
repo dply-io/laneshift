@@ -250,7 +250,8 @@ func (m *Maintenance) Middleware(next http.Handler) http.Handler {
 			http.Error(w, "Service Unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		if !down || m.excluded(r, d) {
+		// Like the Rust lane's ALWAYS list: health keeps answering while the app is down.
+		if !down || requestPath(r) == strings.Trim(HealthPath, "/") || m.excluded(r, d) {
 			next.ServeHTTP(w, r)
 			return
 		}

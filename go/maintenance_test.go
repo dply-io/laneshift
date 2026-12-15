@@ -228,3 +228,16 @@ func TestMaintenanceExclusionsCannotBeSmuggled(t *testing.T) {
 		t.Error("canonical form of an excluded path should be excluded")
 	}
 }
+
+// Rust (maintenance.rs ALWAYS) is the reference: /__laneshift/health passes while down, with no Except entry.
+func TestMaintenanceHealthAlwaysPasses(t *testing.T) {
+	m := &Maintenance{File: laravelDown(t, downPayload(nil))}
+	h := m.Middleware(okHandler)
+	for path, want := range map[string]int{"/__laneshift/health": 200, "/__laneshift/health/": 200, "/x/../__laneshift/health": 200, "/__laneshift/other": 503, "/search": 503} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		if rec.Code != want {
+			t.Errorf("%s: got %d want %d", path, rec.Code, want)
+		}
+	}
+}

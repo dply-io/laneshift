@@ -24,7 +24,7 @@ app(\Laneshift\Flags::class)->enabled('new-checkout', user: $request->user()?->i
 let on = laneshift::flag_enabled(&cfg, "new-checkout", "42").unwrap_or(false);
 ```
 ```go [Go]
-m := &laneshift.Maintenance{File: "/var/www/app/storage/framework/down", Except: []string{"/__laneshift/*"}}
+m := &laneshift.Maintenance{File: "/var/www/app/storage/framework/down"}
 handler := m.Middleware(mux)
 
 features := laneshift.NewFeatures(cache, "go")
@@ -44,7 +44,6 @@ php artisan up
 
 ::: warning Common mistakes
 - **A lane flag never turns on** — the flag store is not Redis, or the cache prefix differs. Fix both, then run `export-config`. [Flags](#feature-flags)
-- **Go health returns `503` during `down`** — add `/__laneshift/*` to `Maintenance.Except`. [Maintenance](#maintenance-mode)
 :::
 
 ## Try it
@@ -75,7 +74,7 @@ Lanes answer the way `PreventRequestsDuringMaintenance` does:
 1. `except` paths (and any you configure) pass. They are matched against the canonical path only, `*` matches anything.
 2. `/<secret>` sets the `laravel_maintenance` cookie (12 hours) and redirects to `/`; a valid cookie passes.
 3. Otherwise: `redirect`, the pre-rendered `template`, or `503` with `Retry-After` and `Refresh` from `--retry` and `--refresh`.
-4. An unreadable payload **fails closed** (503). The Rust `decide` and the scaffolded lanes always let `/__laneshift/health` through, with `"maintenance": true|false`; the Go middleware does not, so add `/__laneshift/*` to `Except` or mount `MountHealth` outside it, or the proxy and `laneshift:doctor` will see a down lane.
+4. An unreadable payload **fails closed** (503). The Rust `decide`, the Go middleware and the scaffolded lanes always let `/__laneshift/health` through, with no `Except` entry needed; the Rust and scaffolded answers carry `"maintenance": true|false`.
 
 ### Maintenance in your own server
 
@@ -104,7 +103,7 @@ func guarded(cache *laneshift.Cache, mux *http.ServeMux) http.Handler {
 	m := &laneshift.Maintenance{
 		File:   "/var/www/app/storage/framework/down", // empty disables the file driver
 		Cache:  cache,                                  // nil disables the cache driver
-		Except: []string{"/status*", "/__laneshift/*"}, // plus whatever the payload's `except` lists
+		Except: []string{"/status*"},                    // health always passes; plus whatever the payload's `except` lists
 	}
 	return m.Middleware(mux)
 }
@@ -180,7 +179,7 @@ func checkout(cache *laneshift.Cache) http.Handler {
 - The cache prefix must match. Lanes read `<redis connection prefix><cache.prefix>laneshift:feature:<name>`; see the prefix note in [rate limiting](/features/rate-limit#at-the-edge-in-the-proxy).
 - Guests are only ever on at 100%. Percentage rollouts need a user id.
 - `laneshift:flags` keeps an index of names in the cache so it can list them (`laneshift:feature-index`); lanes never read it. Flags written by hand are valid but do not show in `list`.
-- Go's `Require` answers `404`, not `403`, so an unreleased route looks like it does not exist.
+- Go's `Require` answers `404` on purpose, so an unreleased route looks like it does not exist. Laravel and the Rust crate have no flag gate to match; in Rust, call `flag_enabled` and return what you like.
 :::
 
 ::::
