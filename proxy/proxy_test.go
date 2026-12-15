@@ -131,6 +131,32 @@ func TestRoutingHeadersAndFallback(t *testing.T) {
 	}
 }
 
+func TestLaneEchoDoesNotDuplicateHeaders(t *testing.T) {
+	echo := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Laneshift-Request-Id", r.Header.Get("X-Laneshift-Request-Id"))
+		w.Header().Set("X-Laneshift-Lane", "x")
+		fmt.Fprint(w, "ok")
+	}
+	rust, php := lane("rust", echo), lane("php", echo)
+	defer rust.Close()
+	defer php.Close()
+	c, err := ParseConfig(cfgJSON(rust.URL, php.URL, `,"shadow":{"sample":0}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(NewProxy(c))
+	defer srv.Close()
+	resp, _ := get(t, srv.URL+"/search", "X-Laneshift-Request-Id", "abc")
+	for _, h := range []string{"X-Laneshift-Request-Id", "X-Laneshift-Lane"} {
+		if n := len(resp.Header.Values(h)); n != 1 {
+			t.Errorf("%s has %d values, want 1", h, n)
+		}
+	}
+	if resp.Header.Get("X-Laneshift-Lane") != "rust" || resp.Header.Get("X-Laneshift-Request-Id") != "abc" {
+		t.Errorf("proxy values lost: %v", resp.Header)
+	}
+}
+
 func TestBadGateway(t *testing.T) {
 	php := lane("php", func(w http.ResponseWriter, r *http.Request) {})
 	defer php.Close()

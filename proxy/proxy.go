@@ -272,6 +272,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if failable && resp.StatusCode >= 500 {
 				return errFailover
 			}
+			// the proxy already set these on the client response; a lane that echoes them would make a second value
+			for _, h := range []string{"X-Laneshift-Request-Id", "X-Laneshift-Trace-Id", "X-Laneshift-Lane"} {
+				resp.Header.Del(h)
+			}
 			tags := parseTags(resp.Header) // never reaches the client
 			if cc != nil {
 				p.cacheOnResponse(cc, route.Key, resp, tags)
