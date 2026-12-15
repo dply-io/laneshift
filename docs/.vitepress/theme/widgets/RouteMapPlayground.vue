@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 1. Same first-match-wins glob as Laneshift\RouteMap::match() and proxy/config.go (`*` = any chars incl. `/`).
+// Same first-match-wins glob as Laneshift\RouteMap::match() and proxy/config.go (`*` = any chars incl. `/`).
 import { computed, ref } from 'vue'
 import { globRe } from './kit/util'
 import { useLive, useServer } from './kit/live'
@@ -9,6 +9,7 @@ import { useLive, useServer } from './kit/live'
 const { st, call } = useLive()
 const real = ref<{ lane: string; status: number; ms: number; cache?: string; canary?: string } | null>(null)
 async function probeReal() {
+  fire.value++
   const p = (path.value.trim() || '/').replace(/^(?!\/)/, '/')
   const h = await call(p, { method: 'GET' }) // GET only: probing arbitrary paths with POST/PUT/DELETE would really run them
   real.value = h ? { lane: h.lane, status: h.status, ms: h.ms, cache: h.headers['x-laneshift-cache'], canary: h.headers['x-laneshift-canary'] } : null
@@ -53,6 +54,17 @@ const srv = useServer<{ match: { rule: number; lane: string } }>(() => '/lane/ph
 }))
 const decided = computed(() => (!srv.offline.value && srv.data.value?.match ? srv.data.value.match : { rule: route.value.i, lane: route.value.lane }))
 const send = () => fire.value++
+const tip = computed(() => {
+  if (!fire.value) return ''
+  const R = parsed.value.rules, d = decided.value, who = `${method.value} ${route.value.p}`
+  const lane = d.lane === 'php' ? 'PHP' : d.lane === 'rust' ? 'Rust' : 'Go'
+  let s = d.rule >= 0 ? `Your ${who} matches rule ${d.rule + 1} (${R[d.rule]?.path}), so ${lane} answers.` : `Your ${who} matches none of the rules, so it falls back to PHP.`
+  const miss = route.value.why.findIndex((w) => w === 'method')
+  if (d.rule < 0 && miss >= 0) s = `Your ${who} matches the path of rule ${miss + 1} (${R[miss].path}) but not its methods (${R[miss].methods?.join(', ')}), so it falls back to PHP.`
+  if (srv.error.value) s += ` The server check failed (${srv.error.value}), so this is the browser's own answer.`
+  if (real.value) s += ` The running proxy sent a real GET to ${real.value.lane} (status ${real.value.status}).`
+  return s
+})
 function usePreset(x: any) { method.value = x.m; path.value = x.p; preset.value = x.id; send() }
 function reset() { text.value = DEFAULT; method.value = 'GET'; path.value = '/search?q=lamp'; preset.value = ''; send() }
 const out = computed(() => `<?php\n// config/laneshift.php\nreturn [\n  'lanes' => [\n    'rust' => ['url' => 'http://127.0.0.1:7001'],\n    'go'   => ['url' => 'http://127.0.0.1:7002'],\n  ],\n  'routes' => [\n${parsed.value.rules.map((r) => `    ['path' => '${r.path}', 'lane' => '${r.lane}'${r.methods ? `, 'methods' => [${r.methods.map((m: string) => `'${m}'`).join(', ')}]` : ''}${r.shadow ? ", 'shadow' => true" : ''}],`).join('\n')}\n  ],\n];\n`)
@@ -60,17 +72,17 @@ const ann = computed(() => `${method.value} ${route.value.p} goes to ${decided.v
 </script>
 
 <template>
-  <WidgetFrame title="config/laneshift.php" :announce="ann" :live="st" @reset="reset">
+  <WidgetFrame title="Try a path against your rules" goal="Pick an example or type a path: the rule that matches first decides which lane (PHP, Rust or Go) answers. Edit the rules to change the answer." :announce="ann" :live="st" @reset="reset">
     <Presets v-model="preset" :items="presets" label="try" @pick="usePreset($event as any)" />
     <div class="wg-two">
-      <div>
+      <div style="min-width:0">
         <label class="wg-label" for="rm-rules">rules (path lane [METHODS] [shadow])</label>
         <CodeEdit id="rm-rules" v-model="text" lang="routes" rows="5" @input="send" />
         <p v-for="e in parsed.errors" :key="e" class="wg-bad wg-hint">{{ e }}</p>
       </div>
-      <div>
+      <div style="min-width:0">
         <span class="wg-label">first match wins</span>
-        <table style="width:100%;border-collapse:collapse">
+        <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">
           <tbody>
           <tr v-for="(r, i) in parsed.rules" :key="i" :data-lane="r.lane" :style="decided.rule === i ? 'background:color-mix(in srgb,var(--c) 10%,transparent);box-shadow:inset 2px 0 var(--c)' : ''">
             <td class="wg-dim" style="padding:5px 8px">{{ i + 1 }}</td><td><code>{{ r.path }}</code></td>
@@ -81,7 +93,7 @@ const ann = computed(() => `${method.value} ${route.value.p} goes to ${decided.v
             <td class="wg-dim" style="padding:5px 8px">∗</td><td><code>everything else</code></td><td class="wg-dim">*</td><td style="text-align:right;padding-right:8px"><LanePill lane="php" /></td>
           </tr>
           </tbody>
-        </table>
+        </table></div>
       </div>
     </div>
     <form class="wg-row" @submit.prevent="send">
@@ -102,10 +114,11 @@ const ann = computed(() => `${method.value} ${route.value.p} goes to ${decided.v
     <div class="wg-flow stack">
       <LaneBox lane="proxy" title="proxy" :sub="`${method} ${route.p}`" on />
       <PacketLine :lane="decided.lane" on :fire="fire" />
-      <div style="flex:2 1 0;display:grid;gap:6px;grid-template-columns:repeat(3,1fr)">
+      <div class="wg-lanes" style="flex:2 1 0">
         <LaneBox v-for="l in (['php', 'rust', 'go'] as const)" :key="l" :lane="l" :on="decided.lane === l" :off="decided.lane !== l" :sub="l === 'php' ? 'laravel' : l === 'rust' ? ':7001' : ':7002'" />
       </div>
     </div>
+    <Takeaway :text="tip" />
     <CodeOut :code="out" file="config/laneshift.php" copy-label="copy as config" />
   </WidgetFrame>
 </template>

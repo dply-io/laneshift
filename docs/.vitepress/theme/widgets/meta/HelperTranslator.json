@@ -1,1 +1,1 @@
-{ "title": "Helper-library translator", "feature": "Helper libraries", "link": "/reference/helpers", "blurb": "The same Laravel task in PHP, Rust and Go: pick a task, compare the calls." }
+{ "title": "Helper-library translator", "feature": "Helper libraries", "link": "/reference/helpers", "blurb": "Pick a common Laravel task and see the same code in PHP, Rust and Go, then run it on all three." }

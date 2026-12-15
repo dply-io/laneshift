@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Feature 31. Online: the PHP lane runs the real Reader, Generator and Differ over a copy of the demo's billing contract with the
+// Online: the PHP lane runs the real Reader, Generator and Differ over a copy of the demo's billing contract with the
 // picked edit applied (no submitted PHP is ever run). Offline (static hosting): lib/contractgen.mjs, a line-for-line port of those
 // classes checked byte-for-byte by scripts/contracts-golden.mjs, over a smaller contract you can edit freely.
 import { computed, ref } from 'vue'
@@ -65,7 +65,8 @@ type Finding = { level: string; op: string; message: string }
 const edit = ref('pristine')
 const srv = useServer<{ php: string; schema: string; rust: string; go: string; findings: Finding[]; breaking: boolean }>(() => `/lane/php/widgets/contracts?edit=${edit.value}`)
 const offline = srv.offline, server = srv.data
-function pickEdit(id: string) { edit.value = id; if (offline.value) text.value = presets.find((x) => x.id === id)!.f(DEFAULT) }
+const touched = ref(false)
+function pickEdit(id: string) { touched.value = true; edit.value = id; if (offline.value) text.value = presets.find((x) => x.id === id)!.f(DEFAULT) }
 
 const base = readModel(DEFAULT)
 const baseDoc = JSON.parse(openApiJson(base))
@@ -97,18 +98,28 @@ const tabs = computed(() => [
   { id: 'go', label: 'Go', lane: 'go', code: code.value.go },
   { id: 'diff', label: breaking.value ? 'breaking changes !' : 'breaking changes', code: report.value || (offline.value ? fix : wait) },
 ])
-const reset = () => { text.value = DEFAULT; edit.value = 'pristine'; tab.value = 'schema'; preset.value = '' }
+const reset = () => { touched.value = false; text.value = DEFAULT; edit.value = 'pristine'; tab.value = 'schema'; preset.value = '' }
+const tip = computed(() => {
+  if (!touched.value) return ''
+  if (offline.value && gen.value.error) return `The description has an error, so nothing was generated: ${gen.value.error}`
+  if (!offline.value && srv.error.value) return `The request failed: ${srv.error.value}`
+  if (!offline.value && !server.value) return ''
+  const f = findings.value, b = f.filter((x) => x.level === 'breaking')
+  const made = 'Generated a JSON Schema plus Rust and Go code from your description.'
+  if (b.length) return `${made} It breaks clients in ${b.length} way${b.length > 1 ? 's' : ''}, for example: ${b[0].message}`
+  return `${made} ` + (f.length ? `Compared with the saved version there ${f.length > 1 ? 'are ' + f.length + ' changes' : 'is 1 change'}, none of which break a client.` : 'It is identical to the saved version, so nothing changed.')
+})
 const ann = computed(() => (offline.value && gen.value.error ? 'the description has errors' : breaking.value ? 'breaking change detected' : 'generated'))
 </script>
 
 <template>
-  <WidgetFrame title="php artisan laneshift:contracts:generate" :live="srv.st.value" :announce="ann" @reset="reset">
+  <WidgetFrame title="Change an endpoint, see what it breaks" goal="Pick an edit, or change the PHP description yourself. The widget writes the Rust and Go code for it and tells you whether existing clients would break."  :live="srv.st.value" :announce="ann" @reset="reset">
     <Presets v-model="preset" :items="presets" label="edit" @pick="(p: any) => pickEdit(p.id)" />
     <div class="wg-two">
-      <div>
+      <div style="min-width:0">
         <template v-if="offline">
           <label class="wg-label" for="cg-src">description (PHP, attributes + typed classes)</label>
-          <CodeEdit id="cg-src" v-model="text" lang="php" rows="34" />
+          <CodeEdit id="cg-src" v-model="text" lang="php" rows="34" @input="touched = true" />
           <p v-if="gen.error" class="wg-bad wg-hint" style="white-space:pre-wrap">{{ gen.error }}</p>
         </template>
         <template v-else>
@@ -119,7 +130,8 @@ const ann = computed(() => (offline.value && gen.value.error ? 'the description 
         <p v-if="breaking" class="wg-bad wg-hint">Breaking against the committed schema: see the last tab. CI would fail here.</p>
         <p v-else-if="offline ? !gen.error : server" class="wg-hint">Compared with the committed schema: nothing that breaks a client.</p>
       </div>
-      <CodeOut v-model="tab" :tabs="tabs" copy-label="copy output" />
+      <div style="min-width:0;overflow-x:auto"><CodeOut v-model="tab" :tabs="tabs" copy-label="copy output" /></div>
     </div>
+    <Takeaway :text="tip" />
   </WidgetFrame>
 </template>

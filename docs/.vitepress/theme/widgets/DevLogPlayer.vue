@@ -32,16 +32,17 @@ const SCRIPT: L[] = [
 ]
 const COLORS = { php: 'php', rust: 'rust', go: 'go', proxy: 'proxy' } as const
 const { st, call } = useLive()
-const real = ref<L[] | null>(null), busy = ref(false)
+const real = ref<L[] | null>(null), busy = ref(false), failed = ref(''), sent = ref(0)
 const offline = computed(() => st.value.mode === 'simulated')
 const script = computed(() => real.value ?? (offline.value ? SCRIPT : []))
 async function tail() {
   busy.value = true; stop()
-  const ids = new Set<string>()
+  const ids = new Set<string>(); failed.value = ''
   for (const p of ['/search?q=a', '/api/v2/products', '/lane/rust/products', '/lane/go/products', '/lane/php/products', '/demo/session']) {
     const h = await call(p, { redirect: 'follow' })
     if (h?.headers['x-laneshift-request-id']) ids.add(h.headers['x-laneshift-request-id'].split(',')[0])
   }
+  sent.value = ids.size
   if (ids.size) {
     await new Promise((r) => setTimeout(r, 500)) // let the proxy and lanes write their lines
     const rows: { ts: number; lane: L['lane']; row: any }[] = []
@@ -52,6 +53,7 @@ async function tail() {
     real.value = rows.sort((a, b) => a.ts - b.ts).map(({ lane, row: r }) => ({ lane, t: JSON.stringify({ request_id: r.request_id, msg: r.msg, method: r.method, path: r.path, status: r.status, ms: r.duration_ms ?? r.ms, lane: r.lane }) }))
     hl.value = ''; shown.value = real.value.length // real lines show at once; replay animates them
   }
+  else if (!offline.value) failed.value = 'none of the test requests got an answer'
   busy.value = false
 }
 const shown = ref(0), playing = ref(false), speed = ref(1), on = ref({ php: true, rust: true, go: true, proxy: true }), hl = ref('')
@@ -78,11 +80,23 @@ function pick(p: any) {
   if (!playing.value && !shown.value) start()
 }
 const out = `# config/laneshift.php\n'dev' => [\n    'lanes' => [\n        'rust' => ['command' => 'cargo run', 'cwd' => base_path('lanes/rust')],\n        'go' => ['command' => 'go run .', 'cwd' => base_path('lanes/go')],\n    ],\n    'proxy' => ['command' => 'laneshift-proxy -config {config} -listen {listen} -php {php}', 'cwd' => base_path()],\n],\n\n$ php artisan laneshift:dev`
+const tip = computed(() => {
+  const n = script.value.length
+  if (hl.value) {
+    const m = script.value.slice(0, shown.value).filter((l) => reqId(l.t) === hl.value)
+    return `Following request ${hl.value.slice(0, 8)}: ${m.length} log line${m.length === 1 ? '' : 's'} from ${[...new Set(m.map((l) => l.lane))].join(' and ')}; the other requests are dimmed.`
+  }
+  if (failed.value) return `The request failed: ${failed.value}.`
+  if (!shown.value) return ''
+  const hid = shown.value - lines.value.length
+  const base = `Showing ${shown.value} of ${n} log lines` + (hid ? `; ${hid} hidden by your lane filter` : '') + '.'
+  return real.value ? `Sent ${sent.value} real requests. ${base}` : `${base} This is a recorded sample, not your stack.`
+})
 const ann = computed(() => `${shown.value} of ${script.value.length} log lines`)
 </script>
 
 <template>
-  <WidgetFrame title="php artisan laneshift:dev" :live="st" note="log lines from real requests, prefixed like laneshift:dev does" :announce="ann" @reset="reset">
+  <WidgetFrame title="Follow one request through the logs" goal="Each line is tagged with the part of the app that wrote it. Press play, hide lanes you do not care about, then click a ⌖ id to follow a single request from the proxy to the lane that answered."  :live="st" note="log lines from real requests, prefixed like laneshift:dev does" :announce="ann" @reset="reset">
     <Presets :items="offline ? presets : presets.filter((p) => p.id !== 'errors')" label="view" @pick="pick" />
     <div class="wg-row">
       <button v-if="!offline" type="button" class="wg-btn primary" :disabled="busy" @click="tail">{{ busy ? 'sending…' : 'send more requests and tail the logs' }}</button>
@@ -101,6 +115,7 @@ const ann = computed(() => `${shown.value} of ${script.value.length} log lines`)
         <span :class="isErr(l.t) ? 'wg-bad' : ''"> {{ l.t }}</span>
       </div>
     </div>
+    <Takeaway :text="tip" />
     <p class="wg-hint" style="margin:0">Click a ⌖ id to follow one request through proxy → lane (the proxy sets <code>X-Laneshift-Request-Id</code>, lanes log it).</p>
     <CodeOut :code="out" file="config/laneshift.php" copy-label="copy config" />
   </WidgetFrame>
