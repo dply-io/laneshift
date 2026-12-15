@@ -628,3 +628,38 @@ fn tags_header_is_the_contract_header() {
     laneshift::rcache::tag_response(&mut h, &["a", "b"]);
     assert_eq!(h["X-Laneshift-Cache-Tags"], "a,b");
 }
+
+#[tokio::test]
+async fn upload_options_limit_size_and_type_and_keep_markup_passive() {
+    use laneshift::storage::UploadOptions;
+    let mp = |data: &[u8]| {
+        let mut b = b"--b\r\nContent-Disposition: form-data; name=\"f\"; filename=\"x\"\r\n\r\n".to_vec();
+        b.extend_from_slice(data);
+        b.extend_from_slice(b"\r\n--b--\r\n");
+        b
+    };
+    let ct = "multipart/form-data; boundary=b";
+    let root = tmpdir("upload-opts");
+    let d = Disk::new("public", local_cfg(&root, "http://localhost/storage"), "", &[]).unwrap();
+    let png = [&b"\x89PNG\r\n\x1a\n"[..], &[0u8; 8]].concat();
+    let up = |o: UploadOptions, data: Vec<u8>| {
+        let d = &d;
+        async move { Upload::from_multipart_with(d, "u", ct, &mp(&data), "f", &o).await }
+    };
+    // defaults: unlimited, any type
+    assert!(up(UploadOptions::default(), png.clone()).await.unwrap().ends_with(".png"));
+    // oversize refused, exactly at the limit accepted
+    let max = |n| UploadOptions { max_size: Some(n), ..Default::default() };
+    assert!(up(max(png.len() as u64 - 1), png.clone()).await.is_err());
+    assert!(up(max(png.len() as u64), png.clone()).await.is_ok());
+    // disallowed type refused, allowed accepted
+    let only_png = UploadOptions { allowed_extensions: vec!["png".into()], ..Default::default() };
+    assert!(up(only_png.clone(), b"just text".to_vec()).await.is_err());
+    assert!(up(only_png.clone(), png.clone()).await.unwrap().ends_with(".png"));
+    // markup is stored as octet-stream: no extension, and an allow-list can never admit it
+    for html in ["<!doctype html><script>x()</script>", "  \n<svg onload=x()/>", "<?xml version=\"1.0\"?><a/>"] {
+        let p = up(UploadOptions::default(), html.as_bytes().to_vec()).await.unwrap();
+        assert_eq!(p.len(), "u/".len() + 40, "{html}: {p}");
+        assert!(up(UploadOptions { allowed_extensions: vec!["txt".into()], ..Default::default() }, html.as_bytes().to_vec()).await.is_err());
+    }
+}

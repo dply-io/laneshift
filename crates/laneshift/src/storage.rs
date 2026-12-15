@@ -409,6 +409,17 @@ pub struct Part {
 }
 
 pub struct Upload;
+
+/// Limits for [`Upload::from_multipart_with`] (Go's `Upload.MaxSize` and `Upload.AllowedExtensions`).
+#[derive(Debug, Clone, Default)]
+pub struct UploadOptions {
+    /// Refuse a file bigger than this many bytes; `None` = unlimited.
+    pub max_size: Option<u64>,
+    /// When non-empty, only these extensions (lower case, no dot, e.g. `"png"`) are accepted. The extension is the
+    /// one guessed from the content, so a file with no known type has the extension `""` and is refused.
+    pub allowed_extensions: Vec<String>,
+}
+
 impl Upload {
     pub fn parse(content_type: &str, body: &[u8]) -> Result<Vec<Part>> {
         let b = content_type
@@ -449,19 +460,36 @@ impl Upload {
 
     /// Like `$request->file($field)->store($dir, $disk)`: the file is stored under `dir` as a random 40-char name
     /// plus the extension guessed from the *content* (`guessExtension()`), never anything the client named.
-    /// Returns the stored path. The caller bounds the body size.
+    /// Returns the stored path. The caller bounds the body size; use [`Upload::from_multipart_with`] to limit the file.
     pub async fn from_multipart(disk: &Disk, dir: &str, content_type: &str, body: &[u8], field: &str) -> Result<String> {
+        Self::from_multipart_with(disk, dir, content_type, body, field, &UploadOptions::default()).await
+    }
+
+    /// [`Upload::from_multipart`] with a size limit and an extension allow-list. An oversize or disallowed file is an
+    /// error and nothing is written. Markup (HTML, SVG, XML) is stored as `application/octet-stream` with no extension.
+    pub async fn from_multipart_with(disk: &Disk, dir: &str, content_type: &str, body: &[u8], field: &str, opts: &UploadOptions) -> Result<String> {
         use rand::{distributions::Alphanumeric, Rng};
         let part = Self::parse(content_type, body)?
             .into_iter()
             .find(|p| p.name == field && p.filename.is_some())
             .ok_or_else(|| err(format!("no file in field [{field}]")))?;
-        let ext = guess_extension(&part.data);
+        if opts.max_size.is_some_and(|m| part.data.len() as u64 > m) {
+            return Err(err("uploaded file too large"));
+        }
+        let ext = if is_markup(&part.data) { "" } else { guess_extension(&part.data) };
+        if !opts.allowed_extensions.is_empty() && !opts.allowed_extensions.iter().any(|a| a == ext) {
+            return Err(err("uploaded file type not allowed"));
+        }
         let name: String = rand::thread_rng().sample_iter(Alphanumeric).take(40).map(char::from).collect();
         let path = normalize_path(&format!("{dir}/{name}{}", if ext.is_empty() { String::new() } else { format!(".{ext}") }))?;
         disk.put(&path, &part.data, PutOptions { content_type: Some(mime_for(ext).into()), ..Default::default() }).await?;
         Ok(path)
     }
+}
+
+/// Text that opens with a tag (HTML, SVG, XML) could run as a page if served; it is never kept as text.
+fn is_markup(b: &[u8]) -> bool {
+    b.strip_prefix(b"\xef\xbb\xbf").unwrap_or(b).trim_ascii_start().starts_with(b"<")
 }
 
 /// `UploadedFile::guessExtension()` for the types that matter: magic bytes, else `txt` for plain UTF-8 text.

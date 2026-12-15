@@ -36,7 +36,7 @@ bc.Event(ctx, []string{"orders"}, "OrderShipped", map[string]any{"id": 7}, "")
 
 ::: warning Common mistakes
 - **Local disk URL fails to verify** — in Rust give the disk an absolute `url` and verify the same URL you signed. [Gotchas](#gotchas)
-- **Upload gets no extension, or Go stores it as `application/octet-stream`** — only a few passive types are kept. Check the type yourself. [Accept an upload](#accept-an-upload)
+- **Upload gets no extension, or Go stores it as `application/octet-stream`** — only a few passive types are kept. Set `allowed_extensions` (Rust) or `AllowedExtensions` (Go) to refuse the rest. [Accept an upload](#accept-an-upload)
 :::
 
 ## Try it
@@ -118,8 +118,9 @@ mux.Handle("/storage/", disk)          // Disk.ServeHTTP serves a local disk
 $path = $request->file('avatar')->store('avatars', 'uploads');
 ```
 ```rust [Rust]
-// body: the raw request bytes you already limited; content_type: the request's Content-Type header
-let path = Upload::from_multipart(&disk, "avatars", content_type, &body, "avatar").await?;
+// body: the raw request bytes; content_type: the request's Content-Type header
+let opts = UploadOptions { max_size: Some(5 << 20), allowed_extensions: vec!["png".into(), "jpg".into()] };
+let path = Upload::from_multipart_with(&disk, "avatars", content_type, &body, "avatar", &opts).await?;
 ```
 ```go [Go]
 path, err := laneshift.Upload{
@@ -134,8 +135,8 @@ path, err := laneshift.Upload{
 Uploads are not trusted:
 
 * The client's file name and `Content-Type` are ignored. In Rust the extension and stored type come from the file's **content** (png, jpg, gif, webp, pdf, zip, or `txt` for plain text; anything else gets no extension), so a `.php` or `.html` name cannot reach the disk.
-* In Go the stored type comes from the extension (or the bytes) and only passive types (images, PDF, plain text, CSV, JSON, archives, audio, video) are kept; anything else, including HTML, SVG and any XML, is stored as `application/octet-stream`.
-* Go limits with `Upload.MaxSize` and `Upload.AllowedExtensions`. Rust has no such options: you bound the body size and check the type yourself (the demo accepts images only).
+* Text that starts with a tag (HTML, SVG, any XML) is stored as `application/octet-stream` with no extension, in both lanes. In Go the stored type comes from the extension (or the bytes) and only passive types (images, PDF, plain text, CSV, JSON, archives, audio, video) are kept.
+* Both lanes limit the file: Rust with `UploadOptions { max_size, allowed_extensions }` passed to `Upload::from_multipart_with`, Go with `Upload.MaxSize` and `Upload.AllowedExtensions`. A file that is too big or of another type is an error and nothing is written. In Rust the extension checked is the one guessed from the content, so a file of unknown type (extension `""`) is refused whenever a list is set.
 
 ### Broadcasting
 
@@ -215,12 +216,13 @@ err = laneshift.VerifyEventRequest(r, body, key, secret, time.Now())
 | `APP_KEY`, `APP_PREVIOUS_KEYS` | env | none | Sign and verify local temporary URLs |
 | `APP_URL` | env (Go) | none | Host prepended to local temporary URLs (`Storage.BaseURL`) |
 | `Upload.MaxSize`, `AllowedExtensions`, `MaxMemory` | Go struct fields | unlimited, any, 32 MiB | Upload limits |
+| `UploadOptions.max_size`, `allowed_extensions` | Rust struct fields | unlimited, any | Upload limits |
 
 ### Gotchas
 
 * Rust has no static `Storage::disk("s3")`: use `ls.disk("s3")` or `Storage::disk(&config, "s3")`. `temporary_url` takes a unix timestamp, Go takes a `time.Time`.
 * A local disk's signed URL covers the host. In Rust, give the disk an absolute `url` and verify the same URL you signed. In Go the signature covers the path and query, and `APP_URL` (or `Storage.BaseURL`) is only prepended.
-* `Upload::from_multipart` (Rust) takes the whole body in memory; the caller limits its size.
+* `Upload::from_multipart` (Rust) takes the whole body in memory; the caller still caps the request body, because `max_size` is checked after the body has been read.
 * S3: large `Put`s go out as a multipart upload (16 MiB threshold, 8 MiB parts, aborted if a part fails).
 * The Rust and Go presence user types are `PresenceUser` and `ChannelUser` respectively; `info` is omitted when empty.
 * Not in the wrapped helpers yet (see [helpers](/reference/helpers)), so there is no `[Helpers]` variant.

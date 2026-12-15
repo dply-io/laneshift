@@ -2,7 +2,7 @@
 //! Rule semantics follow `Illuminate\Validation\Validator` (implicit rules, `nullable`, `sometimes`, size by type,
 //! wildcards). Known ceilings: `date` understands ISO-like formats, not all of `strtotime`; `regex` uses the Rust
 //! `regex` crate (no look-around/backreferences); `email` is a pragmatic RFC 5322 subset; `unique`/`exists` bind
-//! numbers as numbers and everything else as text.
+//! numbers as numbers and everything else as text. An unknown rule panics in `make` (Go panics too; Laravel throws).
 use crate::Laneshift;
 use regex::{Regex, RegexBuilder};
 use serde_json::{json, Map, Value};
@@ -218,15 +218,29 @@ fn php_regex(spec: &str) -> Option<Regex> {
     b.build().ok()
 }
 
+const KNOWN: &[&str] = &[
+    "required", "nullable", "sometimes", "bail", "present", "filled", "string", "integer", "numeric", "boolean", "array", "email", "url", "uuid", "alpha", "alpha_num", "alpha_dash", "date",
+    "min", "max", "size", "between", "in", "not_in", "regex", "not_regex", "confirmed", "same", "different", "accepted", "declined", "digits", "digits_between", "exists", "unique",
+];
+
 fn ident_ok(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
 }
 
 impl Validator {
     /// `rules`: field (dot / `*` paths allowed) -> `"rule|rule:arg,arg"`, in the order errors should be reported.
+    /// Panics on a rule this lane does not know (Go does the same); use [`Validator::try_make`] to get an error instead.
     pub fn make<K: Into<String>, V: AsRef<str>>(input: Value, rules: impl IntoIterator<Item = (K, V)>) -> Self {
+        Self::try_make(input, rules).unwrap_or_else(|e| panic!("laneshift: {e}"))
+    }
+
+    /// Like [`Validator::make`], but an unknown rule is an `Err("validation rule \"x\" is not supported")`.
+    pub fn try_make<K: Into<String>, V: AsRef<str>>(input: Value, rules: impl IntoIterator<Item = (K, V)>) -> Result<Self, String> {
         let rules: Vec<(String, Vec<Rule>)> = rules.into_iter().map(|(k, v)| (k.into(), parse_rules(v.as_ref()))).collect();
-        Self { input, rules, db: None }
+        if let Some(r) = rules.iter().flat_map(|(_, rs)| rs).find(|r| !KNOWN.contains(&r.name.as_str())) {
+            return Err(format!("validation rule {:?} is not supported", r.name));
+        }
+        Ok(Self { input, rules, db: None })
     }
 
     /// Connection used by `exists` / `unique` (the lane's `DATABASE_URL`).
@@ -288,7 +302,7 @@ impl Validator {
             if matches!(r.name.as_str(), "nullable" | "sometimes" | "bail") {
                 continue;
             }
-            let implicit = matches!(r.name.as_str(), "required" | "accepted");
+            let implicit = matches!(r.name.as_str(), "required" | "accepted" | "declined" | "filled" | "present");
             if !implicit {
                 let blank = matches!(value, Some(Value::String(s)) if s.trim().is_empty());
                 if value.is_none() || blank || (nullable && value == Some(&Value::Null)) {
@@ -321,13 +335,9 @@ impl Validator {
         let text = || match v { Value::String(s) => Some(s.clone()), Value::Number(n) => Some(n.to_string()), _ => None };
         let param_num = |i: usize| arg(i).trim().parse::<f64>().ok();
         match r.name.as_str() {
-            "required" => match v {
-                Value::Null => false,
-                Value::String(s) => !s.trim().is_empty(),
-                Value::Array(a) => !a.is_empty(),
-                Value::Object(o) => !o.is_empty(),
-                _ => present,
-            },
+            "required" => present && required(v),
+            "present" => present,
+            "filled" => !present || required(v),
             "string" => v.is_string(),
             "array" => v.is_array() || v.is_object(),
             "boolean" => matches!(v, Value::Bool(_)) || matches!(v, Value::Number(n) if n.as_i64().is_some_and(|i| i == 0 || i == 1)) || matches!(v, Value::String(s) if s == "0" || s == "1"),
@@ -374,6 +384,8 @@ impl Validator {
             "same" => other(0).unwrap_or(&Value::Null) == v,
             "different" => r.args.iter().all(|p| get(&self.input, p).is_none_or(|o| o != v)),
             "accepted" => matches!(v, Value::Bool(true)) || matches!(v, Value::Number(n) if n.as_i64() == Some(1)) || matches!(v, Value::String(s) if ["yes", "on", "1", "true"].contains(&s.as_str())),
+            "declined" => matches!(v, Value::Bool(false)) || matches!(v, Value::Number(n) if n.as_i64() == Some(0)) || matches!(v, Value::String(s) if ["no", "off", "0", "false"].contains(&s.as_str())),
+            "digits_between" => text().is_some_and(|s| s.chars().all(|c| c.is_ascii_digit()) && param_num(0).zip(param_num(1)).is_some_and(|(a, b)| s.len() as f64 >= a && s.len() as f64 <= b)),
             "digits" => text().is_some_and(|s| s.chars().all(|c| c.is_ascii_digit()) && param_num(0).is_some_and(|n| s.len() as f64 == n)),
             "exists" => self.db_count(key, r, v, false).await.is_some_and(|n| n >= expected(v)),
             "unique" => self.db_count(key, r, v, true).await == Some(0),
@@ -400,7 +412,7 @@ impl Validator {
         values.retain(|x| seen.insert(x.to_string())); // same dedupe as `expected()`
         let ph = |i: usize| if *pg { format!("${i}") } else { "?".to_string() };
         let list = (1..=values.len()).map(ph).collect::<Vec<_>>().join(",");
-        // DISTINCT: duplicate rows for one submitted value must not make up for another value that matches nothing
+        // DISTINCT, like Laravel's `getMultiCount` (`whereIn(...)->distinct()->count($column)`)
         let mut sql = format!("SELECT COUNT(DISTINCT {column}) FROM {table} WHERE {column} IN ({list})");
         let ignore = if unique { r.args.get(2).filter(|i| !i.is_empty() && i.as_str() != "NULL") } else { None };
         if let Some(_) = ignore {
@@ -463,17 +475,32 @@ impl Validator {
             ("same", _) => "The :attribute field must match :other.",
             ("different", _) => "The :attribute field and :other must be different.",
             ("accepted", _) => "The :attribute field must be accepted.",
+            ("declined", _) => "The :attribute field must be declined.",
+            ("filled", _) => "The :attribute field must have a value.",
+            ("present", _) => "The :attribute field must be present.",
+            ("digits_between", _) => "The :attribute field must be between :min and :max digits.",
             ("digits", _) => "The :attribute field must be :digits digits.",
             ("unique", _) => "The :attribute has already been taken.",
             _ => "The :attribute field is invalid.",
         };
-        let (min, max) = if r.name == "between" { (arg(0), arg(1)) } else { (arg(0), arg(0)) };
+        let (min, max) = if matches!(r.name.as_str(), "between" | "digits_between") { (arg(0), arg(1)) } else { (arg(0), arg(0)) };
         m.replace(":attribute", &if implicit { attr.to_string() } else { display(attr) })
             .replace(":min", min)
             .replace(":max", max)
             .replace(":size", arg(0))
             .replace(":digits", arg(0))
             .replace(":other", &display(arg(0)))
+    }
+}
+
+/// `validateRequired` for a value that is present.
+fn required(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::String(s) => !s.trim().is_empty(),
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(o) => !o.is_empty(),
+        _ => true,
     }
 }
 
