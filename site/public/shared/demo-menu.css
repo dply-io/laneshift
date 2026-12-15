@@ -49,19 +49,12 @@
 .dm-chips{display:flex;flex-direction:column;gap:3px;position:relative;z-index:1;flex:none}
 .dm-panel .dm-chip,.dm-crumb .dm-chip{font:500 9px/1.1 var(--font-mono,monospace)}
 .dm-chip{display:inline-block;padding:2px 5px;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);border-radius:2px;background:color-mix(in srgb,var(--c) 9%,transparent);color:var(--c);font:500 9px/1.1 var(--font-mono,monospace);letter-spacing:.06em;text-transform:uppercase}
-.dm-chip.rust,.pill.rust{--c:var(--lane-rust)}.dm-chip.go,.pill.go{--c:var(--lane-go)}.dm-chip.php,.pill.php{--c:var(--lane-php)}
+.dm-chip.rust{--c:var(--lane-rust)}.dm-chip.go{--c:var(--lane-go)}.dm-chip.php{--c:var(--lane-php)}
 a.dm-chip:hover{background:color-mix(in srgb,var(--c) 22%,transparent)}
 .dm-chips:has(.dm-chip:nth-child(3)){flex-direction:row}
 
 /* footer: lane switch, serve everything, all demos */
 .dm-foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px 26px;padding:12px 22px;border-top:1px solid var(--border);background:color-mix(in srgb,var(--card) 70%,transparent)}
-.dm-pills,.dm-sa{display:inline-flex;align-items:center;gap:6px;font:500 10px var(--font-mono,monospace)}
-.dm-k{letter-spacing:.12em;text-transform:uppercase;color:var(--muted-foreground);margin-right:2px}
-.dm-foot .pill{display:inline-block;padding:4px 9px;border:1px solid color-mix(in srgb,var(--c) 50%,transparent);border-radius:999px;background:transparent;color:var(--c);font:500 11px/1 var(--font-mono,monospace);cursor:pointer;transition:background .15s}
-.dm-foot .pill:hover{background:color-mix(in srgb,var(--c) 16%,transparent)}
-.dm-foot .pill[aria-current],.dm-foot .pill[aria-pressed=true]{background:color-mix(in srgb,var(--c) 22%,transparent);font-weight:700}
-.dm-foot .pill:disabled{opacity:.5;cursor:wait}
-.dm-note{color:var(--muted-foreground);font-size:10px}
 .dm-all{margin-left:auto;font:500 11px var(--font-mono,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--signal-ink)}
 .dm-panel a:focus-visible,.dm-panel button:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-radius:2px}
 

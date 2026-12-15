@@ -28,33 +28,13 @@
   const ico = k => `<svg class="dm-ico iso" viewBox="0 0 64 54" aria-hidden="true"><g class="ic">${SYM[k] || ''}</g></svg>`
   const card = (p, cur, i) => `<div class="dm-card" style="--c:var(--lane-${p.lanes[0]});--i:${i}"><a class="dm-main" href="${p.href}"${cur === p ? ' aria-current="page"' : ''}>${ico(p.key)}<span><b>${esc(p.title)}</b><small>${esc(p.desc)}</small></span></a><span class="dm-chips">${chips(p)}</span></div>`
 
-  /* panel body: featured diagram + grouped cards + lane switch / serve-everything footer */
+  /* panel body: featured diagram + grouped cards + footer */
   function inner(d, ctx = {}) {
     let i = 0
     const cols = d.groups.map(g => { const ps = d.pages.filter(p => p.group === g.key); return ps.length ? `<section class="dm-group" data-g="${g.key}"><p class="dm-label">${esc(g.label)}</p>${ps.map(p => card(p, ctx.cur, i++)).join('')}</section>` : '' }).join('')
-    const sw = ctx.pills || (window.laneshiftLanes || ['php', 'rust', 'go']).map(l => ({ l, h: `/lane/${l}/shop` }))
-    return `<div class="dm-in"><a class="dm-feat" href="/demo/home"><svg class="iso lh" viewBox="120 30 700 250" role="img" aria-label="Animated diagram: a request enters the proxy and fans out to the Rust, Go and PHP lanes">${SYM.hero || ''}</svg><b>Demo hub</b><small>${d.pages.length} live demos. Every page shows which lane answered it.</small><span class="dm-go">Open the hub <i aria-hidden="true">→</i></span></a><div class="dm-cols">${cols}</div></div>`
-      + `<div class="dm-foot"><span class="dm-pills" role="group" aria-label="Render the shop with"><span class="dm-k">render the shop with</span>${sw.map(s => `<a class="pill ${s.l}" href="${s.h}"${s.cur ? ' aria-current="true"' : ''}>${s.l}</a>`).join('')}</span>`
-      + (d.serveAll ? `<span class="dm-sa" role="group" aria-label="Serve everything with"><span class="dm-k">serve everything with</span>${(window.laneshiftLanes || ['php', 'rust', 'go']).map(l => `<button type="button" class="pill ${l}" data-sa="${l}">${l}</button>`).join('')}<span class="dm-note" aria-live="polite"></span></span>` : '')
+    return `<div class="dm-in"><a class="dm-feat" href="/demo/home"><svg class="iso lh" viewBox="120 30 700 250" role="img" aria-label="Animated diagram: a request enters the proxy and fans out to the Rust, Go and PHP lanes">${SYM.hero || ''}</svg><b>Demo hub</b><small>${d.pages.length} live demos. Every page is rendered by PHP; the widgets call Rust and Go.</small><span class="dm-go">Open the hub <i aria-hidden="true">→</i></span></a><div class="dm-cols">${cols}</div></div>`
+      + `<div class="dm-foot">`
       + `<a class="dm-all" href="/demo/home">All demos <i aria-hidden="true">→</i></a></div>`
-  }
-
-  /* serve-everything pills (ARCHITECTURE section 29): state from the proxy, the write goes to PHP */
-  function wireServeAll(root) {
-    const box = root.querySelector('.dm-sa'); if (!box) return
-    const pills = [...box.querySelectorAll('[data-sa]')], note = box.querySelector('.dm-note')
-    const state = () => fetch('/__laneshift/fallback', { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json() })
-    const paint = s => pills.forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.sa === s.lane)) })
-    state().then(paint).catch(() => { box.hidden = true })
-    pills.forEach(b => b.addEventListener('click', async () => {
-      pills.forEach(p => (p.disabled = true)); note.textContent = 'switching…'
-      try {
-        const r = await fetch('/demo/serve-all', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]')?.content || '' }, body: JSON.stringify({ lane: b.dataset.sa }) })
-        if (!r.ok) throw 0
-        for (let n = 0; n < 20; n++) { const s = await state(); if (s.lane === b.dataset.sa) { paint(s); break } await new Promise(ok => setTimeout(ok, 250)) }
-        location.reload()
-      } catch { note.textContent = 'could not switch'; pills.forEach(p => (p.disabled = false)) }
-    }))
   }
 
   function crumb(d, cur) {
@@ -124,13 +104,11 @@
     if (f) dropdown('features', 'Features', featureInner(f, path))
     if (!d) return noCrumb()
     const cur = find(d.pages, path), onDemo = /^\/(demo|lane|login)/.test(path)
-    const pills = (() => { const f = [...document.querySelectorAll('.statusbar .pills a')]; return f.length ? f.map(x => ({ l: x.dataset.lane, h: x.getAttribute('href'), cur: x.hasAttribute('aria-current') })) : null })()
-    const panel = dropdown('demo', 'Demo', inner(d, { cur, pills }), onDemo); if (!panel) return noCrumb()
+    const panel = dropdown('demo', 'Demo', inner(d, { cur }), onDemo); if (!panel) return noCrumb()
     if (cur && onDemo || cur && /^\/(shop|cart)/.test(path)) document.getElementById('lsh').after(crumb(d, cur)); else noCrumb()
-    wireServeAll(panel)
   }
 
-  window.LSDemoMenu = { data, inner, find, css, sprite, wireServeAll, base: BASE }
+  window.LSDemoMenu = { data, inner, find, css, sprite, base: BASE }
   /* docs: Vue hydrates this header, so touch it only afterwards (Layout.vue sets ls-ready), else hydration mismatches and re-renders */
   const go = () => { const d = document.documentElement
     if (!document.getElementById('VPContent') || d.classList.contains('ls-ready')) return initHeader()
