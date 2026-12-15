@@ -1,1 +1,1 @@
-{ "title": "Response cache", "feature": "Response cache", "link": "/features/response-cache", "blurb": "HIT, MISS, BYPASS and STALE on a ttl clock; vary headers, tags and forget-by-tag with live Redis keys." }
+{"title": "Watch the cache answer, miss and forget", "feature": "Response cache", "link": "/features/response-cache", "blurb": "Send the same request twice and see the cache answer the second time; change the headers or forget a tag and watch it rebuild."}
