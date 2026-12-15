@@ -27,6 +27,8 @@ cd lanes/go && go run .
 ```
 :::
 
+::::: details Other options
+
 ### Pick routes and make a named lane
 
 `suggest` ranks the PHP routes; `make:lane` creates a lane with health, maintenance mode and a feature flag wired.
@@ -45,6 +47,8 @@ php artisan laneshift:make:lane go export --route='/export/*'
 php artisan laneshift:export-config && php artisan laneshift:dev
 ```
 :::
+
+:::::
 
 ## Check it works
 

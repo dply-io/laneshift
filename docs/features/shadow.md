@@ -33,6 +33,8 @@ First: [Before you start](/quick-start#before-you-start).
 ```
 :::
 
+::::: details Other options
+
 ### Canary rollout
 
 <ArtHero icon="canary" />
@@ -86,6 +88,8 @@ PHP answers every unlisted route by default. To change that:
 // serve the pages you have ported. An unknown route is a 404, and a 404 is not retried on PHP.
 ```
 :::
+
+:::::
 
 ## Check it works
 
