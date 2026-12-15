@@ -1,19 +1,40 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
+
+	_ "modernc.org/sqlite"
 )
 
+func testApp(t *testing.T) *app {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`CREATE TABLE products (id integer primary key, name text, slug text, description text, price text, stock integer, featured integer, tags text, released_at datetime)`,
+		`INSERT INTO products VALUES (1,'Brass <Lamp>','brass-lamp','A lamp','12.50',3,0,'["home","sale"]','2026-01-05 00:00:00')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return &app{db: db}
+}
+
 func TestSearchShapeAndLikeEscape(t *testing.T) {
-	r := testRenderer(t)
+	a := testApp(t)
 	for _, c := range []struct {
 		q    string
 		want int
 	}{{"lamp", 1}, {"", 1}, {"nope", 0}, {"%25", 0}, {"a_p", 0}} {
 		w := httptest.NewRecorder()
-		r.app.search(w, httptest.NewRequest("GET", "/lane/go/search?q="+c.q, nil))
+		a.search(w, httptest.NewRequest("GET", "/lane/go/search?q="+c.q, nil))
 		var b struct {
 			Lane  string           `json:"lane"`
 			Count int              `json:"count"`
@@ -24,7 +45,7 @@ func TestSearchShapeAndLikeEscape(t *testing.T) {
 		}
 	}
 	w := httptest.NewRecorder()
-	r.app.apiProducts(w, httptest.NewRequest("GET", "/api/v2/products?q=lamp", nil))
+	a.apiProducts(w, httptest.NewRequest("GET", "/api/v2/products?q=lamp", nil))
 	var b map[string]any
 	json.Unmarshal(w.Body.Bytes(), &b)
 	if _, has := b["lane"]; has || b["count"] != float64(1) {
