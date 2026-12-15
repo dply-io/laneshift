@@ -65,7 +65,9 @@ class MixedLaneShopTest extends TestCase
         $this->get("/shop/{$p->slug}")->assertOk()->assertSee('class="shop-strip" data-lane="php"', false)
             ->assertSee('<code>GET /shop/*</code>', false)->assertSee('<li class="chip go"><span>catalog</span>', false)
             ->assertSee('<li class="chip php" aria-current="step"><span>product</span>', false);
-        $this->get('/shop/routes')->assertOk()->assertSee('reads the PHP session cart')->assertSee("'path' => '/cart', 'lane' => 'rust'");
+        $this->get('/shop/routes')->assertOk()->assertSee('reads the PHP session cart')->assertSee("'path' => '/cart', 'lane' => 'rust'")
+            ->assertSee('The order pipeline')->assertSee('<td>Packed (fulfil_order)</td><td><span class="badge rust">rust</span></td>', false)
+            ->assertSee('<td>Receipt sent (send_receipt)</td><td><span class="badge go">go</span></td>', false);
     }
 
     public function test_each_path_is_answered_by_its_lane(): void
