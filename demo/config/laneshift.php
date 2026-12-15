@@ -42,6 +42,8 @@ return [
         ['path' => '/api/v2/*', 'lane' => 'rust', 'shadow' => true],
         // Shadowed: Go answers, the proxy replays to PHP and diffs (the Shadow page's second primary lane).
         ['path' => '/api/v3/*', 'lane' => 'go', 'shadow' => true],
+        // Livewire renders the counter fragment and signs its state for this domain, so it stays on PHP even if the fallback lane moves.
+        ['path' => '/demo/livewire/counter', 'lane' => 'php', 'methods' => ['GET'], 'pinned' => 'Livewire renders the component and signs its state for this domain'],
     ],
 
     // Every request no route above matches goes to this lane. PHP renders every page of the demo.
