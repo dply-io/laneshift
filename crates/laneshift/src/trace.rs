@@ -205,7 +205,7 @@ impl Otlp {
         for (k, v) in &self.headers {
             rb = rb.header(k, v);
         }
-        let status = rb.send().await.map_err(|e| Error::Config(format!("OTLP export failed: {e}")))?.status();
+        let status = rb.send().await.map_err(|e| Error::Config(format!("OTLP export failed: {}", e.without_url())))?.status();
         if status.is_success() { Ok(()) } else { Err(Error::Config(format!("OTLP collector answered {status:?}"))) }
     }
 }
