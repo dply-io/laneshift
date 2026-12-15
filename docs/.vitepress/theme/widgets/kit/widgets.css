@@ -139,3 +139,8 @@ pre.wg-hl, pre.wg-log, .wg-log pre { display: block; white-space: pre-wrap; over
 .wg-take b { color: var(--signal-ink); font-weight: 600; }
 .wg-lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
 @media (max-width: 640px) { .wg-lanes { grid-template-columns: 1fr; } }
+
+/* nothing may push the widget wider than the page: long URLs wrap, wide tables scroll inside their own box */
+.wg-body > *, .wg-foot > span { min-width: 0; max-width: 100%; }
+.wg-foot > span, .wg-foot code { overflow-wrap: anywhere; }
+.wg-body table.wg-kv { display: block; overflow-x: auto; }

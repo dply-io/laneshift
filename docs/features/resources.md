@@ -118,7 +118,7 @@ Each entry of `meta.links` has `url`, `label`, `page` and `active`; the `...` se
 
 ### Go deeper
 
-- §27 of [ARCHITECTURE.md](https://github.com/dply-io/laneshift/blob/main/ARCHITECTURE.md).
+- Details: the API resources section of [ARCHITECTURE.md](https://github.com/dply-io/laneshift/blob/main/ARCHITECTURE.md).
 - Demo: <a href="/demo/resources" target="_self">/demo/resources</a> pages through the products API in PHP, Rust and Go and checks the three bodies match.
 - [Rust API](/reference/rust) and [Go API](/reference/go).
 

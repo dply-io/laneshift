@@ -158,7 +158,7 @@ Keys: `<prefix>laneshift:rcache:<sha1(method|host|path|sorted query|vary values|
 
 ### Go deeper
 
-- §22 of ARCHITECTURE.md (route option, keys, headers, Lua).
+- Details: the response cache section of ARCHITECTURE.md (route option, keys, headers, Lua).
 - Demo: <a href="/demo/rcache" target="_self">/demo/rcache</a>
 - API: [Rust](/reference/rust), [Go](/reference/go)
 - Related: [Cache and locks](/features/cache), [Route map](/features/route-map)

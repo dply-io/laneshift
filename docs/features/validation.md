@@ -153,7 +153,7 @@ A rule a lane does not know is a programming error, as in Laravel: Go panics and
 
 ### Go deeper
 
-- §26 of [ARCHITECTURE.md](https://github.com/dply-io/laneshift/blob/main/ARCHITECTURE.md).
+- Details: the validation section of [ARCHITECTURE.md](https://github.com/dply-io/laneshift/blob/main/ARCHITECTURE.md).
 - Demo: <a href="/demo/validation" target="_self">/demo/validation</a> sends the same data to PHP, Rust and Go and compares.
 - [Rust API](/reference/rust) and [Go API](/reference/go).
 

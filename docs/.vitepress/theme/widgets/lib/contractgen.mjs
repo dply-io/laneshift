@@ -218,7 +218,7 @@ export function readModel(src) {
     const sideEffects = k.sideEffects ?? 'none', method = String(k.method).toUpperCase()
     if (!['none', 'idempotent', 'writes'].includes(sideEffects)) problems.push(`${p}: sideEffects must be none|idempotent|writes`)
     if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) problems.push(`${p}: method must be GET|POST|PUT|PATCH|DELETE`)
-    if (k.shadow && (!k.shadowSafe || sideEffects === 'writes' || method !== 'GET')) problems.push(`${p}: shadow needs shadowSafe: true, sideEffects other than writes, and a GET (§9)`)
+    if (k.shadow && (!k.shadowSafe || sideEffects === 'writes' || method !== 'GET')) problems.push(`${p}: shadow needs shadowSafe: true, sideEffects other than writes, and a GET`)
     const parts = id.split('.'), name = k.name ?? pascal(parts[parts.length - 1]) + pascal(parts[parts.length - 2])
     const reqCls = k.request?.cls ?? c.name, request = name + 'Request', response = name + 'Response'
     const pathParams = [...k.path.matchAll(/\{(\w+)\}/g)].map((m) => m[1])

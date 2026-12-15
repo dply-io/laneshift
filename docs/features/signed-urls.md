@@ -230,7 +230,7 @@ rehash := hash.NeedsRehash(h)
 
 ### Go deeper
 
-- Details: ARCHITECTURE.md [§24 (signed URLs) and §25 (crypt and hash)](https://github.com/dply-io/laneshift/blob/main/ARCHITECTURE.md)
+- Details: [ARCHITECTURE.md](https://github.com/dply-io/laneshift/blob/main/ARCHITECTURE.md), the signed URLs and the Crypt and Hash sections
 - Demos: <a href="/demo/signed" target="_self">/demo/signed</a> signs in one lane, verifies in another and tampers with the link; <a href="/demo/crypt" target="_self">/demo/crypt</a> shows payloads, a cookie set in one lane and read in another, and hashes checked across PHP, Rust and Go.
 - [Rust API](/reference/rust) and [Go API](/reference/go)
 - Related: [Storage](/features/storage) uses signed URLs for local-disk temporary links.
