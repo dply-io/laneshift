@@ -251,7 +251,7 @@ func (m *Maintenance) Middleware(next http.Handler) http.Handler {
 			return
 		}
 		// Like the Rust lane's ALWAYS list: health keeps answering while the app is down.
-		if !down || requestPath(r) == strings.Trim(HealthPath, "/") || m.excluded(r, d) {
+		if !down || (!hasEncodedSlash(r) && requestPath(r) == strings.Trim(HealthPath, "/")) || m.excluded(r, d) {
 			next.ServeHTTP(w, r)
 			return
 		}
