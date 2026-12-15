@@ -14,13 +14,7 @@ Type a path above to see which lane answers it. The first matching rule wins.
 
 Follow the [Quick start](/quick-start): install, add one rule per lane, run `php artisan laneshift:dev`, check that it works.
 
-## Before you rely on it
-
-- It is early: nothing is published to Packagist or crates.io. Test it yourself before production traffic.
-- Laravel middleware does not run on lane routes. Auth, throttling, policies and logging have to be done in the lane.
-- Read [Before you start](/quick-start#before-you-start): shared keys, and which session stores work.
-
-## Where to go next
+## Which page do I need?
 
 | You want to | Read |
 |---|---|
@@ -29,3 +23,12 @@ Follow the [Quick start](/quick-start): install, add one rule per lane, run `php
 | Compare a lane with PHP before switching | [Shadow requests](/features/shadow#shadow-requests) |
 | Find out what is misconfigured | [Doctor and troubleshooting](/features/doctor) |
 | Try things in the browser | [Playground](/playground) |
+| Send a job, cache value or request between PHP, Rust and Go | [Send work](/send-work) |
+| Roll a route out slowly | [Shadow, canary, fallback](/features/shadow) |
+| See what is not supported | [Limits](/reference/limits) |
+
+## Before you rely on it
+
+- It is early: nothing is published to Packagist or crates.io. Test it yourself before production traffic.
+- Laravel middleware does not run on lane routes. Auth, throttling, policies and logging have to be done in the lane.
+- Read [Before you start](/quick-start#before-you-start): shared keys, and which session stores work.
