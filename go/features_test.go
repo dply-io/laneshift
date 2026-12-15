@@ -100,7 +100,7 @@ func TestFeatureRequireMiddleware(t *testing.T) {
 	h := f.Require("gated", nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("on")) }))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
-	if rec.Code != 404 {
+	if rec.Code != 404 { // Laravel and Rust have no flag gate; 404 is deliberate: an unreleased route looks absent
 		t.Fatalf("off: %d", rec.Code)
 	}
 	f.Set(t.Context(), "gated", Flag{Enabled: true, Percentage: 100})

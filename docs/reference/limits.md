@@ -101,8 +101,6 @@ Everything else is below, one section per feature.
 - The cache prefix must match. [Flags](/features/flags-maintenance#flags-in-code)
 - Guests are only ever on at 100%. Percentage rollouts need a user id. [Flags](/features/flags-maintenance#flags-in-code)
 - Flags written by hand are valid but do not show in `laneshift:flags list`. [Flags](/features/flags-maintenance#flags-in-code)
-- Go's `Require` answers `404`, not `403`. [Flags](/features/flags-maintenance#flags-in-code)
-- The Go maintenance middleware does not let `/__laneshift/health` through. Add `/__laneshift/*` to `Except` or mount `MountHealth` outside it. [Maintenance](/features/flags-maintenance#maintenance-mode)
 - An unreadable maintenance payload fails closed (503). [Maintenance](/features/flags-maintenance#maintenance-mode)
 
 ## Shared rate limiting
