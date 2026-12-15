@@ -142,8 +142,22 @@ function cycle(t) { // tile -> map text
   }
   el.value = lines.join('\n').replace(/\n+$/, ''); el.dispatchEvent(new Event('input', { bubbles: true }))
 }
-platEl.addEventListener('click', e => { const g = e.target.closest('.tile'); if (g) cycle(TILES[g.dataset.i]) })
-platEl.addEventListener('keydown', e => { const g = e.target.closest('.tile'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); cycle(TILES[g.dataset.i]) } })
+// Real request through the proxy this page is served from: safe GETs only (a tile's POST route is probed with a GET on a route that answers one).
+const REAL = ['/search?q=lamp', '/export/orders', '/api/v2/products', '/lane/go/ping', '/shop', '/login', '/cart', '/lane/rust/tagged']
+async function probe(t) {
+  const path = REAL[t.i], li = document.createElement('li'); li.className = 'new'
+  const row = (lane, status, ms, id) => { li.innerHTML = `<span class="dot ${lane}"></span><span class="m">GET</span><span title="${esc(id)}">${esc(path)}${id ? ' · ' + esc(id.slice(0, 8)) : ''}</span><span class="tag ${lane}">${lane}</span><b>${status ? status + ' · ' : ''}${ms}</b>` }
+  row('php', '', '…', ''); rtEl.prepend(li); setTimeout(() => li.classList.remove('new'), 900)
+  while (rtEl.children.length > 5) rtEl.lastChild.remove()
+  try {
+    const t0 = performance.now(), r = await fetch(path, { cache: 'no-store' }), ms = Math.round(performance.now() - t0) + 'ms', lane = r.headers.get('X-Laneshift-Lane')
+    if (!lane) throw 0 // not served through the proxy
+    row(lane, r.status, ms, r.headers.get('X-Laneshift-Request-Id') || ''); $('#rt-count').textContent = `${++routed} routed`
+  } catch { row('none', '', 'demo offline', ''); li.title = 'Open the page through the running demo to send real requests.' }
+}
+const press = g => { cycle(TILES[g.dataset.i]); probe(TILES[g.dataset.i]) }
+platEl.addEventListener('click', e => { const g = e.target.closest('.tile'); if (g) press(g) })
+platEl.addEventListener('keydown', e => { const g = e.target.closest('.tile'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); press(g) } })
 function showTip(g) {
   const t = TILES[g.dataset.i], { rules } = parseMap($('#map').value), { hit } = route(rules, t.method, t.sample)
   tip.innerHTML = `<b>${esc(t.method)} ${esc(t.sample)}</b><span class="tag ${t.lane}">${t.lane}</span><small>${hit ? `${esc(hit.path)}${hit.methods ? ' [' + hit.methods.join(',') + ']' : ''}${hit.shadow ? ' shadow' : ''} · line ${hit.line}` : 'no rule · PHP fallback'}</small><em>click: ${t.lane} → ${NEXT[t.lane]}</em>`
