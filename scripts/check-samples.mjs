@@ -205,4 +205,6 @@ for (const [lang, c] of Object.entries(count)) console.log(`  ${lang.padEnd(6)} 
 console.log(`  other  ${other} in languages that are not checked (yaml, nginx, text ...)`)
 console.log(`${total('checked')} checked, ${total('marked')} skipped by marker, ${failures.length} problems`)
 for (const f of [...new Set(failures)]) console.log(f)
+// a clean run leaves its mark for the docs footer (theme/verified.json)
+if (!failures.length) write(new URL('../docs/.vitepress/theme/verified.json', import.meta.url).pathname, JSON.stringify({ checked: total('checked'), date: new Date().toISOString().slice(0, 10) }) + '\n')
 process.exit(failures.length ? 1 : 0)

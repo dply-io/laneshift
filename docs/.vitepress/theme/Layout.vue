@@ -7,6 +7,7 @@ import SharedHeader from './SharedHeader.vue'
 import OutlineBar from './OutlineBar.vue'
 import Picker from './Picker.vue'
 import SearchBox from './SearchBox.vue'
+import verified from './verified.json'
 import { laneOf, loadPick, savePick, syncGroups } from './pick'
 
 const { isDark } = useData()
@@ -67,6 +68,7 @@ watch(() => route.path, () => nextTick(() => setTimeout(applyPick, 50)))
       <ArtHero />
     </template>
     <template #layout-top><SharedHeader /><div class="ls-scroll-offset" aria-hidden="true" /></template>
+    <template #doc-footer-before><p class="ls-verified">Code samples checked: {{ verified.checked }} compile or parse, last run {{ verified.date }}.</p></template>
     <template #sidebar-nav-before><Picker @lane="applyPick" /></template>
   </DefaultTheme.Layout>
 </template>
@@ -76,4 +78,5 @@ watch(() => route.path, () => nextTick(() => setTimeout(applyPick, 50)))
    Below 960px the "On this page" bar sticks lower, under the header and the local nav, so the ruler is taller. */
 .ls-scroll-offset { position: fixed; top: 0; width: 0; height: 134px; visibility: hidden; }
 @media (max-width: 959px) { .ls-scroll-offset { height: 172px; } }
+.ls-verified { margin: 24px 0 0; font: 11px var(--font-mono); color: var(--muted-foreground); }
 </style>
