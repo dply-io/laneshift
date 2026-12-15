@@ -50,6 +50,7 @@ export default defineConfig({
   base: '/docs/',
   scrollOffset: { selector: '.ls-scroll-offset', padding: 0 }, // theme/Layout.vue
   cleanUrls: true,
+  lastUpdated: true, // from git: the "Last updated" line under each page
   appearance: true, // follow the OS until the visitor picks, like the site and the demo (they share this storage key)
   // shiki has no Caddyfile grammar; nginx's (directives, blocks, braces, comments) is the closest. env/redis/jsonl map to the nearest bundled ones.
   markdown: { headers: { level: [2] }, languageAlias: { caddy: 'nginx', caddyfile: 'nginx', env: 'ini', dotenv: 'ini', redis: 'shellsession', jsonl: 'json' } },
