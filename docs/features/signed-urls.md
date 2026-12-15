@@ -191,11 +191,12 @@ let hash = Hash::make("pw")?;               // cost from HASH_COST, default 12
 Hash::check("pw", &hash_from_php);          // bad input is false, never a panic
 Hash::needs_rehash(&hash);
 Hash::make_with_cost("pw", 10)?;            // explicit cost
+Hash::check_with_max_cost("pw", &hash_from_php, 12); // own ceiling, default 14
 ```
 ```go [Go]
 hash := laneshift.NewHash() // reads HASH_COST
 h, _ := hash.Make("pw")
-ok := hash.Check("pw", hashFromPHP)
+ok := hash.Check("pw", hashFromPHP) // refuses above hash.MaxCost
 rehash := hash.NeedsRehash(h)
 ```
 :::
@@ -208,7 +209,7 @@ rehash := hash.NeedsRehash(h)
 | `APP_PREVIOUS_KEYS` | `.env` / config `previous_keys` | empty | Extra keys tried when verifying and decrypting; never used to sign. |
 | `APP_CIPHER` | `.env` / config `cipher` | `AES-256-CBC` | Rust: `AES-256-GCM` switches encryption to GCM. Go: set `crypt.Cipher = "aes-256-gcm"`. |
 | `HASH_COST` | environment | `12` | bcrypt cost for `make` and `needs_rehash`. Laravel's own name is `BCRYPT_ROUNDS`. |
-| `Hash.MaxCost` | Go field | `14` | Highest bcrypt cost `Check` will verify. |
+| `Hash.MaxCost` | Go field | `14` | Highest bcrypt cost `Check` will verify. Rust: `Hash::check_with_max_cost`, same default. |
 
 ### Signed URL gotchas
 
@@ -223,7 +224,7 @@ rehash := hash.NeedsRehash(h)
 
 - Decrypting accepts both CBC and GCM payloads whatever the configured cipher is; the cipher only picks what `encrypt` produces. Go also reads 128-bit keys, Rust only 32-byte keys.
 - Bcrypt at cost 12 takes a couple of hundred milliseconds. In Rust run it on `tokio::task::spawn_blocking` so it does not stall the executor.
-- A hash from a client (not your database) can carry a huge cost. Go refuses above `MaxCost`; Rust does not cap, so check the cost yourself first.
+- A hash from a client (not your database) can carry a huge cost. Both lanes refuse a cost above 14 without computing it. Raise the ceiling with `Hash.MaxCost` (Go) or `Hash::check_with_max_cost` (Rust).
 - Passwords longer than 72 bytes are truncated by bcrypt, as in PHP.
 - Do not expose an open encrypt or decrypt endpoint on the real `APP_KEY`: anyone could read or forge your encrypted cookies. The demo derives a key from `APP_KEY` (HMAC-SHA256 with a fixed label); do the same.
 

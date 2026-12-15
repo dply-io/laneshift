@@ -141,6 +141,21 @@ impl Laneshift {
     pub async fn authenticate(&self, headers: &http::HeaderMap) -> Result<Auth> {
         sanctum::authenticate(self, headers).await
     }
+    /// `createToken()`: returns the plain text (`<id>|<token>`, shown once) and the stored token.
+    pub async fn create_token(
+        &self, tokenable_type: &str, tokenable_id: i64, name: &str, abilities: Option<&[&str]>,
+        expires_at: Option<chrono::DateTime<chrono::Utc>>,
+    ) -> Result<(String, AccessToken)> {
+        sanctum::create_token(self, tokenable_type, tokenable_id, name, abilities, expires_at).await
+    }
+    /// Deletes one token (`$token->delete()`); `Ok(false)` when there was none.
+    pub async fn revoke_token(&self, id: i64) -> Result<bool> {
+        sanctum::revoke(self, id).await
+    }
+    /// Deletes every token of one owner (`$user->tokens()->delete()`); returns how many.
+    pub async fn revoke_all_tokens(&self, tokenable_type: &str, tokenable_id: i64) -> Result<u64> {
+        sanctum::revoke_all(self, tokenable_type, tokenable_id).await
+    }
     pub fn flags(&self) -> Result<flags::Flags> {
         flags::Flags::new(self)
     }
