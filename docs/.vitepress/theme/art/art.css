@@ -1,6 +1,6 @@
 /* laneshift docs art: page hero frame, sidebar icons, hero motion. Motion is opt-in via prefers-reduced-motion: no-preference. */
 .ls-art{margin:0 0 28px;border:1px solid var(--border);border-radius:2px;background:var(--card);overflow:hidden}
-.ls-sec{max-width:460px;margin:0 0 24px;border:1px solid var(--border);border-radius:2px;background:var(--card);padding:10px 12px}
+.ls-sec{max-width:460px;margin:16px 0 24px;border:1px solid var(--border);border-radius:2px;background:var(--card);padding:10px 12px}
 .ls-sec svg{display:block;width:100%;height:auto;color:var(--foreground)}
 .ls-art-bar{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--border);font:500 11px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted-foreground)}
 .ls-art-bar .ls-ic{flex:none;width:28px;height:28px;padding:4px;box-sizing:border-box;border:1px solid var(--border);border-radius:3px;background:var(--secondary);color:var(--foreground)}

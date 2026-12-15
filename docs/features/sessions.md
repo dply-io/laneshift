@@ -1,5 +1,7 @@
 # Shared sessions, auth, CSRF
 
+<ArtHero section />
+
 Your users log in once in PHP, and your Rust and Go routes know who they are.
 
 ## Do this

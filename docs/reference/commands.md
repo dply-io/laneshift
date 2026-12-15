@@ -1,5 +1,7 @@
 # Command reference
 
+<ArtHero section />
+
 ## Artisan
 
 Verified against `php artisan list laneshift` and each command's `--help`.

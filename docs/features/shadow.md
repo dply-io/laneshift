@@ -1,5 +1,7 @@
 # Shadow, canary and fallback
 
+<ArtHero section />
+
 Move traffic to Rust or Go a little at a time. Shadow compares a lane with PHP on real traffic, canary sends a small share of one route first and pulls it back if errors rise, and the fallback lane chooses who answers every route you have not listed.
 
 First: [Before you start](/quick-start#before-you-start).

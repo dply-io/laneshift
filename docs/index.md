@@ -1,5 +1,7 @@
 # Introduction
 
+<ArtHero section />
+
 laneshift lets an existing Laravel application serve **selected routes from Rust or Go** while PHP keeps
 serving everything else, behind one domain. The lanes can share sessions, auth, CSRF, cache, locks and
 queues with Laravel.

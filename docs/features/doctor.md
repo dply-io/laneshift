@@ -1,5 +1,7 @@
 # Doctor, health and troubleshooting
 
+<ArtHero section />
+
 Run one command to catch setup mistakes before your users do, and give each lane one health URL so you can see when it is down.
 
 ## Do this

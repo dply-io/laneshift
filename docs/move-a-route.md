@@ -1,5 +1,7 @@
 # Move a route
 
+<ArtHero section />
+
 Move one route at a time. Never rewrite and cut over in one step.
 
 ## Lanes and the route map
