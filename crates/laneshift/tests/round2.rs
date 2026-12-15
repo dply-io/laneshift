@@ -415,8 +415,42 @@ async fn otlp_export_posts_hex_ids_to_the_collector() {
     assert_eq!((s["startTimeUnixNano"].as_str(), s["name"].as_str()), (Some("1000"), Some("GET /search")));
     assert!(s["attributes"].to_string().contains("rid-otlp"));
     assert_eq!(j["resourceSpans"][0]["resource"]["attributes"][0]["value"]["stringValue"], "laneshift-rust");
-    // https is refused loudly instead of silently dropping spans.
-    assert!(trace::Otlp::new("https://collector:4318/v1/traces", "x").unwrap_err().to_string().contains("http://"));
+    // https is accepted; anything else is refused loudly instead of silently dropping spans.
+    assert!(trace::Otlp::new("https://collector:4318/v1/traces", "x").is_ok());
+    assert!(trace::Otlp::new("ftp://collector/v1/traces", "x").unwrap_err().to_string().contains("http"));
+}
+
+#[test]
+fn otlp_headers_parse_like_the_otel_env_var() {
+    assert_eq!(trace::parse_headers("x-api-key=abc, a = b=c ,junk,"), vec![("x-api-key".to_string(), "abc".to_string()), ("a".to_string(), "b=c".to_string())]);
+}
+
+#[tokio::test]
+async fn otlp_sends_configured_headers() {
+    use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::TcpListener};
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1/traces", l.local_addr().unwrap());
+    let got = tokio::spawn(async move {
+        let (mut s, _) = l.accept().await.unwrap();
+        let mut buf = vec![0u8; 8192];
+        let n = s.read(&mut buf).await.unwrap();
+        s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}").await.unwrap();
+        String::from_utf8_lossy(&buf[..n]).to_lowercase()
+    });
+    let ctx = trace::TraceContext::from_headers(&http::HeaderMap::new());
+    let span = trace::Span { ctx, name: "x".into(), start_ns: 1, end_ns: 2, attrs: vec![], error: false };
+    trace::Otlp::new(&url, "svc").unwrap().with_headers(trace::parse_headers("x-api-key=secret")).export(&[span]).await.unwrap();
+    assert!(got.await.unwrap().contains("x-api-key: secret"));
+}
+
+#[test]
+fn skip_list_has_the_health_probe_plus_extras_and_only_sampled_traces_export() {
+    assert_eq!(trace::parse_skip_paths(None), vec!["/__laneshift/health"]);
+    assert_eq!(trace::parse_skip_paths(Some(" /ping, ,/metrics")), vec!["/__laneshift/health", "/ping", "/metrics"]);
+    let on = trace::TraceContext::from_headers(&headers(&[("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")]));
+    let off = trace::TraceContext::from_headers(&headers(&[("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-00")]));
+    assert!(on.sampled() && !off.sampled());
+    assert!(trace::TraceContext::from_headers(&http::HeaderMap::new()).sampled(), "a new trace is sampled");
 }
 
 #[cfg(feature = "axum")]
@@ -438,6 +472,15 @@ mod axum_layers {
         let line = trace::recent_logs(Some("rid-layer")).pop().expect("one log line per request");
         assert_eq!((line["status"].as_i64(), line["path"].as_str(), line["parent_span_id"].as_str()), (Some(200), Some("/x"), Some("00f067aa0ba902b7")));
         let _ = trace_layer; // exported for from_fn
+    }
+
+    #[tokio::test]
+    async fn trace_layer_skips_the_health_probe_but_still_echoes_ids() {
+        let app = Router::new().route("/__laneshift/health", get(|| async { "ok" })).layer(middleware::from_fn(trace_layer));
+        let req = Request::get("/__laneshift/health").header("x-laneshift-request-id", "rid-health").body(Body::empty()).unwrap();
+        let res = app.oneshot(req).await.unwrap();
+        assert_eq!(res.headers()["x-laneshift-request-id"], "rid-health");
+        assert!(trace::recent_logs(Some("rid-health")).is_empty(), "no log line for a health probe");
     }
 
     #[tokio::test]

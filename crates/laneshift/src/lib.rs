@@ -224,7 +224,8 @@ pub mod axum_support {
 
     /// Tracing middleware: `axum::middleware::from_fn(laneshift::axum_support::trace_layer)`.
     /// Adopts/creates the request id + traceparent (handlers read `Extension<TraceContext>`), echoes both on the
-    /// response, writes one JSON log line, and exports a span when OTLP is configured.
+    /// response, writes one JSON log line, and exports a span when OTLP is configured and the trace is sampled.
+    /// The health probe and `LANESHIFT_TRACE_SKIP_PATHS` are neither logged nor exported ([`trace::skip_paths`]).
     pub async fn trace_layer(mut req: Request, next: Next) -> Response {
         let ctx = TraceContext::from_headers(req.headers());
         let (method, path) = (req.method().to_string(), req.uri().path().to_string());
@@ -233,11 +234,14 @@ pub mod axum_support {
         let mut res = next.run(req).await;
         let status = res.status().as_u16();
         ctx.inject(res.headers_mut());
+        if trace::skip_paths().contains(&path) {
+            return res;
+        }
         trace::log("info", &ctx, "request", serde_json::json!({
             "method": method, "path": path, "status": status, "ms": t0.elapsed().as_secs_f64() * 1000.0,
             "parent_span_id": ctx.parent_span_id,
         }));
-        if let Some(o) = trace::exporter() {
+        if let Some(o) = trace::exporter().filter(|_| ctx.sampled()) {
             let span = Span {
                 name: format!("{method} {path}"), start_ns: start, end_ns: trace::now_ns(), error: status >= 500, ctx,
                 attrs: vec![("http.request.method".into(), method), ("url.path".into(), path), ("http.response.status_code".into(), status.to_string())],
