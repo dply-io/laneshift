@@ -62,6 +62,8 @@ func demo(ctx context.Context, cache *laneshift.Cache) error {
 
 Laravel's cache store must be Redis.
 
+::::: details Other options
+
 ### Queue bridge
 
 <ArtHero icon="queue" />
@@ -116,6 +118,8 @@ func jobs(ctx context.Context, q *laneshift.Queue) error {
 :::
 
 Laravel's queue must use Redis. Give lane jobs their own queue (`lanes` here) that your PHP workers do not read. Start the worker with the same `REDIS_PREFIX` as Laravel, plus `DATABASE_URL` for `failed_jobs`.
+
+:::::
 
 ## Check it works
 

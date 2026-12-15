@@ -35,6 +35,8 @@ mux.Handle("GET /files/{id}", signed.Middleware()(handler)) // 403 if changed or
 ```
 :::
 
+::::: details Other options
+
 ### Crypt
 
 <ArtHero icon="crypt" hero="crypt-hash" />
@@ -57,6 +59,8 @@ text, err := crypt.DecryptString(payloadFromPHP) // error on a bad MAC or payloa
 v, err := crypt.Decrypt(payloadFromCryptEncrypt) // arrays come back as *laneshift.Array
 ```
 :::
+
+:::::
 
 ## Check it works
 

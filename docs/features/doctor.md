@@ -19,6 +19,8 @@ Run one command to catch setup mistakes before your users do, and give each lane
 php artisan laneshift:doctor
 ```
 
+::::: details Other options
+
 ### Health route
 
 <ArtHero icon="health" />
@@ -39,6 +41,8 @@ mux.HandleFunc("/__laneshift/health", func(w http.ResponseWriter, r *http.Reques
 })
 ```
 :::
+
+:::::
 
 ## Check it works
 
