@@ -24,6 +24,16 @@ func TestForwardedProtoTrustedOnlyFromLoopback(t *testing.T) {
 	}
 }
 
+func TestClientTraceIDNeverReachesALane(t *testing.T) {
+	in := &http.Request{URL: &url.URL{Path: "/"}, Host: "laneshift.test", RemoteAddr: "127.0.0.1:1",
+		Header: http.Header{"X-Laneshift-Trace-Id": {"evil"}}}
+	pr := &httputil.ProxyRequest{In: in, Out: in.Clone(in.Context())}
+	setForwarded(pr)
+	if got := pr.Out.Header.Get("X-Laneshift-Trace-Id"); got != "" {
+		t.Errorf("leaked: %q", got)
+	}
+}
+
 func TestForwardedHostRejectsLists(t *testing.T) {
 	in := &http.Request{URL: &url.URL{Path: "/"}, Host: "laneshift.test", RemoteAddr: "127.0.0.1:1",
 		Header: http.Header{"X-Forwarded-Host": {"evil.example, laneshift.test"}}}

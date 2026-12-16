@@ -121,6 +121,20 @@ func (p *Proxy) limiter(cfg *Config) *Limiter {
 }
 
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// net/http drops the Content-Length of a chunked request before we see it, so a front that framed by that
+	// length can't be told apart: close after every chunked request (RFC 9112 6.1).
+	// ponytail: honest chunked uploads lose keep-alive too.
+	if len(r.TransferEncoding) > 0 {
+		w.Header().Set("Connection", "close")
+	}
+	if r.Method == http.MethodConnect { // no tunnels
+		http.Error(w, "laneshift: method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if code := oversized(r); code != 0 {
+		http.Error(w, "laneshift: "+strings.ToLower(http.StatusText(code)), code)
+		return
+	}
 	cfg := p.cfg.Load()
 	if r.URL.Path == "/__laneshift/health" && r.Header.Get("X-Laneshift-Lane") == "" {
 		p.health(cfg, w, r)
@@ -368,6 +382,28 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		})
 	}()
+}
+
+// maxHead is the largest request line plus headers sent on. PHP's built-in server takes 80 KB and drops the
+// connection above that, which would read as a failed lane (502).
+const maxHead = 64 << 10
+
+// oversized is 414 or 431 for a request head no lane should get, else 0.
+func oversized(r *http.Request) int {
+	n := len(r.RequestURI)
+	if n > maxHead {
+		return http.StatusRequestURITooLong
+	}
+	n += len(r.Host)
+	for k, vs := range r.Header {
+		for _, v := range vs {
+			n += len(k) + len(v) + 4
+		}
+	}
+	if n > maxHead {
+		return http.StatusRequestHeaderFieldsTooLarge
+	}
+	return 0
 }
 
 // dropSessionCookies keeps a lane that only reads PHP's sessions from replacing the browser's session: one such

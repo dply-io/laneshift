@@ -253,6 +253,7 @@ func setForwarded(pr *httputil.ProxyRequest) {
 	}
 	pr.Out.Header.Del("Forwarded")
 	pr.Out.Header.Del("X-Real-Ip")
+	pr.Out.Header.Del("X-Laneshift-Trace-Id") // ours, on responses only; the generated configs strip it too
 	pr.SetXForwarded()
 	// A TLS-terminating front on this machine (Paddock, Caddy, a dev tunnel) is trusted for the
 	// scheme and host the visitor used; anyone else's X-Forwarded-Proto/Host is still discarded.
