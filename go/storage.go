@@ -431,9 +431,13 @@ func (d *Disk) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
-	if ct := mime.TypeByExtension(path.Ext(full)); ct != "" {
-		w.Header().Set("Content-Type", ct)
+	// Uploads are served here: never let ServeFile or the browser guess a type from the contents.
+	ct := mime.TypeByExtension(path.Ext(full))
+	if ct == "" {
+		ct = "application/octet-stream"
 	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	http.ServeFile(w, r, full)
 }
 
