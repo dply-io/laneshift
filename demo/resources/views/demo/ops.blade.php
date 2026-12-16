@@ -51,7 +51,7 @@ const post=(u,json)=>lane(u,{method:'POST',json,headers:H});
 const probe=async()=>{for(const el of document.querySelectorAll('[id^=probe-]')){const r=await lane(el.dataset.url);
  show(el,r,`<span class="badge ${r.status===503?'bad':'ok'}">${r.status===503?'maintenance':'serving'}</span>`);}};
 const state=d=>{const s=document.getElementById('dstate');s.textContent=d?'DOWN':'up';s.className='badge '+(d?'bad':'ok');};
-const setDown=async d=>{const r=await post(`/lane/${HERE}/maintenance/${d?'down':'up'}`);if(r.data&&'down' in r.data)state(r.data.down);await probe();};
+const setDown=async d=>{const r=await post(`/lane/${HERE}/maintenance/${d?'down':'up'}`);if(r.data&&'down' in r.data)state(r.data.down);await probe();if(r.status===403)document.getElementById('dstate').textContent='sign in to take it down';};
 down.onclick=()=>setDown(true);up.onclick=()=>setDown(false);document.getElementById('probe').onclick=probe;
 const flags=async()=>{const r=await lane(`/lane/${HERE}/features`);const rows=((r.data&&r.data.flags)||[]).filter(f=>f.exists);
  ftable.innerHTML=rows.length?rows.map(f=>`<tr><td><code>${esc(f.name)}</code></td><td>${f.enabled?'on':'off'}</td><td>${f.percentage??100}%</td></tr>`).join(''):'<tr><td colspan="3" class="mut">No flags set.</td></tr>';

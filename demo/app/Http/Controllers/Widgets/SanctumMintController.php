@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Docs widget helper (SanctumTokenLab): the demo app does not install Sanctum, so PHP mints the token the way
  * HasApiTokens::createToken() does (`<id>|<40 random chars><crc32b hex>`, stored as sha256) and the rust and go lanes verify it for real.
- * Tokens belong to the demo user and only open the lanes' demo endpoints (/lane/rust/protected, /lane/go/me).
+ * Tokens belong to the signed-in user and only open the lanes' demo endpoints (/lane/rust/protected, /lane/go/me).
  */
 class SanctumMintController extends Controller
 {
@@ -27,7 +27,7 @@ class SanctumMintController extends Controller
         $now = now()->utc()->format('Y-m-d H:i:s');
         $id = DB::table('personal_access_tokens')->insertGetId([
             'tokenable_type' => $type,
-            'tokenable_id' => (int) (DB::table('users')->min('id') ?? 1),
+            'tokenable_id' => (int) $r->user()->getAuthIdentifier(),
             'name' => 'docs-widget',
             'token' => hash('sha256', $plain),
             'abilities' => json_encode($abilities),

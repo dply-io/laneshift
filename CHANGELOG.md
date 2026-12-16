@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Security
+
+- `laneshift:export-config` writes `storage/laneshift/.gitignore`, so the secrets in `config.json` are not committed.
+- Demo: `demo:export-config` keeps `config.json` owner-only (0600).
+- Demo: the route map page shows only the routes, not the whole `config.json`.
+- Demo: the console token defaults to `demo` only when `APP_ENV=local`.
+- Demo: `/demo/edge/log` no longer returns visitors' IP, user agent or query string.
+- Demo: `/lane/php/sse` streams at most 10 s; it and the artisan-running endpoints are throttled.
+- Demo: taking the site down (PHP, Rust, Go) needs a signed-in visitor outside a local stack.
+- Demo: minting a docs-widget Sanctum token needs a login.
+
 ## v0.2.0 (2026-12-15)
 
 ### Added

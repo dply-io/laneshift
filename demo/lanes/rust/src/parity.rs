@@ -136,6 +136,13 @@ pub async fn features(State(s): State<AppState>) -> Response {
 
 pub async fn down(State(s): State<AppState>, h: HeaderMap) -> Response {
     if let Some(r) = guard(&h) { return r; }
+    let signed_in = match laneshift::Session::load(&s.ls, &h).await {
+        Ok(sess) => sess.user_id.is_some(),
+        Err(e) => return fail(e),
+    };
+    if !may_take_down(std::env::var("APP_ENV").ok().as_deref(), signed_in) {
+        return reply(403, json!({"lane": "rust", "error": "sign in to take the site down"}));
+    }
     let file = s.ls.config().maintenance.file.clone();
     // demo/bootstrap/app.php's preventRequestsDuringMaintenance list, so a down written here keeps the ops page usable.
     let except = ["demo/ops*", "demo/*.js", "demo/*.css", "shared/*", "art/*", "up", "__laneshift/*", "lane/*/maintenance*", "lane/*/features", "lane/*/flags", "lane/*/info"];
@@ -145,6 +152,11 @@ pub async fn down(State(s): State<AppState>, h: HeaderMap) -> Response {
         Ok(()) => crate::lab::maintenance_status(State(s), HeaderMap::new(), axum::extract::Query(Default::default())).await,
         Err(e) => fail(e),
     }
+}
+
+/// Keeps a passer-by from switching a public demo off; a local stack stays open.
+fn may_take_down(app_env: Option<&str>, signed_in: bool) -> bool {
+    app_env == Some("local") || signed_in
 }
 
 pub async fn up(State(s): State<AppState>, h: HeaderMap) -> Response {
@@ -169,6 +181,14 @@ mod tests {
         assert_eq!(guard(&h).unwrap().status(), 400);
         h.insert("x-laneshift-demo", HeaderValue::from_static("1"));
         assert!(guard(&h).is_none());
+    }
+
+    #[test]
+    fn only_local_or_signed_in_may_take_the_site_down() {
+        assert!(!may_take_down(None, false));
+        assert!(!may_take_down(Some("production"), false));
+        assert!(may_take_down(Some("local"), false));
+        assert!(may_take_down(Some("production"), true));
     }
 
     #[tokio::test]

@@ -79,8 +79,9 @@ return [
         'report' => storage_path('laneshift/shadow.jsonl'),
     ],
 
-    // Live console (feature 23): a demo token, since behind a TLS terminator (Paddock) every visitor carries forwarding headers and loopback alone is refused.
-    'console' => ['token' => env('DEMO_CONSOLE_TOKEN', 'demo')],
+    // Live console (feature 23): the well-known `demo` token is for a local stack only. Anywhere else set DEMO_CONSOLE_TOKEN
+    // (behind a TLS terminator every visitor carries forwarding headers, so without a token the console is refused).
+    'console' => ['token' => env('DEMO_CONSOLE_TOKEN', env('APP_ENV') === 'local' ? 'demo' : null)],
 
     // laneshift:suggest: don't suggest the demo's own showcase pages and lane endpoints.
     'suggest' => ['ignore' => ['#^(demo|lane|docs|login|logout)(/|$)#']],
