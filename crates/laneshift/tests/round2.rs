@@ -188,15 +188,15 @@ async fn sanctum_expiration_minutes_and_last_used_tracking() {
 async fn sanctum_user_id_needs_the_user_model_and_an_existing_user() {
     let (l, _db, t) = sanctum_fixture(json!({})).await;
     let mine = headers(&[("authorization", &format!("Bearer {}", plain(&t, 1)))]);
-    assert_eq!(l.authenticate(&mine).await.unwrap().user_id(), Some(2));
+    assert_eq!(l.authenticate(&http::Method::GET, &mine).await.unwrap().user_id(), Some(2));
     // Same token, but this lane only trusts a different model as "the user": the id must not be confused.
     let (other, _db, t) = sanctum_fixture(json!({"user_model": "App\\Models\\Team"})).await;
     let h = headers(&[("authorization", &format!("Bearer {}", plain(&t, 1)))]);
-    let a = other.authenticate(&h).await.unwrap();
+    let a = other.authenticate(&http::Method::GET, &h).await.unwrap();
     assert!(matches!(a, Auth::Token(_)) && a.user_id().is_none(), "{a:?}");
     // Deleted user: Sanctum rejects the token, so do we.
     sqlx::query("DELETE FROM users WHERE id = 2").execute(l.db().unwrap()).await.unwrap();
-    assert!(matches!(l.authenticate(&mine).await.unwrap(), Auth::Guest));
+    assert!(matches!(l.authenticate(&http::Method::GET, &mine).await.unwrap(), Auth::Guest));
 }
 
 #[tokio::test]
@@ -204,17 +204,17 @@ async fn sanctum_session_wins_over_bearer_and_guests_stay_guests() {
     let (l, _db, t) = sanctum_fixture(json!({})).await;
     let bearer = format!("Bearer {}", plain(&t, 0));
     // token only
-    match l.authenticate(&headers(&[("authorization", &bearer)])).await.unwrap() {
+    match l.authenticate(&http::Method::GET, &headers(&[("authorization", &bearer)])).await.unwrap() {
         Auth::Token(tok) => assert!(tok.can("read") && !tok.can("write")),
         o => panic!("{o:?}"),
     }
     // cookie session (user 7, written by Laravel) + bearer for user 1 -> the session user, like Sanctum's guard
     let cookie = php("session_redis", with(base(&l), json!({"id": SID_R2, "csrf": "t", "user": 7})));
     let h = headers(&[("authorization", &bearer), ("cookie", &format!("laravel_session={}", cookie.as_str().unwrap()))]);
-    let a = l.authenticate(&h).await.unwrap();
+    let a = l.authenticate(&http::Method::GET, &h).await.unwrap();
     assert!(matches!(a, Auth::Session(_)) && a.user_id() == Some(7) && a.can("anything"));
-    assert!(matches!(l.authenticate(&headers(&[("authorization", "Bearer 1|nope")])).await.unwrap(), Auth::Guest));
-    assert!(matches!(l.authenticate(&headers(&[])).await.unwrap(), Auth::Guest));
+    assert!(matches!(l.authenticate(&http::Method::GET, &headers(&[("authorization", "Bearer 1|nope")])).await.unwrap(), Auth::Guest));
+    assert!(matches!(l.authenticate(&http::Method::GET, &headers(&[])).await.unwrap(), Auth::Guest));
 }
 
 const SID_R2: &str = "r2r2r2r2r20123456789r2r2r2r2r20123456789";

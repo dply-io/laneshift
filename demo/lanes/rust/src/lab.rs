@@ -60,7 +60,7 @@ pub(crate) async fn session_user(s: &AppState, h: &HeaderMap) -> Result<Session,
     Ok(sess)
 }
 
-// HELPER: `Ctx` already ran Sanctum's guard order (session first, then bearer).  raw: s.ls.authenticate(&headers)
+// HELPER: `Ctx` already ran Sanctum's guard order (session first, then bearer).  raw: s.ls.authenticate(&method, &headers)
 pub async fn whoami(ctx: Ctx) -> Response {
     reply(200, json!({"lane": "rust", "who": who(&ctx)}))
 }
@@ -107,7 +107,7 @@ pub struct Ability {
     ability: Option<String>,
 }
 
-// HELPER: `ctx.check()` / `ctx.can(..)`.  raw: Auth::can(&need) on `s.ls.authenticate(&h)`
+// HELPER: `ctx.check()` / `ctx.can(..)`.  raw: Auth::can(&need) on `s.ls.authenticate(&method, &h)`
 pub async fn protected(ctx: Ctx, Query(q): Query<Ability>) -> Response {
     let need = q.ability.unwrap_or_else(|| "read".into());
     if ctx.guest() {
