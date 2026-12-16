@@ -176,7 +176,7 @@ Everything else is below, one section per feature.
 
 ## Live console
 
-- With no token, only loopback peers can open it. A request with `X-Forwarded-For`, `Forwarded`, `X-Forwarded-Host` or `X-Real-IP` is refused even from loopback. [Console](/features/console#access-rules-in-detail)
+- With no token, only loopback peers asking for a loopback `Host` can open it. A request with `X-Forwarded-For`, `Forwarded`, `X-Forwarded-Host` or `X-Real-IP` is refused even from loopback. [Console](/features/console#access-rules-in-detail)
 - `/stats` and `/stream` never accept the token in the URL. [Console](/features/console#access-rules-in-detail)
 
 ## Docker compose

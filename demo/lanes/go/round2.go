@@ -101,7 +101,10 @@ func (r *round2) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /lane/go/features", r.listFeatures)
 	mux.HandleFunc("POST /lane/go/features", r.demoPost(r.setFeature))
 	mux.HandleFunc("GET /lane/go/maintenance", r.maintState)
-	mux.HandleFunc("POST /lane/go/maintenance/down", r.demoPost(r.goDown))
+	mux.HandleFunc("POST /lane/go/maintenance/down", r.demoPost(localOrSignedIn(func(req *http.Request) bool {
+		_, ok := r.h.Ctx(req).UserID()
+		return ok
+	}, r.goDown)))
 	mux.HandleFunc("POST /lane/go/maintenance/up", r.demoPost(r.goUp))
 }
 
@@ -111,6 +114,17 @@ func (r *round2) demoPost(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		if req.Header.Get("X-Laneshift-Demo") != "1" {
 			writeJSON(w, 400, map[string]any{"lane": "go", "error": "missing X-Laneshift-Demo header"})
+			return
+		}
+		h(w, req)
+	}
+}
+
+// localOrSignedIn keeps a passer-by from switching a public demo off; a local stack stays open.
+func localOrSignedIn(signedIn func(*http.Request) bool, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		if os.Getenv("APP_ENV") != "local" && !signedIn(req) {
+			writeJSON(w, 403, map[string]any{"lane": "go", "error": "sign in to take the site down"})
 			return
 		}
 		h(w, req)

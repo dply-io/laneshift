@@ -31,7 +31,7 @@ const res = ref<{ status: number; body: string; steps: Step[] }>({ status: 0, bo
 const { st, call } = useLive()
 const liveOn = computed(() => st.value.mode === 'live')
 const lane = ref<'rust' | 'go'>('rust')
-const mintedBy = ref('')
+const mintedBy = ref(''), needLogin = ref(false) // minting needs a signed-in visitor
 const seen = ref(''), src = ref<'live' | 'browser'>('browser'), liveErr = ref('')
 let seq = 0, eseq = 0
 let minting: Promise<void> | undefined
@@ -39,6 +39,7 @@ const mintLive = () => (minting = doMint())
 async function doMint() {
   const my = ++seq
   const h = await call('/lane/php/widgets/sanctum/mint', { json: { abilities: rowAbilities.value, tokenable_type: rowType.value, expires_minutes: expiresAt.value === 'none' ? null : expiresAt.value === 'future' ? 1440 : -60 }, headers: await lh('php') })
+  needLogin.value = h?.status === 401
   const t: string | undefined = h?.json?.token
   if (!t || my !== seq) return
   const [id, sec] = [t.slice(0, t.indexOf('|')), t.slice(t.indexOf('|') + 1)]
@@ -191,7 +192,7 @@ const ann = computed(() => (res.value.status ? `HTTP ${res.value.status} ${res.v
         <input id="st-t" v-model="sentInput" class="wg-input grow" spellcheck="false" autocomplete="off" />
         <button type="button" class="wg-btn sm" @click="remint">mint new</button>
       </div>
-      <p v-if="liveOn" class="wg-hint">live: <b>{{ mintedBy || 'minting…' }}</b> (PHP inserted the row and returned the token); the Bearer header below goes to the lane you pick. Edit the token or pick a preset to see the real 401 / 403.</p>
+      <p v-if="liveOn" class="wg-hint">live: <b>{{ needLogin ? 'not signed in' : mintedBy || 'minting…' }}</b> <template v-if="needLogin"><a href="/login" target="_self">Sign in to the demo</a> (demo@example.com / password), then press “mint new”.</template><template v-else>(PHP inserted the row and returned the token)</template>; the Bearer header below goes to the lane you pick. Edit the token or pick a preset to see the real 401 / 403.</p>
       <p class="wg-hint" style="word-break:break-all">anatomy: <code class="wg-ok">{{ tok.id }}</code> | <code style="color:var(--t-n)">{{ tok.entropy }}</code><code style="color:var(--t-f)">{{ tok.crc }}</code> — id · 40 random chars · crc32b hex (a lane-minted token; <code>findToken</code> does not verify the checksum)</p>
     </div>
     <div class="wg-two">

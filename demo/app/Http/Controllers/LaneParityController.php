@@ -348,6 +348,9 @@ class LaneParityController extends Controller
         if ($e = $this->guard($r)) {
             return $e;
         }
+        if (! app()->isLocal() && ! $r->user()) {
+            return $this->j(['error' => 'sign in to take the site down'], 403);
+        }
         Artisan::call('down', ['--retry' => 30, '--secret' => 'letmein']);
 
         return $this->maintenance($r);

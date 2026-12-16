@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
@@ -25,6 +26,21 @@ func testApp(t *testing.T) *app {
 		}
 	}
 	return &app{db: db}
+}
+
+func TestOnlyLocalOrSignedInTakesTheSiteDown(t *testing.T) {
+	for _, c := range []struct {
+		env    string
+		signed bool
+		want   int
+	}{{"production", false, 403}, {"", false, 403}, {"local", false, 200}, {"production", true, 200}} {
+		t.Setenv("APP_ENV", c.env)
+		w := httptest.NewRecorder()
+		localOrSignedIn(func(*http.Request) bool { return c.signed }, func(http.ResponseWriter, *http.Request) {})(w, httptest.NewRequest("POST", "/lane/go/maintenance/down", nil))
+		if w.Code != c.want {
+			t.Errorf("env=%q signed=%v: got %d, want %d", c.env, c.signed, w.Code, c.want)
+		}
+	}
 }
 
 func TestSearchShapeAndLikeEscape(t *testing.T) {

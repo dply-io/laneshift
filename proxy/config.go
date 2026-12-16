@@ -51,6 +51,9 @@ type rawConfig struct {
 		Token string `json:"token"`
 	} `json:"console"`
 	AllowForceLane bool `json:"allow_force_lane"`
+	Session        *struct {
+		Cookie string `json:"cookie"`
+	} `json:"session"`
 }
 
 type Route struct {
@@ -62,6 +65,7 @@ type Route struct {
 	Pinned  string     // non-empty: why this route is on php (a pin, or a `pinned` rule)
 	Guarded bool       // matched a pin (pins.go): not even the forced lane moves it
 	Limit   *RateLimit // nil = inherit RateLimitDefault
+	Also    *RateLimit // second bucket a dirty path must pass too (pins.go match)
 	Canary  *Canary    // ARCHITECTURE.md §21
 	Cache   *CacheCfg  // ARCHITECTURE.md §22
 	Key     string     // md5("<METHODS>|<path>"): canary state key and metrics id
@@ -87,6 +91,7 @@ type Config struct {
 	RateLimitPrefix          *string
 	RateLimitDefault         *RateLimit
 	AllowForceLane           bool   // §31: honour X-Laneshift-Force-Lane from loopback peers (dev/test only)
+	SessionCookie            string // exported session.cookie: any name the app chose
 	ConsoleToken             string // §23: when set, the console needs `Authorization: Bearer <token>`
 	hash                     [32]byte
 }
@@ -209,6 +214,9 @@ func ParseConfig(data []byte, phpDefault string) (*Config, error) {
 		c.CachePrefix = rc.Cache.Prefix
 	}
 	c.AllowForceLane = rc.AllowForceLane
+	if rc.Session != nil {
+		c.SessionCookie = rc.Session.Cookie
+	}
 	if rc.Console != nil {
 		c.ConsoleToken = rc.Console.Token
 	}

@@ -23,6 +23,25 @@
 - Rust: multipart boundaries longer than 70 characters are refused.
 - Rust: the helper layer's 500 responses say `Server Error` and log the cause.
 - Go: exported client spans drop the query string from `url.full`.
+- `laneshift:export-config` writes `storage/laneshift/.gitignore`, so the secrets in `config.json` are not committed.
+- Demo: `demo:export-config` keeps `config.json` owner-only (0600).
+- Demo: the route map page shows only the routes, not the whole `config.json`.
+- Demo: the console token defaults to `demo` only when `APP_ENV=local`.
+- Demo: `/demo/edge/log` no longer returns visitors' IP, user agent or query string.
+- Demo: `/lane/php/sse` streams at most 10 s; it and the artisan-running endpoints are throttled.
+- Demo: taking the site down (PHP, Rust, Go) needs a signed-in visitor outside a local stack.
+- Demo: minting a docs-widget Sanctum token needs a login.
+
+### Security (proxy)
+
+- The response cache is bypassed for the app's own session cookie name (`SESSION_COOKIE`), not only `*_session`.
+- Behind a local TLS front, the rate limit and lanes see the visitor's address (last `X-Forwarded-For` hop), not 127.0.0.1.
+- Every inbound `X-Forwarded-*` header is dropped, `-Port` and `-Prefix` included.
+- A client that hangs up no longer counts as a canary error or a shadow diff.
+- Cache keys include the lane and the path as sent (`%2F` is not `/`).
+- `//export/x` and `/index.php/export/x` keep the route's rate limit, and pass the limit of the path PHP resolves too.
+- The tokenless console and the forced lane also need a loopback `Host` (DNS rebinding).
+- Shadow replays are capped at 64 in flight, and cache tag sets drop dead keys.
 
 ## v0.2.0 (2026-12-15)
 
