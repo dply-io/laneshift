@@ -1,0 +1,41 @@
+{
+    "name": "scroll-prepend",
+    "component": "Feed",
+    "version": "v1",
+    "props": {
+        "feed": {
+            "$": "scroll",
+            "value": {
+                "data": [
+                    5
+                ]
+            },
+            "scroll": {
+                "page": "page",
+                "prev": 2,
+                "next": null,
+                "current": 3
+            }
+        }
+    },
+    "request": {
+        "method": "GET",
+        "uri": "/feed?page=3",
+        "headers": {
+            "X-Inertia": "true",
+            "X-Inertia-Version": "v1",
+            "X-Inertia-Partial-Component": "Feed",
+            "X-Inertia-Partial-Data": "feed",
+            "X-Inertia-Infinite-Scroll-Merge-Intent": "prepend"
+        }
+    },
+    "response": {
+        "status": 200,
+        "headers": {
+            "content-type": "application/json",
+            "vary": "X-Inertia",
+            "x-inertia": "true"
+        },
+        "body": "{\"component\":\"Feed\",\"props\":{\"errors\":{},\"feed\":{\"data\":[5]}},\"url\":\"\\/feed?page=3\",\"version\":\"v1\",\"sharedProps\":[\"errors\"],\"prependProps\":[\"feed.data\"],\"scrollProps\":{\"feed\":{\"pageName\":\"page\",\"previousPage\":2,\"nextPage\":null,\"currentPage\":3,\"reset\":false}}}"
+    }
+}

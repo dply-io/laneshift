@@ -1,0 +1,25 @@
+{
+    "name": "big-integers-off",
+    "component": "Feed",
+    "version": "v1",
+    "props": {
+        "big": 9007199254740993
+    },
+    "request": {
+        "method": "GET",
+        "uri": "/feed",
+        "headers": {
+            "X-Inertia": "true",
+            "X-Inertia-Version": "v1"
+        }
+    },
+    "response": {
+        "status": 200,
+        "headers": {
+            "content-type": "application/json",
+            "vary": "X-Inertia",
+            "x-inertia": "true"
+        },
+        "body": "{\"component\":\"Feed\",\"props\":{\"errors\":{},\"big\":9007199254740993},\"url\":\"\\/feed\",\"version\":\"v1\",\"sharedProps\":[\"errors\"]}"
+    }
+}

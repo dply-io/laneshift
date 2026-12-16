@@ -1,0 +1,126 @@
+{
+    "name": "live-first-load",
+    "component": "Feed",
+    "version": "v1",
+    "props": {
+        "orders": {
+            "$": "live",
+            "value": [
+                1
+            ],
+            "live": [
+                {
+                    "on": [
+                        "OrderShipped"
+                    ],
+                    "channel": "orders"
+                }
+            ]
+        },
+        "stats": {
+            "$": "live",
+            "value": {
+                "n": 1
+            },
+            "live": [
+                {
+                    "on": [
+                        "OrderShipped",
+                        "OrderPaid"
+                    ],
+                    "channel": "orders.1",
+                    "type": "private",
+                    "throttle": 500
+                },
+                {
+                    "on": [
+                        "Ping"
+                    ],
+                    "channel": "room",
+                    "type": "presence"
+                },
+                {
+                    "on": [
+                        "Ping",
+                        "OrderShipped"
+                    ],
+                    "channel": "orders.1",
+                    "type": "private"
+                },
+                {
+                    "on": [
+                        "Secret"
+                    ],
+                    "channel": "s",
+                    "type": "encrypted-private"
+                }
+            ]
+        },
+        "later": {
+            "$": "defer",
+            "value": 2,
+            "live": [
+                {
+                    "on": [
+                        "OrderShipped"
+                    ],
+                    "channel": "orders"
+                }
+            ]
+        },
+        "opt": {
+            "$": "optional",
+            "value": 3,
+            "live": [
+                {
+                    "on": [
+                        "OrderShipped"
+                    ],
+                    "channel": "orders"
+                }
+            ]
+        },
+        "alw": {
+            "$": "always",
+            "value": 4,
+            "live": [
+                {
+                    "on": [
+                        "OrderShipped"
+                    ],
+                    "channel": "orders"
+                }
+            ]
+        },
+        "once": {
+            "$": "once",
+            "value": 5,
+            "live": [
+                {
+                    "on": [
+                        "OrderShipped"
+                    ],
+                    "channel": "orders"
+                }
+            ]
+        },
+        "plain": 1
+    },
+    "request": {
+        "method": "GET",
+        "uri": "/feed",
+        "headers": {
+            "X-Inertia": "true",
+            "X-Inertia-Version": "v1"
+        }
+    },
+    "response": {
+        "status": 200,
+        "headers": {
+            "content-type": "application/json",
+            "vary": "X-Inertia",
+            "x-inertia": "true"
+        },
+        "body": "{\"component\":\"Feed\",\"props\":{\"errors\":{},\"orders\":[1],\"stats\":{\"n\":1},\"alw\":4,\"once\":5,\"plain\":1},\"url\":\"\\/feed\",\"version\":\"v1\",\"sharedProps\":[\"errors\"],\"deferredProps\":{\"default\":[\"later\"]},\"onceProps\":{\"once\":{\"prop\":\"once\",\"expiresAt\":null}},\"liveProps\":{\"orders\":{\"listeners\":[{\"channel\":{\"name\":\"orders\",\"type\":\"public\"},\"events\":[\"OrderShipped\"]}]},\"stats\":{\"listeners\":[{\"channel\":{\"name\":\"orders.1\",\"type\":\"private\"},\"events\":[\"OrderShipped\",\"OrderPaid\",\"Ping\"]},{\"channel\":{\"name\":\"room\",\"type\":\"presence\"},\"events\":[\"Ping\"]},{\"channel\":{\"name\":\"s\",\"type\":\"encrypted-private\"},\"events\":[\"Secret\"]}],\"throttle\":500},\"later\":{\"listeners\":[{\"channel\":{\"name\":\"orders\",\"type\":\"public\"},\"events\":[\"OrderShipped\"]}]},\"opt\":{\"listeners\":[{\"channel\":{\"name\":\"orders\",\"type\":\"public\"},\"events\":[\"OrderShipped\"]}]},\"alw\":{\"listeners\":[{\"channel\":{\"name\":\"orders\",\"type\":\"public\"},\"events\":[\"OrderShipped\"]}]},\"once\":{\"listeners\":[{\"channel\":{\"name\":\"orders\",\"type\":\"public\"},\"events\":[\"OrderShipped\"]}]}}}"
+    }
+}

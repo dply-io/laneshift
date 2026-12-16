@@ -190,6 +190,14 @@ impl SessionState {
         if resp.reflash {
             self.write_flash(ls, session_id).await?;
         }
+        if let Some((url, route)) = &resp.previous_url {
+            update(ls, session_id, |a| {
+                dot_set(a, "_previous.url", Value::str(url));
+                dot_set(a, "_previous.route", route.as_deref().map_or(Value::Null, Value::str));
+                true
+            })
+            .await?;
+        }
         if !resp.forget.is_empty() {
             update(ls, session_id, |a| {
                 for k in &resp.forget {

@@ -1,0 +1,33 @@
+{
+    "name": "previous-url-stale",
+    "component": "Users/Index",
+    "version": "v1",
+    "config": {
+        "store_previous_url": true
+    },
+    "props": {
+        "a": 1
+    },
+    "request": {
+        "method": "GET",
+        "uri": "/users",
+        "headers": {
+            "X-Inertia": "true",
+            "X-Inertia-Version": "old",
+            "X-Requested-With": "XMLHttpRequest"
+        }
+    },
+    "previous": {
+        "url": "http://localhost/users",
+        "route": "fx"
+    },
+    "response": {
+        "status": 409,
+        "headers": {
+            "content-type": "text/html; charset=utf-8",
+            "x-inertia-location": "http://localhost/users",
+            "x-inertia-version": "v1"
+        },
+        "body": ""
+    }
+}

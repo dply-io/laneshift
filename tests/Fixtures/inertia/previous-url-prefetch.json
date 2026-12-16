@@ -1,0 +1,31 @@
+{
+    "name": "previous-url-prefetch",
+    "component": "Users/Index",
+    "version": "v1",
+    "config": {
+        "store_previous_url": true
+    },
+    "props": {
+        "a": 1
+    },
+    "request": {
+        "method": "GET",
+        "uri": "/users",
+        "headers": {
+            "X-Inertia": "true",
+            "X-Inertia-Version": "v1",
+            "X-Requested-With": "XMLHttpRequest",
+            "Sec-Purpose": "prefetch"
+        }
+    },
+    "previous": null,
+    "response": {
+        "status": 200,
+        "headers": {
+            "content-type": "application/json",
+            "vary": "X-Inertia",
+            "x-inertia": "true"
+        },
+        "body": "{\"component\":\"Users\\/Index\",\"props\":{\"errors\":{},\"a\":1},\"url\":\"\\/users\",\"version\":\"v1\",\"sharedProps\":[\"errors\"]}"
+    }
+}
