@@ -372,7 +372,7 @@ func (r *round3a) apiRows(req *http.Request, where string, args ...any) ([]apiPr
 	}
 	out := make([]apiProduct, len(ps))
 	for i, p := range ps {
-		out[i] = apiProduct{p.ID, p.Name, p.Slug, p.Price, p.Stock, p.Featured, p.Tags, p.ReleasedAt.Format("2006-01-02")}
+		out[i] = apiProduct{p.ID, p.Name, p.Slug, string(p.Price), p.Stock, p.Featured, json.RawMessage(p.Tags), p.ReleasedAt.Format("2006-01-02")}
 	}
 	return out, nil
 }

@@ -149,6 +149,14 @@ macro_rules! deref {
 }
 deref!(DateTime => chrono::DateTime<chrono::Utc>, Date => chrono::DateTime<chrono::Utc>, Json => serde_json::Value, Bool => bool);
 
+impl std::fmt::Display for Bool {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { self.0.fmt(f) }
+}
+
+impl<const S: usize> std::fmt::Display for Decimal<S> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { self.0.fmt(f) }
+}
+
 impl<const S: usize> std::ops::Deref for Decimal<S> {
     type Target = str;
     fn deref(&self) -> &str { &self.0 }

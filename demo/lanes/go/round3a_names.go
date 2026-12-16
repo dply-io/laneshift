@@ -63,7 +63,7 @@ func (r *round3a) rows(ctx context.Context, where string, args ...any) ([]produc
 	}
 	out := make([]productRow, len(ps))
 	for i, p := range ps {
-		out[i] = productRow{p.ID, p.Name, p.Slug, p.Price, p.Stock}
+		out[i] = productRow{p.ID, p.Name, p.Slug, string(p.Price), p.Stock}
 	}
 	return out, nil
 }

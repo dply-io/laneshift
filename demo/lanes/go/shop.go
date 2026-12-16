@@ -130,13 +130,15 @@ func (s *shop) routes(mux *http.ServeMux) { mux.HandleFunc("GET /shop", s.index)
 
 const perPage = 12
 
-func likeEscape(v string) string { return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v) }
+func likeEscape(v string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v)
+}
 
 func view(p models.Product) productView {
 	var tags []string
 	_ = json.Unmarshal(p.Tags, &tags)
-	if f, err := strconv.ParseFloat(p.Price, 64); err == nil {
-		p.Price = strconv.FormatFloat(f, 'f', 2, 64) // "12.50", always two decimals
+	if f, err := strconv.ParseFloat(string(p.Price), 64); err == nil {
+		p.Price = models.Decimal2(strconv.FormatFloat(f, 'f', 2, 64)) // "12.50", always two decimals
 	}
 	return productView{Product: p, TagList: tags}
 }
