@@ -3,7 +3,7 @@
 use App\Http\Controllers\LaneStorageController;
 use Illuminate\Support\Facades\Route;
 
-// The php side of the storage contract the rust and go lanes serve under /lane/<l>/ (see verify-lanes.d/b-storage.sh).
+// The php side of the storage contract the rust and go lanes serve under /lane/<l>/ (see scripts/verify-lanes.mjs).
 Route::post('/lane/php/upload', [LaneStorageController::class, 'upload']);
 Route::get('/lane/php/uploads', [LaneStorageController::class, 'uploads']);
 Route::post('/lane/php/uploads/delete', [LaneStorageController::class, 'delete']);

@@ -20,7 +20,7 @@ class DemoMenu
             }
             unset($p['guard']);
             if (isset($proven[$p['key']])) {
-                $p['lanes'] = $proven[$p['key']];   // what scripts/verify-lanes.sh proved against the live stack, not what a person typed
+                $p['lanes'] = $proven[$p['key']];   // what scripts/verify-lanes.mjs proved against the live stack, not what a person typed
             }
             $page = isset($p['docs']) ? explode('#', $p['docs'])[0] : null; // a link may name a section
             if ($page && ! is_file("$docs/$page.md") && ! is_file("$docs/$page/index.md")) {
@@ -40,7 +40,7 @@ class DemoMenu
         ];
     }
 
-    /** @return array<string,list<string>> page key => lanes whose checks all passed; written by `scripts/verify-lanes.sh --write-lanes` */
+    /** @return array<string,list<string>> page key => lanes whose checks all passed; written by `node scripts/verify-lanes.mjs --write-lanes` */
     public static function proven(): array
     {
         $f = config_path('demo-lanes.json');
