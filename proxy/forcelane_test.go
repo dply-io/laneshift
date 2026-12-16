@@ -64,7 +64,7 @@ func TestForceLaneNonLoopback(t *testing.T) {
 	}
 	for addr, want := range map[string]string{"127.0.0.1:5": "rust", "[::1]:5": "rust", "203.0.113.5:5": ""} {
 		r := httptest.NewRequest("GET", "/x", nil)
-		r.RemoteAddr = addr
+		r.RemoteAddr, r.Host = addr, "127.0.0.1:8080"
 		r.Header.Set(forceLaneHeader, "rust")
 		if got := forcedLane(cfg, r); got != want {
 			t.Errorf("%s: got %q want %q", addr, got, want)
@@ -83,7 +83,7 @@ func TestForceLaneRefusedBehindForwarder(t *testing.T) {
 	}
 	for _, h := range []string{"X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "X-Real-Ip"} {
 		r := httptest.NewRequest("GET", "/x", nil)
-		r.RemoteAddr = "127.0.0.1:5"
+		r.RemoteAddr, r.Host = "127.0.0.1:5", "127.0.0.1:8080"
 		r.Header.Set(forceLaneHeader, "rust")
 		r.Header.Set(h, "198.51.100.7")
 		if got := forcedLane(cfg, r); got != "" {

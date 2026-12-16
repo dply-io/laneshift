@@ -115,7 +115,7 @@ Everything else is below, one section per feature.
 - The exporter does not write a `sanctum` section yet. Set it in code, because `export-config` rewrites a hand-edited `config.json`. [Sanctum](/features/sanctum#configuration)
 - A token gives a user only when `tokenable_type` equals the configured user model. Tokens for other models never count as a user in Rust. [Sanctum](/features/sanctum), [Sanctum](/features/sanctum#sessions-and-tokens-together)
 - In Go the session fallback is off until you set `s.Sessions` and `s.StatefulDomains`. Unsafe methods also need a valid CSRF token. [Sanctum](/features/sanctum#sessions-and-tokens-together)
-- Expiry is compared in UTC. Keep `app.timezone` at UTC, or configure the lane (Go needs `Location`). [Sanctum](/features/sanctum#sessions-and-tokens-together), [Compatibility](/compatibility#other)
+- Lanes read timestamps in `app.timezone` from the export (a raw Go `Sanctum` needs `Location`). [Sanctum](/features/sanctum#sessions-and-tokens-together), [Compatibility](/compatibility#other)
 
 ## Signed URLs, Crypt and Hash
 
@@ -176,7 +176,7 @@ Everything else is below, one section per feature.
 
 ## Live console
 
-- With no token, only loopback peers can open it. A request with `X-Forwarded-For`, `Forwarded`, `X-Forwarded-Host` or `X-Real-IP` is refused even from loopback. [Console](/features/console#access-rules-in-detail)
+- With no token, only loopback peers asking for a loopback `Host` can open it. A request with `X-Forwarded-For`, `Forwarded`, `X-Forwarded-Host` or `X-Real-IP` is refused even from loopback. [Console](/features/console#access-rules-in-detail)
 - `/stats` and `/stream` never accept the token in the URL. [Console](/features/console#access-rules-in-detail)
 
 ## Docker compose

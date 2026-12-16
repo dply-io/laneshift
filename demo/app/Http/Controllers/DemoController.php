@@ -69,9 +69,12 @@ class DemoController extends Controller
     {
         $exported = storage_path('laneshift/config.json');
 
+        // the file also holds disk, broadcast and console secrets: show the route map only
+        $routes = File::exists($exported) ? (json_decode(File::get($exported), true)['routes'] ?? null) : null;
+
         return view('demo.partials.routes-data', [
             'snippets' => $this->artisan('laneshift:proxy'),
-            'exported' => File::exists($exported) ? File::get($exported) : null,
+            'exported' => $routes === null ? null : json_encode(['routes' => $routes], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
         ]);
     }
 
@@ -154,6 +157,7 @@ class DemoController extends Controller
     public function maintenance(Request $request)
     {
         $up = ! $request->boolean('down');
+        abort_unless($up || app()->isLocal() || $request->user(), 403, 'sign in to take the site down');
         $up ? Artisan::call('up') : Artisan::call('down', ['--retry' => 30]);
 
         return response()->json(['down' => ! $up, 'payload' => \Laneshift\Maintenance::payload()]);
@@ -241,7 +245,11 @@ class DemoController extends Controller
         // the page's own polling is noise
         $rows = array_values(array_filter($rows, fn ($r) => ! str_starts_with($r['path'] ?? '', '/demo/edge')));
 
-        return response()->json(['available' => true, 'path' => $path, 'rows' => array_slice(array_reverse($rows), 0, 25)]);
+        // the log is every visitor's: only the fields the pages show, never remote, user_agent or query
+        $shown = array_flip(['ts', 'request_id', 'trace_id', 'span_id', 'parent_span_id', 'method', 'path', 'status', 'duration_ms', 'lane', 'kind']);
+        $rows = array_map(fn ($r) => array_intersect_key($r, $shown), array_slice(array_reverse($rows), 0, 25));
+
+        return response()->json(['available' => true, 'path' => $path, 'rows' => $rows]);
     }
 
     /** Laravel's throttle key for a guest: sha1(domain|ip). The proxy computes the same key. */

@@ -8,7 +8,7 @@ import { tile, platform, proj } from '../../site/src/iso.js'
 import { isoCss } from './isotheme.mjs'
 import { DIORAMAS } from './dio.mjs'
 const root = path.resolve(import.meta.dirname, '../..')
-// lanes = the proven ones: demo-pages.json is DemoMenu::data(), i.e. demo/config/demo-lanes.json (scripts/verify-lanes.sh --write-lanes) over demo-pages.php
+// lanes = the proven ones: demo-pages.json is DemoMenu::data(), i.e. demo/config/demo-lanes.json (scripts/verify-lanes.mjs --write-lanes) over demo-pages.php
 const cfg = JSON.parse(fs.readFileSync(path.join(root, 'site/public/shared/demo-pages.json'), 'utf8'))
 const sprite = fs.readFileSync(path.join(root, 'site/public/art/icons.svg'), 'utf8')
 const glyphOf = n => { const m = sprite.match(new RegExp(`<symbol id="ls-${n}"[^>]*?(?:fill="([^"]*)")?[^>]*>([\\s\\S]*?)</symbol>`)); if (!m) return null

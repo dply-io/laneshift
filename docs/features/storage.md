@@ -134,9 +134,8 @@ path, err := laneshift.Upload{
 
 Uploads are not trusted:
 
-* The client's file name and `Content-Type` are ignored. In Rust the extension and stored type come from the file's **content** (png, jpg, gif, webp, pdf, zip, or `txt` for plain text; anything else gets no extension), so a `.php` or `.html` name cannot reach the disk.
-* Text that starts with a tag (HTML, SVG, any XML) is stored as `application/octet-stream` with no extension, in both lanes. In Go the stored type comes from the extension (or the bytes) and only passive types (images, PDF, plain text, CSV, JSON, archives, audio, video) are kept.
-* Both lanes limit the file: Rust with `UploadOptions { max_size, allowed_extensions }` passed to `Upload::from_multipart_with`, Go with `Upload.MaxSize` and `Upload.AllowedExtensions`. A file that is too big or of another type is an error and nothing is written. In Rust the extension checked is the one guessed from the content, so a file of unknown type (extension `""`) is refused whenever a list is set.
+* The client's file name and `Content-Type` are ignored. In both lanes the extension and stored type come from the file's **content** (png, jpg, gif, webp, pdf, zip, or `txt` for plain text; anything else gets no extension), so a `.php` or `.html` name cannot reach the disk.
+* Text that starts with a tag (HTML, SVG, any XML) is stored as `application/octet-stream` with no extension, in both lanes.* Both lanes limit the file: Rust with `UploadOptions { max_size, allowed_extensions }` passed to `Upload::from_multipart_with`, Go with `Upload.MaxSize` and `Upload.AllowedExtensions`. A file that is too big or of another type is an error and nothing is written. The extension checked is the one guessed from the content, so a file of unknown type (extension `""`) is refused whenever a list is set.
 
 ### Broadcasting
 
@@ -215,7 +214,7 @@ err = laneshift.VerifyEventRequest(r, body, key, secret, time.Now())
 | `broadcast.app_id`, `key`, `secret`, `host`, `port`, `scheme` | same, else `REVERB_*` / `PUSHER_*` env | env | Server address and credentials |
 | `APP_KEY`, `APP_PREVIOUS_KEYS` | env | none | Sign and verify local temporary URLs |
 | `APP_URL` | env (Go) | none | Host prepended to local temporary URLs (`Storage.BaseURL`) |
-| `Upload.MaxSize`, `AllowedExtensions`, `MaxMemory` | Go struct fields | unlimited, any, 32 MiB | Upload limits |
+| `Upload.MaxSize`, `AllowedExtensions`, `MaxMemory` | Go struct fields | 2 MiB (negative: unlimited), any, 32 MiB | Upload limits |
 | `UploadOptions.max_size`, `allowed_extensions` | Rust struct fields | unlimited, any | Upload limits |
 
 ### Gotchas

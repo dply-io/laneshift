@@ -102,7 +102,7 @@ class DoctorCommand extends Command
         foreach (Generator::FILES as $target => $file) {
             $path = ProxyCommand::dir().'/'.$file;
             if (is_file($path)) {
-                $this->check(file_get_contents($path) === Generator::generate($target, $map, config('laneshift.proxy.listen')),
+                $this->check(file_get_contents($path) === Generator::generate($target, $map, config('laneshift.proxy.listen'), config('laneshift.proxy.https_hosts', [])),
                     "$target rules in sync", "$path is stale; run `php artisan laneshift:proxy $target --write`");
             }
         }

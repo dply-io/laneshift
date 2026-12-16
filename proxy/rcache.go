@@ -55,8 +55,8 @@ type cacheEntry struct {
 	FreshUntil int64       `json:"fresh_until,omitempty"`
 }
 
-// cacheKey is `<prefix>laneshift:rcache:<sha1(method|host|path|sorted query|vary values)>`.
-func cacheKey(prefix string, r *http.Request, vary []string) string {
+// cacheKey is `<prefix>laneshift:rcache:<sha1(method|host|lane|escaped path|sorted query|vary values)>`.
+func cacheKey(prefix, lane string, r *http.Request, vary []string) string {
 	// Pairs stay as sent (the lane sees them that way); only their order is normalised, by
 	// decoded name, keeping the order of repeats.
 	qs := strings.Split(r.URL.RawQuery, "&")
@@ -77,7 +77,7 @@ func cacheKey(prefix string, r *http.Request, vary []string) string {
 	for _, n := range names {
 		vs = append(vs, n+":"+strings.Join(r.Header.Values(n), ","))
 	}
-	sum := sha1.Sum([]byte(strings.Join([]string{r.Method, r.Host, r.URL.Path, strings.Join(qs, "&"), strings.Join(vs, "\n"), fwdIdentity(r)}, "|")))
+	sum := sha1.Sum([]byte(strings.Join([]string{r.Method, r.Host, lane, r.URL.EscapedPath(), strings.Join(qs, "&"), strings.Join(vs, "\n"), fwdIdentity(r)}, "|")))
 	return prefix + "laneshift:rcache:" + hex.EncodeToString(sum[:])
 }
 
@@ -96,10 +96,10 @@ func isSessionCookie(name string) bool {
 }
 
 // hasSessionCookie: a browser session cookie means the lane may personalise the response.
-func hasSessionCookie(r *http.Request) bool {
+func hasSessionCookie(r *http.Request, configured string) bool {
 	for _, c := range r.Cookies() {
 		n := strings.ToLower(c.Name)
-		if isSessionCookie(n) || strings.HasPrefix(n, "remember_") {
+		if isSessionCookie(n) || strings.HasPrefix(n, "remember_") || configured != "" && strings.EqualFold(n, configured) {
 			return true
 		}
 	}
@@ -118,14 +118,14 @@ func varies(vary []string, name string) bool {
 }
 
 // cacheableRequest: GET/HEAD, and no Authorization unless the route varies on it.
-func cacheableRequest(r *http.Request, c *CacheCfg) bool {
+func cacheableRequest(r *http.Request, c *CacheCfg, sessionCookie string) bool {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return false
 	}
 	if r.Header.Get("Authorization") != "" && !varies(c.Vary, "Authorization") {
 		return false
 	}
-	if hasSessionCookie(r) && !varies(c.Vary, "Cookie") {
+	if hasSessionCookie(r, sessionCookie) && !varies(c.Vary, "Cookie") {
 		return false
 	}
 	if headerHasToken(r.Header, "Cache-Control", "no-cache") || headerHasToken(r.Header, "Cache-Control", "no-store") {
@@ -173,6 +173,10 @@ const storeScript = `
 redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
 local ms = tonumber(ARGV[2]) * 1000
 for i = 2, #KEYS do
+  -- entries expire on their own: drop dead members a few per store, so a busy tag's set stays bounded
+  for _, k in ipairs(redis.call('SRANDMEMBER', KEYS[i], 10)) do
+    if redis.call('EXISTS', k) == 0 then redis.call('SREM', KEYS[i], k) end
+  end
   local existed = redis.call('EXISTS', KEYS[i])
   redis.call('SADD', KEYS[i], KEYS[1])
   local pttl = redis.call('PTTL', KEYS[i])
@@ -294,10 +298,10 @@ type cacheCall struct {
 func (p *Proxy) cacheLookup(cfg *Config, rt Route, r *http.Request, lane string) (*cacheCall, *cacheEntry) {
 	c := &cacheCall{cfg: rt.Cache, lane: lane}
 	lm := p.limiter(cfg)
-	if lm == nil || !cacheableRequest(r, rt.Cache) {
+	if lm == nil || !cacheableRequest(r, rt.Cache, cfg.SessionCookie) {
 		return c, nil
 	}
-	c.lm, c.key, c.eligible = lm, cacheKey(lm.Prefix, r, rt.Cache.Vary), true
+	c.lm, c.key, c.eligible = lm, cacheKey(lm.Prefix, lane, r, rt.Cache.Vary), true
 	ctx, cancel := context.WithTimeout(r.Context(), 400*time.Millisecond)
 	defer cancel()
 	e, err := lm.cacheLoad(ctx, c.key)

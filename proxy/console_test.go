@@ -14,7 +14,7 @@ import (
 
 func TestConsoleLoopbackRefusedBehindForwardingProxy(t *testing.T) {
 	r := httptest.NewRequest("GET", "/__laneshift/stats", nil)
-	r.RemoteAddr = "127.0.0.1:5555"
+	r.RemoteAddr, r.Host = "127.0.0.1:5555", "localhost:8080"
 	if !consoleAllowed("", r) {
 		t.Fatal("plain loopback must be allowed")
 	}

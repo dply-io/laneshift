@@ -190,7 +190,15 @@ impl BroadcastCfg {
 
 #[derive(Debug, Clone, Deserialize, Default)]
 #[serde(default)]
+pub struct AppCfg {
+    /// `config('app.timezone')`: the zone Laravel stores timestamps in; empty = UTC.
+    pub timezone: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
 pub struct Config {
+    pub app: AppCfg,
     pub lanes: HashMap<String, Lane>,
     pub routes: Vec<serde_json::Value>,
     pub app_key: String,

@@ -72,7 +72,7 @@ With a fresh counter you see 60 × `200` and 1 × `429`.
 
 ::: warning Common mistakes
 - **Edge and PHP limits do not share a counter** — `--cache-prefix` must be Laravel's `cache.prefix` alone. [Limits](/reference/limits#shared-rate-limiting)
-- **Every client looks like one address** — the proxy keys on the TCP peer and ignores inbound `X-Forwarded-For`. Behind a load balancer that is the balancer. [Limits](/reference/limits#shared-rate-limiting)
+- **Every client looks like one address** — the proxy keys on the TCP peer; it reads `X-Forwarded-For` (last hop) only from a loopback peer. Behind a load balancer on another machine that is the balancer. [Limits](/reference/limits#shared-rate-limiting)
 - **No limit applies** — the edge limit is off until you add `rate_limit` to the route, with integer `max` and `window`. [At the edge](#at-the-edge-in-the-proxy)
 :::
 
@@ -103,7 +103,7 @@ Responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`; a blocked one g
 
 ### Client IP
 
-Go's `ClientIP(r)` reads `X-Forwarded-For` only when the peer is a trusted proxy (default: loopback, which is where `laneshift-proxy` runs) and takes the right-most hop that is not itself trusted, so a client cannot choose its own key. Change the list at startup with `laneshift.SetTrustedProxies("10.0.0.0/8")`. The Rust crate does no IP handling; read the header yourself as above.
+Go's `ClientIP(r)` reads `X-Forwarded-For` only when the peer is a trusted proxy (default: loopback, which is where `laneshift-proxy` runs) and takes the right-most hop that is not itself trusted, so a client cannot choose its own key. Change the list at startup with `laneshift.SetTrustedProxies("10.0.0.0/8")`. The Rust helpers' `throttle` does the same with loopback only, and needs `axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())`; the raw Rust crate does no IP handling.
 
 ### At the edge, in the proxy
 
@@ -128,7 +128,7 @@ With `name`, the key is `md5(name + ip)` like a named limiter; without it, `sha1
 - **Prefix.** Laravel's real Redis key is the connection prefix (`database.redis.options.prefix`) **plus** `cache.prefix`. The proxy, Go and Rust add both from the export (`redis.prefix`, `cache.prefix`), so `--cache-prefix` and `rate_limit.prefix` are the cache prefix only. Go's `NewCache(rdb, prefix)` takes the two joined.
 - `rate_limit.default` applies only to requests that match a route; PHP-fallback traffic is not limited by the proxy.
 - Redis errors **fail open**: the request is allowed and the access log records the error.
-- The proxy keys on the TCP peer address and ignores inbound `X-Forwarded-For`. Behind another load balancer every client looks like the balancer.
+- The proxy keys on the TCP peer address, or on the last `X-Forwarded-For` hop when the peer is loopback (a local TLS front). Behind a load balancer on another machine every client looks like the balancer.
 - A route's `rate_limit` needs integer `max` and `window`; `laneshift:doctor` and `export-config` reject anything else.
 - Not covered: `ThrottleRequestsWithRedis` and `DurationLimiter` (`throttleWithRedis()`) use a different key layout.
 :::
