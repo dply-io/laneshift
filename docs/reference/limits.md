@@ -28,7 +28,7 @@ Everything else is below, one section per feature.
 
 ## Send work
 
-- Jobs and cache values go from any side to any other. Only Laravel logs people in. [Send work](/send-work)
+- Jobs and cache values go from any side to any other. Only Laravel logs people in, except on a [Laravel Rust or Go lane](#laravel-rust-and-go-lanes). [Send work](/send-work)
 - One lane cannot listen for another lane's events. [Send work](/send-work)
 - The examples need the PHP `redis` extension and a Redis server on `127.0.0.1:6379`. [Send work](/send-work#set-up)
 

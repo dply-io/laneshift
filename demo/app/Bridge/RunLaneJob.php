@@ -20,9 +20,9 @@ class RunLaneJob implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable;
 
     /** `args` mirrors `payload`: the Go lib reads one name, the Rust crate the other. */
-    public array $args;
+    public mixed $args; // mixed: a lane's job data may be a scalar or null
 
-    public function __construct(public string $lane, public string $handler, public array $payload = [])
+    public function __construct(public string $lane, public string $handler, public mixed $payload = [])
     {
         $this->args = $payload;
     }

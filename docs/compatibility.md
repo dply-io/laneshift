@@ -7,7 +7,7 @@
 - Payload: PHP `serialize` or JSON. Both lanes flash validation errors into either format.
 - The lane needs the same `APP_KEY` and any `APP_PREVIOUS_KEYS`; rotating keys in only one place logs everyone out of the lane.
 - `SESSION_PATH` and `SESSION_DOMAIN` must cover the lane routes. The cookie name comes from `laneshift:export-config`.
-- Lanes read sessions; let PHP write them (login, logout, flash data) to avoid format drift.
+- Lanes read sessions; let PHP write them (login, logout, flash data) to avoid format drift. [Laravel Rust and Go lanes](/features/laravel-frameworks) are the exception: their adapters write PHP's format.
 
 ### A new Laravel 13 app
 It names the cookie `<app>-session`, serializes sessions as `json` and keeps the cache on Redis database 1. Lanes handle all three once you have run `laneshift:export-config`. The key prefixes still come from the lane's environment.

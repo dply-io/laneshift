@@ -13,6 +13,8 @@ php artisan laneshift:proxy caddy --write   # or nginx, apache, traefik: whichev
 php artisan laneshift:compose --force       # if you use it; --force replaces your edits
 ```
 
+Without `--force`, `laneshift:compose` keeps your files; add `LANESHIFT_TRUSTED_PROXIES=*` to the lane services by hand.
+
 3. Rust lanes: see [Rust](#rust) below.
 4. If you run a canary on a route with several methods, run `laneshift:canary set` again for that route. It uses a new Redis key.
 
@@ -33,4 +35,5 @@ php artisan laneshift:compose --force       # if you use it; --force replaces yo
 | Sanctum `authenticate_session` | If on, lane API routes accept the session cookie only from a `sanctum.stateful` `Referer` or `Origin`. A lane route that stands in for a `web` route with `auth:sanctum` must use the web group ([Sessions](/features/sessions)). |
 | Cache `put` with a zero ttl | Removes the key (Go `Put` and `Add` with `ttl <= 0` too). Use `forever` (Go `Forever`). |
 | Queue workers | Honour tries, `backoff`, `retryUntil`, `queue:pause` and maintenance mode. To work a paused queue: Go `queue.Force = true`, Rust `.force()`. |
+| Your own copy of `Laneshift\Bridge\RunLaneJob` | Widen its `payload` and `args` properties to `mixed`: a lane's job data may be a scalar or null. |
 | Stricter input | `export-config`, `make:lane`, `contracts:test` and `contracts:generate` now refuse input they used to ignore. |

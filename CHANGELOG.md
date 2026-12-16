@@ -361,4 +361,6 @@ The first release.
   serialization only).
 - Shadow requests, canary rollout, fallback lane, feature flags, rate limiting, response cache, console, tracing and
   benchmarks.
+- Sanctum tokens, Inertia, Livewire pinned to PHP, model import, typed contracts, signed URLs, Crypt and Hash,
+  validation, storage and broadcasting.
 - Also had Rails and AdonisJS adapters, removed in 0.2.0.
