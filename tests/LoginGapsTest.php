@@ -87,8 +87,9 @@ it("exports Sanctum's stateful frontends, and its password check apart from Auth
 it('exports no stateful frontend without statefulApi(), and no list at all without Sanctum', function () {
     expect(ExportExtras::all()['session'])->not->toHaveKey('sanctum_stateful');
 
-    config(['sanctum.stateful' => ['app.test'], 'sanctum.guard' => ['web']]);
-    expect(ExportExtras::all()['session'])->toHaveKey('sanctum_stateful', []);
+    // Sanctum's default config names its check even when nothing is stateful
+    config(['sanctum.stateful' => ['app.test'], 'sanctum.guard' => ['web'], 'sanctum.middleware.authenticate_session' => 'x']);
+    expect(ExportExtras::all()['session'])->toHaveKey('sanctum_stateful', [])->not->toHaveKey('sanctum_authenticate_session');
 });
 
 it('keeps the password_hash_web vector the lanes test against in step with real Laravel', function () {

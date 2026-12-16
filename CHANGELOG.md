@@ -17,8 +17,8 @@ Read these before upgrading; several are behaviour changes.
    `user_id` are strings, and `create_token` and `revoke_all_tokens` take any `Display` id.
 4. With Sanctum installed, the lanes' API surfaces (Go `Sanctum` and `Api()`, Rust `authenticate()` and `web_api`)
    accept the session cookie only from a `sanctum.stateful` `Referer` or `Origin`, and not at all without
-   `statefulApi()`, as Laravel's `api` group does. A lane route that stands in for a `web` route with `auth:sanctum`
-   must use the web group.
+   `statefulApi()`, as Laravel's `api` group does. A lane route that stands in for a `web` route and reads the
+   session (with or without `auth:sanctum`) must use the web group.
 5. Cache `put` with a ttl of zero removes the key (Go `Put`/`Add` with `ttl <= 0` too); use `forever` (Go
    `Cache.Forever`, new).
 6. Queue workers now honour tries, `backoff`, `retryUntil`, `queue:pause` and maintenance mode (below). To work a
@@ -141,7 +141,8 @@ Proxy and PHP:
   missing `--file` and a broken `suggest.ignore` regex; `flags --lanes=` refuses unknown lanes; `canary` takes the
   short key `list` prints; `LANESHIFT_HTTPS_HOSTS` may have spaces; `compose` prints the `LANESHIFT_PORT` URL.
 - `laneshift:dev` also gives lanes `SERVER_HOST` and `SERVER_PORT`.
-- The console page's stats link sends the token in a header, also on a middle click (it answered 401).
+- The console page's stats link sends the token in a header, and no longer has a URL that a new tab could open
+  without it (which answered 401).
 - Docs: the Rust Inertia sample sends a full `X-Inertia-Location`, and the `suggest.ignore` example has the regex
   delimiters the command requires.
 

@@ -234,7 +234,7 @@ This tree and its docs are ahead of `v0.5.0`; the [changelog's Unreleased sectio
 - **Laravel middleware does not run on lane routes.** Auth, throttling, policies and logging must be done in the lane. Helpers exist for some of these.
 - **Sessions:** `redis`, `database`, `file` (needs a filesystem shared with the lanes) and `cookie` stores, PHP or JSON serialization. See [compatibility](docs/compatibility.md).
 - **Shadowing** covers GET and HEAD only.
-- **Generated Caddy, Nginx and Traefik rules** cannot shadow. Canary, response cache and the console are part of `laneshift-proxy`.
+- **Generated Caddy, Nginx, Apache and Traefik rules** cannot shadow. Canary, response cache and the console are part of `laneshift-proxy`.
 - **Livewire** components always run on PHP.
 - **Inertia:** scroll and live props take explicit page numbers and event names; session writes on a lane need the `redis`, `file` or `cookie` driver.
 - **Storage and broadcasting:** S3 is tested against an in-process fake and event signing against `pusher-php-server`; not tried against MinIO or a real Reverb.

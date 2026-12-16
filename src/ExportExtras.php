@@ -97,7 +97,7 @@ class ExportExtras
     private static function passwordCheck(): array
     {
         [$check, $stateful] = self::authenticatesSessions();
-        $sanctum = $stateful !== null && config('sanctum.middleware.authenticate_session');
+        $sanctum = ! empty($stateful) && config('sanctum.middleware.authenticate_session');
         $users = null;
         $provider = config('auth.providers.'.config('auth.guards.web.provider'), []);
         if (($provider['driver'] ?? null) === 'database') {
