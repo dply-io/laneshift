@@ -6,7 +6,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch, type Ref } from 'vue'
 
 export interface Hit { ok: boolean; status: number; lane: string; ms: number; url: string; method: string; headers: Record<string, string>; text: string; json: any }
-export type LiveState = { mode: 'probing' | 'live' | 'simulated'; lane: string; status: number; ms: number; url: string; base: string; why: string }
+export type LiveState = { mode: 'probing' | 'live' | 'simulated'; lane: string; status: number; ms: number; url: string; base: string; why: string; signIn?: boolean }
 
 export function stackBase(): string {
   if (typeof window === 'undefined') return ''
@@ -54,6 +54,11 @@ export function useLive() {
     if (!(await probe())) { st.value = { ...st.value, mode: 'simulated', why: 'stack offline', base: stack.base }; return null }
     try {
       const h = await live(path, init)
+      // a public demo keeps its signing and writing endpoints for signed-in visitors: fall back to the browser copy
+      if (h.json?.sign_in_required) {
+        st.value = { mode: 'simulated', lane: h.lane, status: h.status, ms: h.ms, url: `${h.method} ${path}`, base: stack.base, why: 'sign in to use the real stack', signIn: true }
+        return null
+      }
       st.value = { mode: 'live', lane: h.lane, status: h.status, ms: h.ms, url: `${h.method} ${path}`, base: stack.base, why: '' }
       return h
     } catch (e: any) {

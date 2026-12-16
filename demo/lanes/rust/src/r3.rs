@@ -11,10 +11,17 @@ use axum::{
 use laneshift::{resource::{self, Cursor}, signed::SignedError, Hash, Validator};
 use serde_json::{json, Value as J};
 
+/// The characters Laravel (Symfony's `getHost`) accepts in a host.
+fn valid_host(h: &str) -> bool {
+    !h.is_empty() && h.bytes().all(|b| b.is_ascii_alphanumeric() || b"._:[]-".contains(&b))
+}
+
 /// `scheme://host` the visitor used (the proxy sets X-Forwarded-*), like Laravel's `getSchemeAndHttpHost()`.
 fn origin(h: &HeaderMap) -> String {
     let get = |k: &str| h.get(k).and_then(|v| v.to_str().ok()).map(str::to_string);
-    format!("{}://{}", get("x-forwarded-proto").unwrap_or_else(|| "http".into()), get("x-forwarded-host").or_else(|| get("host")).unwrap_or_else(|| "localhost".into()))
+    // a host with a path or query in it would put them inside the signed URL
+    let host = get("x-forwarded-host").filter(|h| valid_host(h)).or_else(|| get("host")).unwrap_or_else(|| "localhost".into());
+    format!("{}://{host}", get("x-forwarded-proto").unwrap_or_else(|| "http".into()))
 }
 
 fn now() -> i64 {
@@ -250,5 +257,20 @@ pub async fn products_page(State(s): State<AppState>, headers: HeaderMap, uri: U
             r
         }
         Err(e) => fail(e),
+    }
+}
+
+#[cfg(test)]
+mod origin_tests {
+    use super::*;
+
+    #[test]
+    fn a_forwarded_host_cannot_carry_a_path_into_a_signed_url() {
+        let mut h = HeaderMap::new();
+        h.insert("host", HeaderValue::from_static("shop.test"));
+        h.insert("x-forwarded-host", HeaderValue::from_static("shop.test/lane/php/files/local/x?y="));
+        assert_eq!(origin(&h), "http://shop.test");
+        h.insert("x-forwarded-host", HeaderValue::from_static("cdn.test:8443"));
+        assert_eq!(origin(&h), "http://cdn.test:8443");
     }
 }

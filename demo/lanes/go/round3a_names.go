@@ -15,7 +15,7 @@ import (
 )
 
 func (r *round3a) legacyRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /lane/go/signed/make", r.signedMake)
+	mux.HandleFunc("GET /lane/go/signed/make", r.private(r.signedMake))
 	mux.Handle("GET /lane/go/signed/dl/{id}", r.signed.Middleware()(http.HandlerFunc(r.signedDl)))
 	mux.HandleFunc("GET /lane/go/resources", r.resources)
 }

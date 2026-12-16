@@ -17,6 +17,7 @@ class LanePhpEndpointsTest extends TestCase
     public function test_every_get_endpoint_answers_as_php(): void
     {
         Product::create(['name' => 'Lamp', 'slug' => 'lamp', 'description' => 'd', 'price' => 9.5, 'stock' => 3, 'featured' => true, 'tags' => ['home'], 'released_at' => now()]);
+        $this->actingAs(User::factory()->create()); // s3/presign signs: LocalOrSignedIn
         $keys = ['info' => ['php', 'laravel', 'health'], 'round3' => ['disks', 'broadcast'], 'trace' => ['request_id', 'trace_id', 'span_id', 'traceparent_out'],
             'logs' => ['logs'], 'resources' => ['data', 'meta', 'links'], 'export/products.json' => ['count', 'products'], 'whoami' => ['who'], 'limited' => ['allowed', 'remaining', 'redis_key'],
             'rate-limit' => ['ok', 'attempts', 'client_ip'], 'features' => ['flags', 'user_id'], 'flags' => ['flags', 'banner'], 'maintenance' => ['down', 'file', 'probe'],
@@ -68,10 +69,13 @@ class LanePhpEndpointsTest extends TestCase
         $this->postJson('/lane/php/canary/failing?on=0', [], self::DEMO);
         $this->getJson('/demo/canary-live/hit')->assertOk();
 
+        $this->postJson('/lane/php/broadcast/event', [], self::DEMO)->assertStatus(403);
+        $this->actingAs(User::factory()->create());
         $this->postJson('/lane/php/broadcast/event', ['channel' => 'real-channel', 'event' => 'x', 'data' => 1], self::DEMO)->assertStatus(422);
         $this->postJson('/lane/php/broadcast/event', ['channel' => 'demo-room', 'event' => 'ping', 'data' => ['a' => 1]], self::DEMO)
             ->assertOk()->assertJsonPath('delivery.signature_verified', true);
         $this->getJson('/lane/php/broadcast/received')->assertJsonCount(1, 'received');
+        $this->app['auth']->forgetGuards();
         $this->postJson('/lane/php/broadcast/auth', ['channel_name' => 'private-demo.x', 'socket_id' => '1.2'], self::DEMO)->assertStatus(401);
         $r = $this->actingAs(User::factory()->create())->postJson('/lane/php/broadcast/auth', ['channel_name' => 'private-demo.x', 'socket_id' => '1.2'], self::DEMO)->assertOk();
         $this->assertStringStartsWith('demo-key:', $r->json('auth'));
