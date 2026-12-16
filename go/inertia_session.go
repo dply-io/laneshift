@@ -576,7 +576,7 @@ func WriteFlash(ctx context.Context, m *SessionManager, sessionID string, in Ses
 // consumed (Forget) and keep the flashed data for the next request (Reflash).
 // A version-change response (X-Inertia-Version set) also keeps errors and old input.
 func (st *SessionState) Commit(ctx context.Context, m *SessionManager, resp *InertiaResponse) error {
-	if st == nil || st.ID == "" || m == nil || resp == nil || (!resp.Reflash && len(resp.Forget) == 0) {
+	if st == nil || st.ID == "" || m == nil || resp == nil || (!resp.Reflash && len(resp.Forget) == 0 && resp.PreviousURL == "") {
 		return nil
 	}
 	if m.Cfg.Driver != "redis" {
@@ -585,6 +585,14 @@ func (st *SessionState) Commit(ctx context.Context, m *SessionManager, resp *Ine
 	return m.mutate(ctx, st.ID, func(a *Array, isJSON bool) error {
 		for _, k := range resp.Forget {
 			dotForget(a, k)
+		}
+		if resp.PreviousURL != "" {
+			dotSet(a, "_previous.url", resp.PreviousURL)
+			var route any
+			if resp.PreviousRoute != "" {
+				route = resp.PreviousRoute
+			}
+			dotSet(a, "_previous.route", route)
 		}
 		if !resp.Reflash {
 			return nil

@@ -1,0 +1,31 @@
+{
+    "name": "ssr-html",
+    "component": "Home",
+    "version": "v1",
+    "ssr": {
+        "reply": {
+            "head": [
+                "<title>SSR</title>",
+                "<meta name=\"x\" content=\"y\">"
+            ],
+            "body": "<div id=\"app\" data-server-rendered=\"true\">hi</div>"
+        },
+        "url": "http://127.0.0.1:13714/render",
+        "sent": "{\"component\":\"Home\",\"props\":{\"errors\":{},\"t\":\"a\\/b <\\u00e9>\"},\"url\":\"\\/feed\",\"version\":\"v1\",\"sharedProps\":[\"errors\"]}"
+    },
+    "props": {
+        "t": "a/b <é>"
+    },
+    "request": {
+        "method": "GET",
+        "uri": "/feed"
+    },
+    "response": {
+        "status": 200,
+        "headers": {
+            "content-type": "text/html; charset=utf-8",
+            "vary": "X-Inertia"
+        },
+        "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>Inertia</title><title>SSR</title>\n<meta name=\"x\" content=\"y\"></head>\n<body>\n<div id=\"app\" data-server-rendered=\"true\">hi</div></body>\n</html>\n"
+    }
+}

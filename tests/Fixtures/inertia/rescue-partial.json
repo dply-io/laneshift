@@ -1,0 +1,37 @@
+{
+    "name": "rescue-partial",
+    "component": "Feed",
+    "version": "v1",
+    "props": {
+        "ok": {
+            "$": "rescue",
+            "value": [
+                1
+            ]
+        },
+        "bad": {
+            "$": "rescue",
+            "throws": true
+        },
+        "title": "T"
+    },
+    "request": {
+        "method": "GET",
+        "uri": "/feed",
+        "headers": {
+            "X-Inertia": "true",
+            "X-Inertia-Version": "v1",
+            "X-Inertia-Partial-Component": "Feed",
+            "X-Inertia-Partial-Data": "ok,bad"
+        }
+    },
+    "response": {
+        "status": 200,
+        "headers": {
+            "content-type": "application/json",
+            "vary": "X-Inertia",
+            "x-inertia": "true"
+        },
+        "body": "{\"component\":\"Feed\",\"props\":{\"errors\":{},\"ok\":[1]},\"url\":\"\\/feed\",\"version\":\"v1\",\"sharedProps\":[\"errors\"],\"rescuedProps\":[\"bad\"]}"
+    }
+}

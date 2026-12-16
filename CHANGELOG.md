@@ -10,7 +10,15 @@
 
 ### Added
 
+- Inertia on Rust and Go lanes: scroll props, live props, `rescue` on deferred props, `preserveBigIntegers`, the
+  previous-url store and server-side rendering through the Node SSR server (Rust: `render_ssr`). Not DevTools.
 - `laneshift:middleware` lists the middleware of routes moved to a lane and what covers each (`--fail-on-uncovered` for CI); `laneshift:doctor` warns about uncovered ones.
+
+### Changed
+
+- A lane's Inertia page `url` now has its query sorted and re-encoded, and `Sec-Purpose` / `X-Moz` count as
+  prefetch, both as Laravel does. Rust struct literals of `InertiaConfig`, `InertiaRequest`,
+  `InertiaResponse` or `Page` need the new fields (use `..Default::default()` or `new()`).
 
 ## v0.3.0 (2026-12-15)
 

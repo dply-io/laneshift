@@ -9,6 +9,8 @@ let bad = 0, n = 0
 const order = JSON.parse(readFileSync(join(dir, '../../../scripts/inertia-fixtures/cases.json'), 'utf8')).map((c) => c.name + '.json')
 for (const f of order) {
   const c = JSON.parse(readFileSync(join(dir, f), 'utf8'))
+  // the widget does not model scroll, live or rescued props, big integers or SSR
+  if (c.ssr || c.name.startsWith('big-integers') || /"\$":"(scroll|live|rescue)"|"live":\[/.test(JSON.stringify(c.props ?? {}))) continue
   const exp = c.response, got = handle(c, c.request)
   const errs = []
   if (got.status !== exp.status) errs.push(`status ${got.status} != ${exp.status}`)

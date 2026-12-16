@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -121,6 +124,26 @@ func specProp(t *testing.T, raw json.RawMessage, calls *int) any {
 		if l, ok := m["prepend"].([]any); ok {
 			p.Prepend(fxStrs(l)...)
 		}
+	case "scroll":
+		sc := m["scroll"].(map[string]any)
+		p = InertiaScroll(fn, func(any) InertiaScrollMeta {
+			return InertiaScrollMeta{PageName: sc["page"].(string), Previous: sc["prev"], Next: sc["next"], Current: sc["current"]}
+		})
+		if w, ok := m["wrapper"].(string); ok {
+			p.Wrapper(w)
+		}
+		if g, ok := m["defer"].(string); ok {
+			p.Deferred(g)
+		}
+	case "live":
+		p = InertiaLazy(fn)
+	case "rescue":
+		p = InertiaDeferRescue(func() (any, error) {
+			if m["throws"] == true {
+				return nil, errors.New("boom")
+			}
+			return val, nil
+		}, "")
 	case "object":
 		_, pv := fxPairs(t, raw)
 		ks, vs := fxPairs(t, raw)
@@ -138,6 +161,25 @@ func specProp(t *testing.T, raw json.RawMessage, calls *int) any {
 	if _, ok := m["merge"]; ok && m["$"] != "merge" {
 		p.Merge()
 	}
+	live, _ := m["live"].([]any)
+	for _, e := range live {
+		l := e.(map[string]any)
+		name := l["channel"].(string)
+		ch := InertiaPublicChannel(name)
+		switch l["type"] {
+		case "private":
+			ch = InertiaPrivateChannel(name)
+		case "presence":
+			ch = InertiaPresenceChannel(name)
+		case "encrypted-private":
+			ch = InertiaEncryptedPrivateChannel(name)
+		}
+		p.Live(ch, fxStrs(l["on"])...)
+		if n, ok := l["throttle"].(json.Number); ok {
+			ms, _ := n.Int64()
+			p.Throttle(int(ms))
+		}
+	}
 	return p
 }
 
@@ -148,7 +190,18 @@ type fixture struct {
 	Shared         json.RawMessage `json:"shared"`
 	Props          json.RawMessage `json:"props"`
 	EncryptHistory bool            `json:"encrypt_history"`
-	Respond        *struct {
+	Config         struct {
+		PreserveBigIntegers bool `json:"preserve_big_integers"`
+		StorePreviousURL    bool `json:"store_previous_url"`
+	} `json:"config"`
+	SSR *struct {
+		Status int             `json:"status"`
+		Reply  json.RawMessage `json:"reply"`
+		URL    string          `json:"url"`
+		Sent   string          `json:"sent"`
+	} `json:"ssr"`
+	Previous json.RawMessage `json:"previous"` // absent unless the previous-url store is on
+	Respond  *struct {
 		Redirect string `json:"redirect"`
 		Location string `json:"location"`
 		Empty    bool   `json:"empty"`
@@ -194,7 +247,9 @@ func TestInertiaFixtures(t *testing.T) {
 	for _, f := range files {
 		raw, _ := os.ReadFile(f)
 		var fx fixture
-		if err := json.Unmarshal(raw, &fx); err != nil {
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber() // big integers in the session must stay exact
+		if err := dec.Decode(&fx); err != nil {
 			t.Fatal(err)
 		}
 		t.Run(fx.Name, func(t *testing.T) {
@@ -204,9 +259,26 @@ func TestInertiaFixtures(t *testing.T) {
 				sh := specProps(t, fx.Shared, &calls)
 				cfg.Share = func(*InertiaRequest, *Session) *InertiaProps { return sh }
 			}
+			cfg.PreserveBigIntegers, cfg.StorePreviousURL = fx.Config.PreserveBigIntegers, fx.Config.StorePreviousURL
+			cfg.PublicDir = t.TempDir()
+			if s := fx.SSR; s != nil {
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					sent, _ := io.ReadAll(r.Body)
+					if !strings.HasSuffix(s.URL, r.URL.Path) || !reflect.DeepEqual(fxParse(t, string(sent)), fxParse(t, s.Sent)) {
+						t.Errorf("ssr got %s %s, want %s %s", r.URL.Path, sent, s.URL, s.Sent)
+					}
+					if s.Status != 0 {
+						w.WriteHeader(s.Status)
+					}
+					_, _ = w.Write(s.Reply)
+				}))
+				defer srv.Close()
+				cfg.SSRURL = srv.URL
+			}
 			i := NewInertia(cfg)
 			req := NewInertiaRequestParts(fx.Request.Method, fx.Request.URI, fx.Request.Headers)
 			req.Origin = fxOrigin
+			req.RouteName = "fx"
 			if s := fx.Request.Session; s != nil {
 				req.WithSession(&SessionState{Errors: s.Errors, Old: s.Old, Flash: s.Flash, ClearHistory: s.ClearHistory})
 			}
@@ -223,6 +295,20 @@ func TestInertiaFixtures(t *testing.T) {
 			}
 			resp = i.Finish(req, resp)
 
+			if len(fx.Previous) > 0 {
+				var p *struct{ URL, Route string }
+				if err := json.Unmarshal(fx.Previous, &p); err != nil {
+					t.Fatal(err)
+				}
+				var url, route string
+				if p != nil {
+					url, route = p.URL, p.Route
+				}
+				if resp.PreviousURL != url || resp.PreviousRoute != route {
+					t.Errorf("previous %q %q, want %q %q", resp.PreviousURL, resp.PreviousRoute, url, route)
+				}
+			}
+
 			want := fx.Response
 			if resp.Status != want.Status {
 				t.Fatalf("status %d, want %d", resp.Status, want.Status)
@@ -236,6 +322,10 @@ func TestInertiaFixtures(t *testing.T) {
 			case strings.HasPrefix(want.Headers["content-type"], "application/json"):
 				if g, w := fxParse(t, resp.Body), fxParse(t, want.Body); !reflect.DeepEqual(g, w) {
 					t.Errorf("json body\n got %s\nwant %s", resp.Body, want.Body)
+				}
+			case strings.Contains(want.Body, "data-server-rendered"):
+				if resp.Body != want.Body {
+					t.Errorf("server-rendered html\n got %q\nwant %q", resp.Body, want.Body)
 				}
 			case pageScript.MatchString(want.Body):
 				gm := pageScript.FindStringSubmatch(resp.Body)
@@ -478,6 +568,17 @@ func TestInertiaSessionRedisRoundTrip(t *testing.T) {
 	st3, _ := ReadSessionStateByID(ctx, m, id)
 	if st3.Flash["k"] != "v" {
 		t.Fatalf("reflash lost: %+v", st3)
+	}
+	// the previous-url store
+	if err := st3.Commit(ctx, m, &InertiaResponse{PreviousURL: "http://localhost/u?a=1", Headers: map[string][]string{}}); err != nil {
+		t.Fatal(err)
+	}
+	a, _, _, err := m.loadAny(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u, _ := dotGet(a, "_previous.url"); u != "http://localhost/u?a=1" {
+		t.Fatalf("previous url %v", u)
 	}
 	_ = httptest.NewRecorder
 }

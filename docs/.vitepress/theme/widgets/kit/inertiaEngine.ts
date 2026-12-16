@@ -22,7 +22,11 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 // Request::fullUrl() minus origin, then the trailing-slash rule from Response::getUrl
 export function pageUrl(uri: string) {
   const [raw, q] = [uri.split('?')[0], uri.includes('?') ? uri.slice(uri.indexOf('?') + 1) : '']
-  const qs = q ? q.split('&').filter(Boolean).sort((a, b) => (a.split('=')[0] < b.split('=')[0] ? -1 : a.split('=')[0] > b.split('=')[0] ? 1 : 0)).join('&') : '' // Symfony normalizeQueryString sorts by key
+  // Symfony normalizeQueryString: decode, sort by key, re-encode (RFC 3986)
+  const dec = (s: string) => { try { return decodeURIComponent(s.replace(/\+/g, ' ')) } catch { return s } }
+  const enc = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())
+  const pairs = q.split('&').filter(Boolean).map((p) => { const i = p.indexOf('='); return i < 0 ? [dec(p), ''] : [dec(p.slice(0, i)), dec(p.slice(i + 1))] })
+  const qs = pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(([k, v]) => `${enc(k)}=${enc(v)}`).join('&')
   const path = '/' + raw.replace(/^\/+/, '').replace(/\/+$/, '')
   const url = path + (qs ? '?' + qs : '')
   return raw.endsWith('/') ? (path.endsWith('/') ? path : path + '/') + (qs ? '?' + qs : '') : url
@@ -203,7 +207,7 @@ export function handle(cfg: Cfg, req: Req): Res {
     status = 302; headers = { 'content-type': 'text/html; charset=utf-8', location: to }; body = redirectBody(to); reflash = true
   }
   if (status === 302 && ['PUT', 'PATCH', 'DELETE', 'QUERY'].includes(method)) status = 303
-  if (isRedirect && (headers.location ?? '').includes('#') && h['purpose'] !== 'prefetch') {
+  if (isRedirect && (headers.location ?? '').includes('#') && ![h['x-moz'], h['purpose'], h['sec-purpose']].some((v) => v?.toLowerCase() === 'prefetch')) {
     headers = { 'content-type': 'text/html; charset=utf-8', 'x-inertia-redirect': headers.location }; status = 409; body = ''
   }
   return out()
