@@ -30,7 +30,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with: { php-version: '${{ matrix.php }}', extensions: redis, coverage: none }
       - uses: actions/setup-go@v7
-        with: { go-version: '${{ env.GO_VERSION }}', cache-dependency-path: go/go.sum }
+        with: { go-version: '${{ env.GO_VERSION }}', check-latest: true, cache-dependency-path: go/go.sum }
       - run: composer update --no-interaction --no-progress --with "orchestra/testbench:${{ matrix.testbench }}"
       - run: vendor/bin/pest
         env:
@@ -44,7 +44,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.4', extensions: redis, coverage: none }
       - uses: actions/setup-go@v7
-        with: { go-version: '${{ env.GO_VERSION }}', cache-dependency-path: go/go.sum }
+        with: { go-version: '${{ env.GO_VERSION }}', check-latest: true, cache-dependency-path: go/go.sum }
       - run: sudo apt-get update && sudo apt-get install -y redis-server
       # real Laravel for the cross-language tests; without these they skip
       - run: composer install --no-interaction --no-progress --working-dir=go/testdata
@@ -57,14 +57,14 @@ jobs:
   rust:
     name: Rust crate
     runs-on: ubuntu-latest
-    services:
-      redis:
-        image: redis:7
-        ports: ['6379:6379']
     steps:
       - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.4', extensions: redis, coverage: none }
+      # one test runs the Go reader, which starts its own redis-server: so the binary, not a service container
+      - uses: actions/setup-go@v7
+        with: { go-version: '${{ env.GO_VERSION }}', check-latest: true, cache-dependency-path: go/go.sum }
+      - run: sudo apt-get update && sudo apt-get install -y redis-server && sudo systemctl start redis-server
       - run: composer install --no-interaction --no-progress --working-dir=crates/laneshift/tests/php
       - run: cargo test --locked --features axum
         working-directory: crates/laneshift
@@ -81,7 +81,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.4', coverage: none }
       - uses: actions/setup-go@v7
-        with: { go-version: '${{ env.GO_VERSION }}', cache-dependency-path: go/go.sum }
+        with: { go-version: '${{ env.GO_VERSION }}', check-latest: true, cache-dependency-path: go/go.sum }
       - run: npm ci && npm run build
         working-directory: docs
       - run: node scripts/anchors.mjs
@@ -99,7 +99,7 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 22 }
       - uses: actions/setup-go@v7
-        with: { go-version: '${{ env.GO_VERSION }}', cache-dependency-path: go/go.sum }
+        with: { go-version: '${{ env.GO_VERSION }}', check-latest: true, cache-dependency-path: go/go.sum }
       - uses: taiki-e/install-action@v2
         with: { tool: cargo-audit }
       - name: composer audit
@@ -118,4 +118,10 @@ jobs:
           for d in go proxy demo/lanes/go; do echo "== $d"; (cd $d && "$(go env GOPATH)/bin/govulncheck" ./...) || exit 1; done
       - name: cargo audit
         if: ${{ !cancelled() }}
-        run: for f in crates/laneshift demo/lanes/rust examples/rust-helpers; do (cd $f && cargo audit) || exit 1; done
+        # Ignored, both fixed only by moving to sqlx 0.9 (a breaking change); remove when that happens:
+        # RUSTSEC-2023-0071 rsa: a timing leak in private-key use; sqlx-mysql only encrypts with the server's public key.
+        # RUSTSEC-2026-0459 bundled SQLite: needs a database and -wal file crafted by an attacker on the same machine.
+        run: |
+          for d in crates/laneshift demo/lanes/rust examples/rust-helpers; do
+            echo "== $d"; (cd $d && cargo audit --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2026-0459) || exit 1
+          done
