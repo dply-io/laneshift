@@ -40,6 +40,21 @@ php artisan laneshift:make:lane rust reports --route='/reports/*'
 ```
 Port the handler. Use the shared [session](/features/sessions), [cache](/features/cache) and [models](/features/models) so behavior matches. Keep JSON deterministic. Middleware does not follow the route, so carry over what the PHP route had: [Sanctum](/features/sanctum) for `auth:sanctum`, [rate limiting](/features/rate-limit) for `throttle`, [maintenance mode](/features/flags-maintenance) for `down`, and [tracing](/features/tracing) so one request id spans both tiers. Streaming responses need no change ([SSE and WebSocket](/features/streaming)).
 
+#### Check middleware
+
+```bash
+php artisan laneshift:middleware --fail-on-uncovered   # in CI
+```
+
+It lists every Laravel route that the route map sends to a lane, with its middleware, marked as:
+
+- `helper`: the Go or Rust library has something for it. **It cannot read your lane code**, so check that you use it.
+- `proxy`: `laneshift-proxy` does it (a `rate_limit` in the map that matches the `throttle`, forwarded headers). Caddy, nginx, Traefik and Apache configs do not rate limit.
+- `not needed`: it only matters to PHP code.
+- `NOT COVERED`: write it in the lane, or keep the route on PHP. For example `can:`, `verified` and your own middleware.
+
+Once the lane does one of these itself, add its class to `middleware_handled` in `config/laneshift.php`. Global middleware (such as `TrimStrings`) is listed too but does not fail the command. A rule for one literal path inside a `{param}` route (`/users/5` for `/users/{user}`) is not matched to that route.
+
 ### 4. Shadow it
 ```php
 ['path' => '/api/v2/reports*', 'lane' => 'rust', 'shadow' => true],
