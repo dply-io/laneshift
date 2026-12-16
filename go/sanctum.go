@@ -76,7 +76,8 @@ type Sanctum struct {
 	// StatefulDomains mirrors config('sanctum.stateful'): host or host:port patterns, `*` wildcard.
 	StatefulDomains []string
 	// SessionTokenableType is the model class the session guard authenticates (the guard's provider
-	// model). When TokenableType is set the session fallback is refused unless they are equal.
+	// model), default App\Models\User. When TokenableType is set the session fallback is refused unless
+	// they are equal.
 	SessionTokenableType string
 	// Location is the timezone timestamps are stored in (Laravel's app.timezone; default UTC).
 	Location *time.Location
@@ -236,6 +237,13 @@ func (s *Sanctum) FindToken(ctx context.Context, plain string) (*AccessToken, er
 	return t, nil
 }
 
+func orUserModel(class string) string {
+	if class == "" {
+		return `App\Models\User`
+	}
+	return class
+}
+
 func (s *Sanctum) valid(t *AccessToken) bool {
 	now := s.now()
 	if s.Expiration > 0 && !t.CreatedAt.After(now.Add(-s.Expiration)) {
@@ -244,11 +252,7 @@ func (s *Sanctum) valid(t *AccessToken) bool {
 	if t.ExpiresAt != nil && !t.ExpiresAt.After(now) { // isPast()
 		return false
 	}
-	want := s.TokenableType
-	if want == "" {
-		want = `App\Models\User`
-	}
-	return t.TokenableType == want
+	return t.TokenableType == orUserModel(s.TokenableType)
 }
 
 // userLive reports whether the token's owner still exists and is not soft-deleted.
@@ -344,7 +348,7 @@ func (s *Sanctum) sessionToken(r *http.Request) *AccessToken {
 	if s.Sessions == nil || len(s.StatefulDomains) == 0 || !s.fromFrontend(r) {
 		return nil
 	}
-	if s.TokenableType != "" && s.SessionTokenableType != s.TokenableType {
+	if s.TokenableType != "" && orUserModel(s.SessionTokenableType) != s.TokenableType {
 		return nil
 	}
 	sess := FromContext(r.Context())
@@ -364,7 +368,7 @@ func (s *Sanctum) sessionToken(r *http.Request) *AccessToken {
 			return nil // cookie auth without CSRF proof is not accepted (falls through to bearer)
 		}
 	}
-	return &AccessToken{TokenableType: s.SessionTokenableType, TokenableID: sess.UserID, Transient: true}
+	return &AccessToken{TokenableType: orUserModel(s.SessionTokenableType), TokenableID: sess.UserID, Transient: true}
 }
 
 const randAlnum = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"

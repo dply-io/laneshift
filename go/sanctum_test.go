@@ -252,6 +252,11 @@ func TestSanctumSessionFallback(t *testing.T) {
 	if _, err := s.Authenticate(req("POST", "https://spa.example.com", true)); err != nil {
 		t.Fatalf("POST with CSRF: %v", err)
 	}
+	// Naming the default model keeps the fallback on.
+	s.TokenableType = `App\Models\User`
+	if _, err := s.Authenticate(req("GET", "https://spa.example.com", false)); err != nil {
+		t.Fatalf("session refused for the default model: %v", err)
+	}
 	// Provider check: a token-model restriction refuses sessions unless the guard's model matches.
 	s.TokenableType = `App\Models\Admin`
 	if _, err := s.Authenticate(req("GET", "https://spa.example.com", false)); err != ErrUnauthenticated {
