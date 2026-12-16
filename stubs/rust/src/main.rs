@@ -3,8 +3,9 @@ use std::net::TcpListener;
 
 fn main() {
     let port = std::env::var("PORT").unwrap_or_else(|_| "7001".into());
-    let listener = TcpListener::bind(format!("127.0.0.1:{port}")).expect("bind");
-    println!("rust lane listening on 127.0.0.1:{port}");
+    let host = std::env::var("HOST").unwrap_or_else(|_| "127.0.0.1".into()); // 0.0.0.0 in a container
+    let listener = TcpListener::bind(format!("{host}:{port}")).expect("bind");
+    println!("rust lane listening on {host}:{port}");
     for stream in listener.incoming().flatten() {
         let mut stream = stream;
         let mut buf = [0u8; 4096];

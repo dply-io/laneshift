@@ -24,7 +24,10 @@ it('generates compose and Dockerfiles for the lanes that exist', function () {
         ->and($y['services']['php']['environment']['LANESHIFT_RUST_URL'])->toBe('http://rust:7001')
         ->and($y['services']['rust']['environment']['LANESHIFT_DOWN_FILE'])->toBe('/laravel/storage/framework/down')
         ->and($y['services']['proxy']['command'])->toContain('/laravel/storage/laneshift/config.json')
-        ->and($y['services']['proxy']['ports'])->toBe(['8080:8080'])
+        ->and($y['services']['proxy']['ports'])->toBe(['127.0.0.1:${LANESHIFT_PORT:-8080}:8080'])
+        // lanes get the key and database from the app's .env
+        ->and($y['services']['rust']['environment']['APP_KEY'])->toBe('${APP_KEY:-}')
+        ->and($y['services']['rust']['environment']['DATABASE_URL'])->toBe('${DATABASE_URL:-}')
         // without it the proxy has no canary or live fallback switch
         ->and($y['services']['proxy']['environment']['REDIS_URL'])->toBe('redis://redis:6379/0')
         // lanes read config.json at boot, so they wait until the php service has exported it
@@ -51,4 +54,22 @@ it('includes both lanes, honors configured ports, builds the proxy locally when 
     $this->artisan('laneshift:compose --stdout')->expectsOutputToContain('LANESHIFT_GO_URL: http://go:7010')
         ->expectsOutputToContain('COPY proxy .')->expectsOutputToContain('FROM golang:1 AS build')->assertSuccessful();
     exec('rm -rf '.escapeshellarg(config_path('laneshift.php')));
+});
+
+it('mounts the SQLite database, adds Reverb and pins the proxy when asked', function () {
+    config(['laneshift.lanes.rust.url' => 'http://127.0.0.1:7001']);
+    $files = Laneshift\Compose\Generator::generate(app(Laneshift\RouteMap::class), ['rust' => ['dir' => 'lanes/rust', 'bin' => 'lane-rust']],
+        false, sqlite: 'database/database.sqlite', reverb: true, proxyVersion: 'v0.3.0');
+    $y = Yaml::parse($files['docker-compose.laneshift.yml']);
+    expect($y['services']['rust']['environment']['DATABASE_URL'])->toBe('sqlite:///laravel/database/database.sqlite')
+        ->and($y['services']['rust']['volumes'])->toContain('./database:/laravel/database')
+        ->and($y['services']['reverb']['ports'])->toBe(['127.0.0.1:${LANESHIFT_REVERB_PORT:-8081}:8080'])
+        ->and($y['services']['php']['environment']['REVERB_HOST'])->toBe('reverb')
+        ->and($files['docker/proxy.Dockerfile'])->toContain('laneshift/proxy@v0.3.0');
+});
+
+it('the installed scaffolds listen on HOST, so compose can reach them', function () {
+    foreach (['go/main.go', 'rust/src/main.rs'] as $stub) {
+        expect(file_get_contents(dirname(__DIR__)."/stubs/$stub"))->toContain('HOST');
+    }
 });

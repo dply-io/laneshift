@@ -1,0 +1,3 @@
+CREATE TABLE "products" ("id" integer primary key autoincrement not null, "name" varchar not null, "price" numeric not null, "stock" integer not null, "published" tinyint(1) not null, "meta" text, "released_on" date, "checked_at" datetime, "due_on" date, "weight" numeric, "secret" varchar, "created_at" datetime, "updated_at" datetime, "deleted_at" datetime);
+INSERT INTO products VALUES (1, 'Lamp', 20, 3, 1, '{"b":1,"a":[1.5,"x"]}', '2026-03-04 00:00:00', '2026-03-04 05:06:07', '2026-03-05', 1.25, 's', '2026-07-01 14:30:05', '2026-01-02 03:04:05', NULL);
+INSERT INTO products VALUES (2, 'Cable', 19.9, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, '2026-07-01 14:30:05', '2026-01-02 03:04:05', NULL);

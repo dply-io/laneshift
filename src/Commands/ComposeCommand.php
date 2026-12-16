@@ -2,6 +2,7 @@
 
 namespace Laneshift\Commands;
 
+use Composer\InstalledVersions;
 use Illuminate\Console\Command;
 use Laneshift\Compose\Generator;
 use Laneshift\RouteMap;
@@ -41,7 +42,14 @@ class ComposeCommand extends Command
             }
             $lanes[$kind] = ['dir' => $dir, 'bin' => $bin];
         }
-        $files = Generator::generate($map, $lanes, is_dir(base_path('proxy')));
+        $db = config('database.connections.'.config('database.default'), []);
+        $sqlite = ($db['driver'] ?? '') === 'sqlite' && str_starts_with((string) $db['database'], base_path().'/')
+            ? substr($db['database'], strlen(base_path()) + 1) : null;
+        // the proxy built in the image is the released one that matches this package
+        $installed = InstalledVersions::isInstalled('dply-io/laneshift') ? (string) InstalledVersions::getPrettyVersion('dply-io/laneshift') : '';
+        $files = Generator::generate($map, $lanes, is_dir(base_path('proxy')), sqlite: $sqlite,
+            reverb: InstalledVersions::isInstalled('laravel/reverb'),
+            proxyVersion: preg_match('/^v?(\d+\.\d+\.\d+)$/', $installed, $v) ? "v$v[1]" : 'latest');
         foreach ($files as $path => $src) {
             if ($this->option('stdout')) {
                 $this->line("# --- $path\n$src");

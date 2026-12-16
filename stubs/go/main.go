@@ -12,6 +12,10 @@ func main() {
 	if port == "" {
 		port = "7002"
 	}
+	host := os.Getenv("HOST") // 0.0.0.0 in a container
+	if host == "" {
+		host = "127.0.0.1"
+	}
 	http.HandleFunc("/__laneshift/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"ok":true,"lane":"go"}`)
@@ -19,6 +23,6 @@ func main() {
 	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "Hello from Go! path=%s\n", r.URL.Path)
 	})
-	log.Printf("go lane listening on 127.0.0.1:%s", port)
-	log.Fatal(http.ListenAndServe("127.0.0.1:"+port, nil))
+	log.Printf("go lane listening on %s:%s", host, port)
+	log.Fatal(http.ListenAndServe(host+":"+port, nil))
 }

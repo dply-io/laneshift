@@ -42,7 +42,7 @@ Content-Type: application/json
 ```
 
 ::: warning Common mistakes
-- **A lane cannot find `APP_KEY` or the cache prefix** — compose passes only the listed variables. Add the rest to the service's `environment:` by hand.
+- **A lane cannot reach the database** — only SQLite inside the app is wired up. For MySQL or Postgres, put a `DATABASE_URL` the containers can reach in `.env`.
 - **Your edits to the compose files are gone** — existing files are kept without `--force`, so a re-run does not overwrite them.
 :::
 
@@ -73,8 +73,9 @@ Services:
 |---|---|
 | `redis` | `redis:7-alpine`. |
 | `php` | `php:8.4-cli` with the `redis`, `pdo_mysql`, `pdo_pgsql`, `bcmath`, `zip`, `pcntl` extensions. Bind-mounts the app, runs `laneshift:export-config`, then `artisan serve --no-reload` on `:8000` (without the flag, a `.env` file makes `artisan serve` drop the container's `REDIS_HOST`). Run `composer install` on the host first. |
-| `rust`, `go` | Multi-stage builds of your lane projects. Each gets `PORT`, `LANESHIFT_CONFIG`, `LANESHIFT_DOWN_FILE`, `REDIS_URL`, `HOST=0.0.0.0` and a **read-only** mount of `./storage`. They start once `php` is healthy, so `config.json` is there when they read it. |
-| `proxy` | Builds `laneshift-proxy` from `./proxy` if the directory exists, otherwise `go install`s `github.com/dply-io/laneshift/proxy@latest`. Gets `REDIS_URL` and publishes `8080:8080`. |
+| `rust`, `go` | Multi-stage builds of your lane projects. Each gets `PORT`, `LANESHIFT_CONFIG`, `LANESHIFT_DOWN_FILE`, `REDIS_URL`, `HOST=0.0.0.0`, `APP_KEY`, `DATABASE_URL` and a **read-only** mount of `./storage`. They start once `php` is healthy, so `config.json` is there when they read it. |
+| `proxy` | Builds `laneshift-proxy` from `./proxy` if the directory exists, otherwise `go install`s `github.com/dply-io/laneshift/proxy` at the installed package version (`latest` for a dev install). Gets `REDIS_URL` and publishes `127.0.0.1:8080`; set `LANESHIFT_PORT` to move it. |
+| `reverb` | Only with `laravel/reverb` installed: `reverb:start`, published on `127.0.0.1:8081` (`LANESHIFT_REVERB_PORT`). Build the front end with `VITE_REVERB_PORT=8081`. |
 
 Generated for the demo app (abridged):
 
@@ -87,6 +88,8 @@ Generated for the demo app (abridged):
       LANESHIFT_DOWN_FILE: /laravel/storage/framework/down
       REDIS_URL: redis://redis:6379/0
       HOST: 0.0.0.0
+      APP_KEY: "${APP_KEY:-}"
+      DATABASE_URL: "${DATABASE_URL:-}"
     volumes: ["./storage:/laravel/storage:ro"]
   proxy:
     environment:
@@ -100,7 +103,7 @@ The lane URLs inside the stack are `http://rust:<port>` and `http://go:<port>`, 
 - It is a **dev stack**, not a production image: the PHP container serves with `artisan serve` and the app is bind-mounted.
 - `REDIS_URL` names the server. The database and key prefixes come from `config.json`, so `/0` is right even though Laravel's cache is on database 1.
 - The proxy restarts until the `php` service has written `config.json` on first boot (`restart: on-failure`).
-- Lanes only get the variables listed above. Anything else a lane reads from the environment (`APP_KEY`, `CACHE_PREFIX`, `SESSION_DRIVER`, `DATABASE_URL`) has to be added to the service's `environment:` by hand, and the cache prefix must be the same in every lane.
+- `APP_KEY` and `DATABASE_URL` are filled in by Compose from the app's `.env`, so no secret is written into the file. A SQLite database inside the app is mounted into each lane and gets its `DATABASE_URL` for you. Anything else a lane reads from the environment has to be added to the service's `environment:` by hand.
 - Existing files are never overwritten without `--force`, so hand edits survive a re-run.
 :::
 
