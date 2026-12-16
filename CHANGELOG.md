@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Docs: the proxy config widget also generates Apache, and its in-browser Caddy, nginx and Traefik output matches
+  `laneshift:proxy` again.
+
 ## v0.3.0 (2026-12-15)
 
 **Upgrading:** re-run `php artisan laneshift:export-config` (it now writes `app.timezone`) and redeploy the proxy and
