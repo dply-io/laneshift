@@ -1,9 +1,12 @@
 [package]
 name = "laneshift"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2021"
 description = "Serve Laravel routes from Rust: shared sessions, cache, locks and queue"
 license = "MIT"
+readme = "README.md"
+repository = "https://github.com/dply-io/laneshift"
+keywords = ["laravel", "axum", "redis", "session", "queue"]
 
 [features]
 default = []

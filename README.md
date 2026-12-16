@@ -227,7 +227,7 @@ The scaffolded lanes are hello-world servers with no dependencies. Add the [Rust
 
 ## Status and limitations
 
-Early. The latest release is `v0.4.0` and the Rust crate is not on crates.io. Treat it as something to evaluate, not to put in front of production traffic without your own testing.
+Early. The latest release is `v0.4.1`, with the Rust crate on [crates.io](https://crates.io/crates/laneshift). Treat it as something to evaluate, not to put in front of production traffic without your own testing.
 
 - **Laravel middleware does not run on lane routes.** Auth, throttling, policies and logging must be done in the lane. Helpers exist for some of these.
 - **Sessions:** `redis`, `database`, `file` (needs a filesystem shared with the lanes) and `cookie` stores, PHP or JSON serialization. See [compatibility](docs/compatibility.md).

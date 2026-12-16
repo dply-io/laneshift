@@ -1,10 +1,10 @@
 # Rust API
 
-Crate `laneshift` (`crates/laneshift`). Not on crates.io yet: depend on it by path. Turn on `axum` for the health router, the `Session` extractor and the tracing and maintenance layers.
+Crate [`laneshift`](https://crates.io/crates/laneshift) (`crates/laneshift`). Turn on `axum` for the health router, the `Session` extractor and the tracing and maintenance layers.
 
 ```toml
 [dependencies]
-laneshift = { path = "../../crates/laneshift", features = ["axum"] }
+laneshift = { version = "0.4", features = ["axum"] }
 ```
 
 Everything hangs off one cheap-to-clone handle:

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1 - 2026-12-16
+
+- The Rust crate is on crates.io, now with a README, the license file and a link to the repository. No code changes.
+
 ## 0.4.0 - 2026-12-16
 
 **Breaking: PHP 8.2 and Laravel 11 are dropped.** Laneshift now requires PHP 8.3+ and Laravel 12 or 13; Go 1.26.12+.
