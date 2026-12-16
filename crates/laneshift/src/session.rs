@@ -53,7 +53,7 @@ impl Session {
         let cfg = ls.config();
         let Some(raw) = cookie(headers, &cfg.session.cookie) else { return Ok(Self::guest()) };
         let Some(id) = ls.encrypter().decrypt_cookie(&cfg.session.cookie, &raw) else { return Ok(Self::guest()) };
-        if id.len() != 40 || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        if !valid_id(&id) {
             return Ok(Self::guest());
         }
         let payload = match cfg.session.driver.as_str() {
@@ -166,9 +166,17 @@ fn unix(t: std::io::Result<SystemTime>) -> i64 {
     t.ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64)
 }
 
-/// `<session.files>/<id>`. The id is 40 ASCII alphanumerics (checked by `load`), so it cannot leave the directory.
-pub(crate) fn file_path(ls: &Laneshift, id: &str) -> PathBuf {
-    Path::new(&ls.config().session.files).join(id)
+/// `Store::isValidId`: 40 ASCII alphanumerics.
+fn valid_id(id: &str) -> bool {
+    id.len() == 40 && id.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// `<session.files>/<id>`, only for a well-formed id, so it cannot leave the directory.
+pub(crate) fn file_path(ls: &Laneshift, id: &str) -> Result<PathBuf> {
+    if !valid_id(id) {
+        return Err(Error::Config("not a session id".into()));
+    }
+    Ok(Path::new(&ls.config().session.files).join(id))
 }
 
 /// The body of a session file that has not expired (`FileSessionHandler::read`: mtime within the lifetime).
@@ -187,7 +195,7 @@ pub(crate) fn read_fresh(f: &mut std::fs::File, lifetime: i64) -> Result<Option<
 fn file_payload(ls: &Laneshift, id: &str) -> Result<Option<Vec<u8>>> {
     let s = &ls.config().session;
     sweep(ls);
-    match std::fs::File::open(file_path(ls, id)) {
+    match std::fs::File::open(file_path(ls, id)?) {
         Ok(mut f) => {
             f.lock_shared()?; // PHP writes under LOCK_EX, truncating first
             read_fresh(&mut f, s.lifetime)

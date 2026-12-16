@@ -250,7 +250,7 @@ func (m *SessionManager) readDB(ctx context.Context, id string) ([]byte, error) 
 		return nil, err
 	}
 	// Laravel's DatabaseSessionHandler::expired(): last_activity older than the lifetime.
-	if last <= m.now().Add(-m.lifetime()).Unix() {
+	if last < m.now().Add(-m.lifetime()).Unix() {
 		return nil, ErrNoSession
 	}
 	b, err := base64.StdEncoding.DecodeString(payload)

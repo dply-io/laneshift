@@ -91,6 +91,8 @@ async fn expired_missing_and_tampered_sessions_are_guests() {
     assert!(!Session::load(&c.ls, &h).await.unwrap().exists, "logged out");
     assert!(flash().write_flash(&c.ls, &c.id).await.is_err(), "a destroyed session is not recreated");
     assert!(!path.exists());
+    let e = flash().write_flash(&c.ls, "../../etc/passwd").await.unwrap_err();
+    assert!(e.to_string().contains("not a session id"), "{e}");
 
     let c = case("cookie", "php", false, "AES-256-CBC").await;
     let only_id = c.cookies.split("; ").find(|p| p.starts_with(NAME)).unwrap();

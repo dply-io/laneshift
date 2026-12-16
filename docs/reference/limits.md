@@ -14,7 +14,7 @@ Everything else is below, one section per feature.
 
 ## Quick start
 
-- Needs PHP 8.2+, Laravel 11, 12 or 13, a `redis`, `database`, `file` or `cookie` session driver, Redis, and Go to build the proxy. A Rust lane needs a Rust toolchain. [Quick start](/quick-start)
+- Needs PHP 8.2+, Laravel 11, 12 or 13, a `redis`, `database`, `file` or `cookie` session driver, and Go to build the proxy. A Rust lane needs a Rust toolchain. [Quick start](/quick-start)
 - Lanes must start with the same `APP_KEY` and `REDIS_URL` as Laravel. `export-config` does not write them. [Quick start](/quick-start#before-you-start)
 - Run `laneshift:export-config` again after you change a route, `REDIS_DB`, `REDIS_CACHE_DB`, a Redis connection or the session settings. [Quick start](/quick-start#before-you-start)
 - `laneshift-proxy` must be built and on your `PATH`. [Commands](/reference/commands)

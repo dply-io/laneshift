@@ -132,17 +132,14 @@ impl SessionState {
     pub async fn read(ls: &Laneshift, headers: &HeaderMap) -> Result<(Session, SessionState)> {
         let s = Session::load(ls, headers).await?;
         let st = Self::from_session(&s);
-        if s.exists {
-            match ls.config().session.driver.as_str() {
-                "redis" | "cache" | "file" => update(ls, &s.id, age).await?,
-                "cookie" => {
-                    if let Value::Array(mut a) = s.data.clone() {
-                        if age(&mut a) {
-                            *s.pending.lock().unwrap() = Some(a);
-                        }
-                    }
+        // the store is only touched (and a session file only locked for writing) when there is flash to age
+        if let Value::Array(mut a) = s.data.clone() {
+            if age(&mut a) {
+                match ls.config().session.driver.as_str() {
+                    "redis" | "cache" | "file" => update(ls, &s.id, age).await?,
+                    "cookie" => *s.pending.lock().unwrap() = Some(a),
+                    _ => {}
                 }
-                _ => {}
             }
         }
         Ok((s, st))
@@ -346,7 +343,7 @@ fn rewrite(ls: &Laneshift, raw: &[u8], f: impl FnOnce(&mut Arr) -> bool) -> Resu
 
 /// Under the file's exclusive lock, and never creating it: a session PHP destroyed stays destroyed.
 fn update_file(ls: &Laneshift, id: &str, f: impl FnOnce(&mut Arr) -> bool) -> Result<()> {
-    let mut file = std::fs::OpenOptions::new().read(true).write(true).open(file_path(ls, id))?;
+    let mut file = std::fs::OpenOptions::new().read(true).write(true).open(file_path(ls, id)?)?;
     file.lock()?;
     let Some(raw) = read_fresh(&mut file, ls.config().session.lifetime)? else { return Err(Error::Config("session file expired".into())) };
     if let Some(out) = rewrite(ls, &raw, f)? {
