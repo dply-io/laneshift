@@ -450,15 +450,17 @@ impl InertiaResponse {
 pub struct Inertia {
     cfg: InertiaConfig,
     version: String,
-    http: reqwest::Client,
 }
+
+/// Built on the first SSR call, so `Inertia::new` stays cheap enough to call per request.
+static SSR_CLIENT: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(reqwest::Client::new);
 
 impl Inertia {
     pub fn new(cfg: InertiaConfig) -> Self {
         let version = cfg.version.clone().unwrap_or_else(|| {
             default_version(cfg.public_dir.as_deref(), cfg.asset_url.as_deref(), cfg.version_algo)
         });
-        Self { cfg, version, http: reqwest::Client::new() }
+        Self { cfg, version }
     }
 
     pub fn version(&self) -> &str {
@@ -491,8 +493,7 @@ impl Inertia {
             Some(h) => format!("{}/__inertia_ssr", h.trim().trim_end_matches('/')),
             None => format!("{}/render", base.trim_end_matches('/')),
         };
-        let sent = self
-            .http
+        let sent = SSR_CLIENT
             .post(url)
             .timeout(self.cfg.ssr_timeout)
             .header("content-type", "application/json")

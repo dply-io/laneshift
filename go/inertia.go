@@ -342,7 +342,7 @@ type inertiaListen struct {
 // InertiaDeferRescue is a deferred prop with rescue: true: an error is logged
 // and the prop is listed in rescuedProps.
 func InertiaDeferRescue(fn func() (any, error), group string) *InertiaProp {
-	p := InertiaDefer(nil, group)
+	p := InertiaDefer(func() any { v, _ := fn(); return v }, group) // v is used when a closure returns this prop
 	p.rescue = fn
 	return p
 }

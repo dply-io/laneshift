@@ -15,7 +15,8 @@
 ### Changed
 
 - A lane's Inertia page `url` now has its query sorted and re-encoded, and `Sec-Purpose` / `X-Moz` count as
-  prefetch, both as Laravel does. Code that builds the Rust `Page` struct itself needs its new fields.
+  prefetch, both as Laravel does. Rust struct literals of `InertiaConfig`, `InertiaRequest`,
+  `InertiaResponse` or `Page` need the new fields (use `..Default::default()` or `new()`).
 
 ## v0.3.0 (2026-12-15)
 
