@@ -1,0 +1,426 @@
+{
+  "schema": 1,
+  "tool": "laneshift-bench",
+  "generated_at": "2026-12-16T02:43:14Z",
+  "commit": "7113ba6",
+  "machine": {
+    "os": "darwin",
+    "arch": "arm64",
+    "kernel": "Darwin 27.0.0",
+    "cpu": "Apple M1 Max",
+    "logical_cpus": 10,
+    "memory_bytes": 68719476736,
+    "go_version": "go1.26.4",
+    "toolchains": {
+      "go": "go version go1.26.4 darwin/arm64",
+      "php": "PHP 8.5.8 (cli) (built: Jul  1 2026 03:46:27) (NTS)",
+      "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25) (Homebrew)"
+    }
+  },
+  "methodology": {
+    "description": "The same endpoint implemented in each lane, requested through laneshift-proxy (and, when 'direct' rows are present, straight at the lane). Every proxied row is verified against the X-Laneshift-Lane response header, so a row is only recorded for the lane that really answered.",
+    "endpoint": "/lane/{lane}/products",
+    "load_model": "closed loop: N workers each send the next request as soon as the previous response body is fully read, over keep-alive connections",
+    "warmup_s": 1,
+    "duration_s": 5,
+    "concurrency": [
+      1,
+      16,
+      64
+    ],
+    "percentiles": "nearest-rank over every successful request in the measured window; latency = request sent to last body byte",
+    "caveats": [
+      "Load generator, proxy, PHP, Rust, Go, Redis and the database run on one machine and compete for CPU.",
+      "Closed-loop load understates tail latency under overload (coordinated omission); compare lanes, do not read these as capacity limits.",
+      "Numbers depend on how PHP is served (see notes); `artisan serve` is not PHP-FPM/Octane.",
+      "Errors (transport failures and non-2xx) are counted and excluded from latency percentiles."
+    ],
+    "notes": "php artisan serve (4 workers), rust release build, go build, proxy v0.3.0 with access log to a file, one machine that was busy with other work"
+  },
+  "results": [
+    {
+      "lane": "php",
+      "via": "proxy",
+      "url": "http://127.0.0.1:18180/lane/php/products",
+      "concurrency": 1,
+      "requests": 216,
+      "errors": 0,
+      "duration_s": 5.021,
+      "rps": 43,
+      "bytes_per_response": 814,
+      "latency_ms": {
+        "min": 18.51,
+        "mean": 23.244,
+        "p50": 22.241,
+        "p95": 30.044,
+        "p99": 37.26,
+        "max": 51.179
+      },
+      "served_by": "php",
+      "probe_status": 200,
+      "php_server": "artisan (php -S, 4 workers)"
+    },
+    {
+      "lane": "php",
+      "via": "direct",
+      "url": "http://127.0.0.1:18100/lane/php/products",
+      "concurrency": 1,
+      "requests": 215,
+      "errors": 0,
+      "duration_s": 5.012,
+      "rps": 42.9,
+      "bytes_per_response": 813,
+      "latency_ms": {
+        "min": 18.506,
+        "mean": 23.309,
+        "p50": 21.791,
+        "p95": 28.952,
+        "p99": 37.051,
+        "max": 156.847
+      },
+      "served_by": "",
+      "probe_status": 200,
+      "php_server": "artisan (php -S, 4 workers)"
+    },
+    {
+      "lane": "rust",
+      "via": "proxy",
+      "url": "http://127.0.0.1:18180/lane/rust/products",
+      "concurrency": 1,
+      "requests": 7580,
+      "errors": 0,
+      "duration_s": 5,
+      "rps": 1515.9,
+      "bytes_per_response": 848,
+      "latency_ms": {
+        "min": 0.197,
+        "mean": 0.659,
+        "p50": 0.521,
+        "p95": 1.154,
+        "p99": 2.72,
+        "max": 25.964
+      },
+      "served_by": "rust",
+      "probe_status": 200
+    },
+    {
+      "lane": "rust",
+      "via": "direct",
+      "url": "http://127.0.0.1:18101/lane/rust/products",
+      "concurrency": 1,
+      "requests": 14196,
+      "errors": 0,
+      "duration_s": 5,
+      "rps": 2839.2,
+      "bytes_per_response": 848,
+      "latency_ms": {
+        "min": 0.117,
+        "mean": 0.352,
+        "p50": 0.291,
+        "p95": 0.65,
+        "p99": 1.318,
+        "max": 9.844
+      },
+      "served_by": "",
+      "probe_status": 200
+    },
+    {
+      "lane": "go",
+      "via": "proxy",
+      "url": "http://127.0.0.1:18180/lane/go/products",
+      "concurrency": 1,
+      "requests": 7073,
+      "errors": 0,
+      "duration_s": 5,
+      "rps": 1414.5,
+      "bytes_per_response": 833,
+      "latency_ms": {
+        "min": 0.282,
+        "mean": 0.707,
+        "p50": 0.615,
+        "p95": 1.104,
+        "p99": 1.79,
+        "max": 73.295
+      },
+      "served_by": "go",
+      "probe_status": 200
+    },
+    {
+      "lane": "go",
+      "via": "direct",
+      "url": "http://127.0.0.1:18102/lane/go/products",
+      "concurrency": 1,
+      "requests": 11508,
+      "errors": 0,
+      "duration_s": 5,
+      "rps": 2301.5,
+      "bytes_per_response": 833,
+      "latency_ms": {
+        "min": 0.15,
+        "mean": 0.434,
+        "p50": 0.368,
+        "p95": 0.802,
+        "p99": 1.319,
+        "max": 7.674
+      },
+      "served_by": "",
+      "probe_status": 200
+    },
+    {
+      "lane": "php",
+      "via": "proxy",
+      "url": "http://127.0.0.1:18180/lane/php/products",
+      "concurrency": 16,
+      "requests": 1260,
+      "errors": 0,
+      "duration_s": 5.087,
+      "rps": 247.7,
+      "bytes_per_response": 809,
+      "latency_ms": {
+        "min": 21.913,
+        "mean": 64.034,
+        "p50": 60.414,
+        "p95": 87.467,
+        "p99": 106.039,
+        "max": 126.668
+      },
+      "served_by": "php",
+      "probe_status": 200,
+      "php_server": "artisan (php -S, 4 workers)"
+    },
+    {
+      "lane": "php",
+      "via": "direct",
+      "url": "http://127.0.0.1:18100/lane/php/products",
+      "concurrency": 16,
+      "requests": 951,
+      "errors": 0,
+      "duration_s": 5.057,
+      "rps": 188.1,
+      "bytes_per_response": 813,
+      "latency_ms": {
+        "min": 27.178,
+        "mean": 84.622,
+        "p50": 76.405,
+        "p95": 131.883,
+        "p99": 242.557,
+        "max": 316.227
+      },
+      "served_by": "",
+      "probe_status": 200,
+      "php_server": "artisan (php -S, 4 workers)"
+    },
+    {
+      "lane": "rust",
+      "via": "proxy",
+      "url": "http://127.0.0.1:18180/lane/rust/products",
+      "concurrency": 16,
+      "requests": 52787,
+      "errors": 0,
+      "duration_s": 5.001,
+      "rps": 10555.7,
+      "bytes_per_response": 836,
+      "latency_ms": {
+        "min": 0.279,
+        "mean": 1.515,
+        "p50": 1.177,
+        "p95": 3.198,
+        "p99": 7.504,
+        "max": 60.643
+      },
+      "served_by": "rust",
+      "probe_status": 200
+    },
+    {
+      "lane": "rust",
+      "via": "direct",
+      "url": "http://127.0.0.1:18101/lane/rust/products",
+      "concurrency": 16,
+      "requests": 61000,
+      "errors": 0,
+      "duration_s": 5.001,
+      "rps": 12197.6,
+      "bytes_per_response": 836,
+      "latency_ms": {
+        "min": 0.197,
+        "mean": 1.311,
+        "p50": 1.043,
+        "p95": 2.478,
+        "p99": 6.337,
+        "max": 59.597
+      },
+      "served_by": "",
+      "probe_status": 200
+    },
+    {
+      "lane": "go",
+      "via": "proxy",
+      "url": "http://127.0.0.1:18180/lane/go/products",
+      "concurrency": 16,
+      "requests": 38181,
+      "errors": 0,
+      "duration_s": 5.002,
+      "rps": 7632.6,
+      "bytes_per_response": 833,
+      "latency_ms": {
+        "min": 0.278,
+        "mean": 2.096,
+        "p50": 1.356,
+        "p95": 5.579,
+        "p99": 8.985,
+        "max": 51.724
+      },
+      "served_by": "go",
+      "probe_status": 200
+    },
+    {
+      "lane": "go",
+      "via": "direct",
+      "url": "http://127.0.0.1:18102/lane/go/products",
+      "concurrency": 16,
+      "requests": 43293,
+      "errors": 0,
+      "duration_s": 5.001,
+      "rps": 8656.4,
+      "bytes_per_response": 833,
+      "latency_ms": {
+        "min": 0.164,
+        "mean": 1.848,
+        "p50": 1.123,
+        "p95": 5.056,
+        "p99": 6.817,
+        "max": 38.771
+      },
+      "served_by": "",
+      "probe_status": 200
+    },
+    {
+      "lane": "php",
+      "via": "proxy",
+      "url": "http://127.0.0.1:18180/lane/php/products",
+      "concurrency": 64,
+      "requests": 1051,
+      "errors": 0,
+      "duration_s": 5.271,
+      "rps": 199.4,
+      "bytes_per_response": 813,
+      "latency_ms": {
+        "min": 23.882,
+        "mean": 312.623,
+        "p50": 287.193,
+        "p95": 482.861,
+        "p99": 518.342,
+        "max": 535.408
+      },
+      "served_by": "php",
+      "probe_status": 200,
+      "php_server": "artisan (php -S, 4 workers)"
+    },
+    {
+      "lane": "php",
+      "via": "direct",
+      "url": "http://127.0.0.1:18100/lane/php/products",
+      "concurrency": 64,
+      "requests": 1115,
+      "errors": 0,
+      "duration_s": 5.355,
+      "rps": 208.2,
+      "bytes_per_response": 813,
+      "latency_ms": {
+        "min": 22.486,
+        "mean": 296.738,
+        "p50": 295.159,
+        "p95": 402.807,
+        "p99": 453.133,
+        "max": 466.687
+      },
+      "served_by": "",
+      "probe_status": 200,
+      "php_server": "artisan (php -S, 4 workers)"
+    },
+    {
+      "lane": "rust",
+      "via": "proxy",
+      "url": "http://127.0.0.1:18180/lane/rust/products",
+      "concurrency": 64,
+      "requests": 48987,
+      "errors": 0,
+      "duration_s": 5.004,
+      "rps": 9788.6,
+      "bytes_per_response": 837,
+      "latency_ms": {
+        "min": 0.415,
+        "mean": 6.535,
+        "p50": 5.617,
+        "p95": 10.969,
+        "p99": 22.599,
+        "max": 118.739
+      },
+      "served_by": "rust",
+      "probe_status": 200
+    },
+    {
+      "lane": "rust",
+      "via": "direct",
+      "url": "http://127.0.0.1:18101/lane/rust/products",
+      "concurrency": 64,
+      "requests": 63318,
+      "errors": 0,
+      "duration_s": 5.004,
+      "rps": 12652.7,
+      "bytes_per_response": 837,
+      "latency_ms": {
+        "min": 0.315,
+        "mean": 5.056,
+        "p50": 4.724,
+        "p95": 6.891,
+        "p99": 11.724,
+        "max": 98.945
+      },
+      "served_by": "",
+      "probe_status": 200
+    },
+    {
+      "lane": "go",
+      "via": "proxy",
+      "url": "http://127.0.0.1:18180/lane/go/products",
+      "concurrency": 64,
+      "requests": 32380,
+      "errors": 0,
+      "duration_s": 5.01,
+      "rps": 6463.6,
+      "bytes_per_response": 833,
+      "latency_ms": {
+        "min": 0.283,
+        "mean": 9.894,
+        "p50": 6.663,
+        "p95": 28.113,
+        "p99": 40.082,
+        "max": 92.692
+      },
+      "served_by": "go",
+      "probe_status": 200
+    },
+    {
+      "lane": "go",
+      "via": "direct",
+      "url": "http://127.0.0.1:18102/lane/go/products",
+      "concurrency": 64,
+      "requests": 36266,
+      "errors": 0,
+      "duration_s": 5.01,
+      "rps": 7238.2,
+      "bytes_per_response": 833,
+      "latency_ms": {
+        "min": 0.182,
+        "mean": 8.834,
+        "p50": 5.999,
+        "p95": 24.191,
+        "p99": 31.109,
+        "max": 51.904
+      },
+      "served_by": "",
+      "probe_status": 200
+    }
+  ]
+}

@@ -2,6 +2,7 @@ import './style.css'
 import { INSTALL, NEEDS, DEMO, CODE, routeMap, steps } from './stacks.js'
 import { icon, FEATURE_ICON } from './art.js'
 import { tile, scene, platform } from './iso.js'
+import ping from '../../docs/bench/ping.json'
 
 const $ = (s, r = document) => r.querySelector(s)
 const $$ = (s, r = document) => [...r.querySelectorAll(s)]
@@ -231,18 +232,14 @@ $('#demo-note').textContent = `${DEMO[1]} It runs every lane at once.`
 $('#c0 code').textContent = routeMap()
 ;['php', 'rust', 'go'].forEach((lane, i) => { const [file, hl, code] = CODE[lane]; $(`#t${i + 1}`).textContent = file; $(`#c${i + 1} pre`).dataset.hl = hl; $(`#c${i + 1} code`).textContent = code })
 
-/* ---------- bench: show real results if the harness wrote them, else the measure-it-yourself block ---------- */
-const found = Object.values(import.meta.glob('../../docs/bench/results.json', { eager: true, import: 'default' }))[0]
-if (found) {
-  const rows = (Array.isArray(found) ? found : found.results || found.rows || []).filter(r => r && typeof r === 'object')
-  const meta = Array.isArray(found) ? {} : Object.fromEntries(Object.entries(found).filter(([, v]) => v === null || typeof v !== 'object'))
-  $('#bench-h').textContent = 'Measured'
-  $('#bench-p').innerHTML = 'From <code>docs/bench/results.json</code>, written by the bench harness. ' + Object.entries(meta).map(([k, v]) => `<code>${esc(k)}=${esc(v)}</code>`).join(' ')
-  const cols = [...new Set(rows.flatMap(r => Object.keys(r).filter(k => typeof r[k] !== 'object')))]
-  $('#bench-body').className = ''
-  $('#bench-body').innerHTML = rows.length
-    ? `<div class="tablewrap"><table><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${cols.map(c => `<td>${esc(r[c] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
-    : `<div class="frame"><pre class="jl">${esc(JSON.stringify(found, null, 2))}</pre></div>`
+/* ---------- bench: the recorded ping run in docs/bench/ping.json, never typed by hand ---------- */
+const AT = 16
+{
+  const m = ping.methodology, when = ping.generated_at.slice(0, 10)
+  const get = (lane, via) => ping.results.find(r => r.lane === lane && r.via === via && r.concurrency === AT)
+  const num = v => Math.round(v).toLocaleString('en'), ms = v => (v >= 10 ? v.toFixed(1) : v.toFixed(2)) + ' ms'
+  $('#bench-body').innerHTML = `<div class="tablewrap"><table class="results"><thead><tr><th>lane</th><th>req/s via proxy</th><th>p99 via proxy</th><th>req/s direct</th></tr></thead><tbody>${['php', 'rust', 'go'].map(l => `<tr><td><span class="tag ${l}">${l}</span></td><td>${num(get(l, 'proxy').rps)}</td><td>${ms(get(l, 'proxy').latency_ms.p99)}</td><td>${num(get(l, 'direct').rps)}</td></tr>`).join('')}</tbody></table></div>`
+  $('#bench-note').innerHTML = `${esc(when)}, ${AT} requests at once, median of ${m.runs} runs on one ${esc(ping.machine.cpu)} that was busy with other work (load ${esc(m.load_average)}): a ping route with no database, PHP on <code>artisan serve</code>, so compare lanes and do not read these as capacity. <a href="../docs/reference/benchmarks">All numbers, commands and caveats</a>`
 }
 
 /* ---------- command bar ---------- */

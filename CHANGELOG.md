@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Docs and site: benchmarks re-run on v0.3.0 (median of 3 runs, busy machine). The proxy speed fix showed no measurable
+  difference from v0.2.0 in that setup.
+
 ## v0.3.0 (2026-12-15)
 
 **Upgrading:** re-run `php artisan laneshift:export-config` (it now writes `app.timezone`) and redeploy the proxy and

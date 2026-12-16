@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Renders docs/bench/ping.json (written by laneshift-bench on the ping route, never hand-edited): requests per second per lane, plus p50 and p99.
+// Renders docs/bench/ping.json (the median of 3 laneshift-bench runs on the ping route, never hand-edited): requests per second per lane, plus p50 and p99.
 import { computed, ref } from 'vue'
 import ping from '../../../bench/ping.json'
 
@@ -16,7 +16,7 @@ const ms = (v: number) => (v >= 10 ? v.toFixed(1) : v.toFixed(2))
 </script>
 
 <template>
-  <WidgetFrame title="Requests per second on the ping route" goal="Pick how many requests run at once. Longer bar is more requests per second." measured note="recorded run, never hand-edited">
+  <WidgetFrame title="Requests per second on the ping route" goal="Pick how many requests run at once. Longer bar is more requests per second." measured note="median of 3 runs on a busy machine, never hand-edited">
     <div class="wg-row"><Presets v-model="conc" :items="items" label="at once" /></div>
     <div class="pb" role="img" :aria-label="`requests per second at ${conc} at once: ` + lanes.map((l) => `${l} ${n(get(l, 'proxy')!.rps)}`).join(', ')">
       <div v-for="l in lanes" :key="l" class="pb-lane" :data-lane="l">
