@@ -54,6 +54,8 @@ pub struct SessionCfg {
     pub secure: Option<bool>,
     pub same_site: Option<String>,
     pub expire_on_close: bool,
+    /// `session.serialization`, `php` or `json`: how a new session is written.
+    pub serialization: String,
 }
 impl Default for SessionCfg {
     fn default() -> Self {
@@ -74,6 +76,7 @@ impl Default for SessionCfg {
             secure: None,
             same_site: Some("lax".into()),
             expire_on_close: false,
+            serialization: "php".into(),
         }
     }
 }

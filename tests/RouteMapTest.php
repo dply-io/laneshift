@@ -35,6 +35,11 @@ it('exports contract-shaped json', function () {
         ->and($j['shadow']['sample'])->toBe(0.1);
 });
 
+it('exports read_only_session only for the lanes that set it', function () {
+    $map = new \Laneshift\RouteMap(['lanes' => ['go' => ['url' => 'http://127.0.0.1:7002', 'read_only_session' => true], 'rust' => ['url' => 'http://127.0.0.1:7001']]]);
+    expect((array) $map->export()['lanes'])->toBe(['go' => ['url' => 'http://127.0.0.1:7002', 'read_only_session' => true], 'rust' => ['url' => 'http://127.0.0.1:7001']]);
+});
+
 it('refuses to export invalid config', function () {
     config(['laneshift.routes' => [['path' => '/x', 'lane' => 'cobol']]]);
     app()->forgetInstance(RouteMap::class);

@@ -12,7 +12,7 @@ async fn db(mut extra: J, setup: &[String]) -> Laneshift {
     extra["database"] = json!({"url": format!("sqlite://{}", path.display())});
     let l = ls(extra).await;
     for q in setup {
-        sqlx::query(q).execute(l.db().unwrap()).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(q.to_string())).execute(l.db().unwrap()).await.unwrap();
     }
     l
 }

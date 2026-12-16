@@ -1,6 +1,9 @@
 <?php
 
 return [
+    // `'read_only_session' => true` on a lane: the proxy drops the session and XSRF-TOKEN cookies that lane sets.
+    // For a lane that must never change PHP's sessions; leave it off for lanes that write them (login, logout).
+    // The generated nginx, Apache, Caddy and Traefik rules drop every cookie of such a lane.
     'lanes' => [
         'rust' => ['url' => env('LANESHIFT_RUST_URL', 'http://127.0.0.1:7001')],
         'go' => ['url' => env('LANESHIFT_GO_URL', 'http://127.0.0.1:7002')],

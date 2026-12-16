@@ -25,7 +25,7 @@ async fn generated_models_round_trip_sqlite() {
     let expected: serde_json::Value = serde_json::from_str(include_str!("golden/expected.json")).unwrap();
 
     let sql = format!("select {} from {} order by id", Product::COLUMNS, Product::TABLE);
-    let rows = sqlx::query_as::<_, Product>(&sql).fetch_all(db).await.unwrap();
+    let rows = sqlx::query_as::<_, Product>(sqlx::AssertSqlSafe(sql.clone())).fetch_all(db).await.unwrap();
     assert_eq!(serde_json::to_value(&rows).unwrap(), expected);
 
     let typed = sqlx::SqlitePool::connect(&url).await.unwrap();

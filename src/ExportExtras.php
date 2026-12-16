@@ -216,8 +216,9 @@ class ExportExtras
     public static function all(): array
     {
         return array_filter(['disks' => self::disks() ?: null, 'broadcast' => self::broadcast(), 'console' => self::console(), 'pins' => [...AuthPins::pins(), ...Livewire::pins(), ...Attributes\Routes::pins()] ?: null,
-            // the zone timestamps are stored in: lanes need it to read token expiry
-            'app' => ['timezone' => (string) config('app.timezone', 'UTC')],
+            // the zone timestamps are stored in: lanes need it to read token expiry. The proxy's health check sends
+            // the url's host, so lanes that check the host accept it.
+            'app' => ['timezone' => (string) config('app.timezone', 'UTC'), 'url' => (string) config('app.url')],
             // what lanes encrypt with when they write (cookie store, session.encrypt)
             'cipher' => (string) config('app.cipher', 'AES-256-CBC'),
             'session' => self::session(), 'redis' => self::redis() ?: null, 'cache' => self::cache()]);

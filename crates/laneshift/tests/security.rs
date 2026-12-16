@@ -13,7 +13,7 @@ async fn sqlite(ls_extra: J, setup: &[&str]) -> (laneshift::Laneshift, std::path
     extra["database"] = json!({"url": format!("sqlite://{}", path.display())});
     let l = ls(extra).await;
     for q in setup {
-        sqlx::query(q).execute(l.db().unwrap()).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(q.to_string())).execute(l.db().unwrap()).await.unwrap();
     }
     (l, path)
 }
@@ -64,7 +64,7 @@ async fn sanctum_refuses_soft_deleted_users_and_reads_expiry_in_app_timezone() {
     let plain = t[0]["plain"].as_str().unwrap();
     let run = |q: String| {
         let pool = l.db().unwrap().clone();
-        async move { sqlx::query(&q).execute(&pool).await.unwrap() }
+        async move { sqlx::query(sqlx::AssertSqlSafe(q.clone())).execute(&pool).await.unwrap() }
     };
     assert!(laneshift::sanctum::find_token(&l, plain).await.unwrap().is_some());
 
@@ -245,7 +245,7 @@ async fn exists_and_unique_on_real_servers_match_laravel() {
             "CREATE TABLE ls_bind (id INTEGER PRIMARY KEY, v VARCHAR(5), n NUMERIC(6,2), b BOOLEAN, d DATE)",
             "INSERT INTO ls_bind VALUES (1, 'abc', 1.50, TRUE, '2026-01-02'), (2, '5', 2.00, FALSE, '2026-01-03')",
         ] {
-            sqlx::query(q).execute(l.db().unwrap()).await.unwrap();
+            sqlx::query(sqlx::AssertSqlSafe(q)).execute(l.db().unwrap()).await.unwrap();
         }
         for (input, field, rules, ok) in [
             (json!({"id": "1"}), "id", "exists:ls_bind", true),

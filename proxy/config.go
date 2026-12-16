@@ -17,8 +17,12 @@ import (
 // rawConfig mirrors storage/laneshift/config.json (export of config/laneshift.php).
 type rawConfig struct {
 	Lanes map[string]struct {
-		URL string `json:"url"`
+		URL             string `json:"url"`
+		ReadOnlySession bool   `json:"read_only_session"`
 	} `json:"lanes"`
+	App *struct {
+		URL string `json:"url"`
+	} `json:"app"`
 	Routes []struct {
 		Path    string     `json:"path"`
 		Lane    string     `json:"lane"`
@@ -93,8 +97,11 @@ type Config struct {
 	RateLimitDefault         *RateLimit
 	AllowForceLane           bool   // §31: honour X-Laneshift-Force-Lane from loopback peers (dev/test only)
 	SessionCookie            string // exported session.cookie: any name the app chose
-	ConsoleToken             string // §23: when set, the console needs `Authorization: Bearer <token>`
-	hash                     [32]byte
+	// ReadOnlySession marks lanes whose session and XSRF-TOKEN cookies never reach the browser.
+	ReadOnlySession map[string]bool
+	PublicHost      string // host of the exported app.url; the health check sends it
+	ConsoleToken    string // §23: when set, the console needs `Authorization: Bearer <token>`
+	hash            [32]byte
 }
 
 const defaultShadowSample = 0.1
@@ -128,13 +135,16 @@ func ParseConfig(data []byte, phpDefault string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Config{Lanes: map[string]*url.URL{}, ShadowSample: defaultShadowSample, Pins: pins, hash: sha256.Sum256(data)}
+	c := &Config{Lanes: map[string]*url.URL{}, ReadOnlySession: map[string]bool{}, ShadowSample: defaultShadowSample, Pins: pins, hash: sha256.Sum256(data)}
 	for name, l := range rc.Lanes {
 		u, err := parseLaneURL(name, l.URL)
 		if err != nil {
 			return nil, err
 		}
 		c.Lanes[name] = u
+		if l.ReadOnlySession {
+			c.ReadOnlySession[name] = true
+		}
 	}
 	if _, ok := c.Lanes["php"]; !ok {
 		u, err := parseLaneURL("php", phpDefault)
@@ -218,6 +228,14 @@ func ParseConfig(data []byte, phpDefault string) (*Config, error) {
 	c.AllowForceLane = rc.AllowForceLane
 	if rc.Session != nil {
 		c.SessionCookie = rc.Session.Cookie
+	}
+	if len(c.ReadOnlySession) > 0 && c.SessionCookie == "" {
+		return nil, fmt.Errorf("read_only_session needs session.cookie in the config (run laneshift:export-config)")
+	}
+	if rc.App != nil {
+		if u, err := url.Parse(rc.App.URL); err == nil {
+			c.PublicHost = u.Host
+		}
 	}
 	if rc.Console != nil {
 		c.ConsoleToken = rc.Console.Token

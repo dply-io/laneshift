@@ -290,7 +290,8 @@ class RouteMap
         ]);
 
         return $top + $fb + [
-            'lanes' => (object) array_map(fn ($l) => ['url' => $l['url']], $this->lanes()),
+            'lanes' => (object) array_map(fn ($l) => ['url' => $l['url']]
+                + (empty($l['read_only_session']) ? [] : ['read_only_session' => true]), $this->lanes()),
             'routes' => $routes,
             'shadow' => [
                 'sample' => (float) ($this->config['shadow']['sample'] ?? 0),

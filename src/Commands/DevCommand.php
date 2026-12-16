@@ -48,8 +48,12 @@ class DevCommand extends Command
                 continue;
             }
             $upstreams[$name] = $address($map->lanes()[$name]['url']);
+            $port = (string) (parse_url($map->lanes()[$name]['url'], PHP_URL_PORT) ?: 80);
             $sup->add($name, $d['command'], $d['cwd'] ?? base_path(), [
-                'PORT' => (string) (parse_url($map->lanes()[$name]['url'], PHP_URL_PORT) ?: 80),
+                'PORT' => $port,
+                // Laravel Rust and Laravel Go listen where these say, not on PORT
+                'SERVER_HOST' => (string) parse_url($map->lanes()[$name]['url'], PHP_URL_HOST),
+                'SERVER_PORT' => $port,
                 'LANESHIFT_CONFIG' => $config, 'LANESHIFT_LANE' => $name,
                 // lanes run from their own cwd, so the relative default would miss `artisan down`
                 'LANESHIFT_DOWN_FILE' => Maintenance::file(),

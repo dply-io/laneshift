@@ -40,12 +40,12 @@ it('dev command runs lane commands with PORT and exits when all exit', function 
     $out = $this->tmp.'/dev.txt';
     config([
         'laneshift.dev.lanes.rust' => ['command' => 'echo rust-port=$PORT lane=$LANESHIFT_LANE', 'cwd' => $this->tmp],
-        'laneshift.dev.lanes.go' => ['command' => 'echo go-port=$PORT', 'cwd' => $this->tmp],
+        'laneshift.dev.lanes.go' => ['command' => 'echo go-port=$PORT server=$SERVER_HOST:$SERVER_PORT', 'cwd' => $this->tmp],
         'laneshift.dev.proxy' => ['command' => 'echo proxy {config} {listen} {php}', 'cwd' => $this->tmp],
     ]);
     $this->artisan('laneshift:dev --no-serve')
         ->expectsOutputToContain('[rust] rust-port=7001 lane=rust')
-        ->expectsOutputToContain('[go] go-port=7002')
+        ->expectsOutputToContain('[go] go-port=7002 server=127.0.0.1:7002')
         ->expectsOutputToContain('[proxy] proxy')
         ->assertSuccessful();
     $exported = storage_path('laneshift/config.json');

@@ -91,6 +91,24 @@ Matching Laravel (found by differential tests against Laravel 13; `tests/parity`
   comes last), and cursors are encoded and decoded as Laravel does.
 - Rust: using a Sanctum token also sets `updated_at`.
 
+Laravel Rust and Go lanes:
+
+- **Breaking (Rust):** the crate is on `sqlx` 0.9, so it needs Rust 1.94 or newer. `ls.db()` returns a 0.9
+  `AnyPool`: move your app to `sqlx` 0.9, and wrap built SQL strings in `sqlx::AssertSqlSafe`. A crate that shares a
+  build with laneshift can now use SQLite through laravel-rust, and two dependency advisories are gone.
+- Lanes can be Laravel Rust or Laravel Go apps (tested with 0.4.0 of both): session adapters in the new
+  `laneshift-laravel` crate and `go/laravelgo` module. A lane sees PHP's login, and login, logout and session changes
+  made on the lane are written in PHP's format. [Docs](docs/features/laravel-frameworks.md).
+- New write API for the `redis` and `database` session drivers. Go: `SessionManager.Write`, `Destroy`,
+  `DestroyOthers`, `Session.Raw` and `ParseErrors`. Rust: `session_write`, `Session::raw` and
+  `SessionCfg::serialization`.
+- A lane marked `'read_only_session' => true` cannot set the session or `XSRF-TOKEN` cookie through the proxy. The
+  generated nginx, Apache, Caddy and Traefik rules drop all of that lane's cookies.
+- The proxy health check sends the host of `app.url`, so a lane that checks the host accepts it. Re-run
+  `laneshift:export-config`.
+- `laneshift:dev` also gives lanes `SERVER_HOST` and `SERVER_PORT`.
+- Rust: `Session::load_by_id`, `Session::data` and `session::LOGIN_KEY`.
+
 ## 0.5.0 - 2026-12-16
 
 - **Breaking, security (Rust):** `authenticate` now takes the request method: `ls.authenticate(&method, &headers)`.

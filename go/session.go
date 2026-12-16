@@ -33,6 +33,8 @@ type Session struct {
 	Data      *Array
 	// PasswordHash is the session's password_hash_<guard> value (AuthenticateSession).
 	PasswordHash string
+	// Raw is the stored payload, decrypted: PHP serialize() or JSON. What [SessionWrite.Base] takes.
+	Raw []byte
 }
 
 // sessionGuardHash is sha1('Illuminate\\Auth\\SessionGuard').
@@ -142,7 +144,7 @@ func (m *SessionManager) load(ctx context.Context, r *http.Request, id string) (
 	if err != nil {
 		return nil, err
 	}
-	s := &Session{ID: id, Data: data}
+	s := &Session{ID: id, Data: data, Raw: raw}
 	if t, ok := data.Get("_token"); ok {
 		s.CSRFToken, _ = t.(string)
 	}

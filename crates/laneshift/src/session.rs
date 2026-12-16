@@ -15,7 +15,7 @@ use std::{
 use subtle::ConstantTimeEq;
 
 /// `SessionGuard::getName()` of the default `web` guard: `login_web_` + sha1 of the guard class.
-const LOGIN_KEY: &str = "login_web_59ba36addc2b2f9401580f014c7f58ea4e30989d";
+pub const LOGIN_KEY: &str = "login_web_59ba36addc2b2f9401580f014c7f58ea4e30989d";
 
 #[derive(Debug, Clone)]
 pub struct Session {
@@ -30,6 +30,7 @@ pub struct Session {
     pub(crate) pending: Arc<Mutex<Option<Vec<(Value, Value)>>>>,
     pub(crate) json: bool,
     https: bool,
+    raw: Vec<u8>,
 }
 
 impl Session {
@@ -43,17 +44,43 @@ impl Session {
             pending: Default::default(),
             json: false,
             https: false,
+            raw: Vec::new(),
         }
+    }
+
+    /// The stored payload, PHP `serialize` or JSON; empty when `session.encrypt` is on. What
+    /// [`SessionWrite::base`](crate::session_write::SessionWrite) takes.
+    pub fn raw(&self) -> &[u8] {
+        &self.raw
     }
 
     pub fn get(&self, key: &str) -> Option<&Value> {
         self.data.get(key)
     }
 
+    /// Everything in the session, as PHP stored it.
+    pub fn data(&self) -> &Value {
+        &self.data
+    }
+
     pub async fn load(ls: &Laneshift, headers: &HeaderMap) -> Result<Session> {
         let cfg = ls.config();
         let Some(raw) = cookie(headers, &cfg.session.cookie) else { return Ok(Self::guest()) };
         let Some(id) = ls.encrypter().decrypt_cookie(&cfg.session.cookie, &raw) else { return Ok(Self::guest()) };
+        Self::read(ls, id, headers).await
+    }
+
+    /// Reads a session by its raw id (the decrypted cookie value), for hosts that handle the cookie themselves.
+    /// The `cookie` store lives in the request, so it needs [`Session::load`].
+    pub async fn load_by_id(ls: &Laneshift, id: &str) -> Result<Session> {
+        if ls.config().session.driver == "cookie" {
+            return Err(Error::Config("the cookie session store cannot be read by id".into()));
+        }
+        Self::read(ls, id.to_string(), &HeaderMap::new()).await
+    }
+
+    async fn read(ls: &Laneshift, id: String, headers: &HeaderMap) -> Result<Session> {
+        let cfg = ls.config();
         if !valid_id(&id) {
             return Ok(Self::guest());
         }
@@ -85,7 +112,8 @@ impl Session {
         }
         let csrf_token = data.get("_token").and_then(|v| v.as_str()).map(String::from);
         let https = headers.get("x-forwarded-proto").is_some_and(|v| v.as_bytes() == b"https");
-        Ok(Session { id, exists: true, user_id, csrf_token, data, pending: Default::default(), json, https })
+        let raw = if cfg.session.encrypt { Vec::new() } else { unwrap(raw) };
+        Ok(Session { id, exists: true, user_id, csrf_token, data, pending: Default::default(), json, https, raw })
     }
 }
 
@@ -111,7 +139,7 @@ async fn user_exists(ls: &Laneshift, users: &crate::config::UsersTable, id: &str
     if !deleted.is_empty() {
         sql += &format!(" AND {deleted} IS NULL");
     }
-    Ok(sqlx::query(&sql).bind(id.to_string()).fetch_optional(pool).await?.is_some())
+    Ok(sqlx::query(sqlx::AssertSqlSafe(sql)).bind(id.to_string()).fetch_optional(pool).await?.is_some())
 }
 
 /// `AuthenticateSession`'s check against the stored password, made read-only.
@@ -134,7 +162,7 @@ async fn stored_password(ls: &Laneshift, user_id: &str) -> Result<Option<String>
     }
     let Some(ph) = id_placeholder(ls, &users.table, &users.id).await? else { return Err(Error::Config("bad users table or column name".into())) };
     let sql = format!("SELECT {} FROM {} WHERE {} = {ph}", users.password, users.table, users.id);
-    let Some(row) = sqlx::query(&sql).bind(user_id.to_string()).fetch_optional(pool).await? else { return Ok(None) };
+    let Some(row) = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(user_id.to_string()).fetch_optional(pool).await? else { return Ok(None) };
     Ok(Some(row.try_get::<Option<String>, _>(0)?.unwrap_or_default()))
 }
 
@@ -207,19 +235,27 @@ pub(crate) fn open(ls: &Laneshift, raw: &[u8]) -> Result<Option<(Value, bool, bo
     Ok(Some((data, wrapped, json)))
 }
 
-async fn redis_payload(ls: &Laneshift, id: &str) -> Result<Option<Vec<u8>>> {
+/// Takes off the cache store's second `serialize`, when there is one.
+pub(crate) fn unwrap(raw: Vec<u8>) -> Vec<u8> {
+    match php::unserialize(&raw) {
+        Ok(Value::Str(inner)) => inner,
+        _ => raw,
+    }
+}
+
+pub(crate) async fn redis_payload(ls: &Laneshift, id: &str) -> Result<Option<Vec<u8>>> {
     let mut c = ls.session_redis()?;
     Ok(redis::cmd("GET").arg(ls.config().cache_key(id)).query_async(&mut c).await?)
 }
 
-async fn db_payload(ls: &Laneshift, id: &str) -> Result<Option<Vec<u8>>> {
+pub(crate) async fn db_payload(ls: &Laneshift, id: &str) -> Result<Option<Vec<u8>>> {
     let pool = ls.db().ok_or_else(|| Error::Config("database.url (or DATABASE_URL) not set".into()))?;
     let table = &ls.config().session.table;
     if !table.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
         return Err(Error::Config("bad session table name".into()));
     }
     let sql = format!("SELECT payload, last_activity FROM {table} WHERE id = {}", ls.ph(1));
-    let Some(row) = sqlx::query(&sql).bind(id.to_string()).fetch_optional(pool).await? else { return Ok(None) };
+    let Some(row) = sqlx::query(sqlx::AssertSqlSafe(sql.clone())).bind(id.to_string()).fetch_optional(pool).await? else { return Ok(None) };
     let last: i64 = row.try_get::<i64, _>(1).or_else(|_| row.try_get::<i32, _>(1).map(i64::from))?;
     if last < now() - ls.config().session.lifetime * 60 {
         return Ok(None);

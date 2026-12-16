@@ -135,6 +135,25 @@ pub fn unserialize(data: &[u8]) -> Result<Value, Error> {
     p.value()
 }
 
+/// The top-level entries of a serialized array: each key with the bytes of its value, so a rewrite can copy the
+/// values it does not change exactly as PHP wrote them.
+pub(crate) fn entries(data: &[u8]) -> Result<Vec<(Value, &[u8])>, Error> {
+    let mut p = P { d: data, i: 0 };
+    p.expect(b'a')?;
+    p.expect(b':')?;
+    let n: usize = p.until(b':')?.parse().or_else(|_| p.err("bad count"))?;
+    p.expect(b'{')?;
+    let mut out = Vec::with_capacity(n.min(1024));
+    for _ in 0..n {
+        let key = p.value()?;
+        let start = p.i;
+        p.value()?;
+        out.push((key, &data[start..p.i]));
+    }
+    p.expect(b'}')?;
+    Ok(out)
+}
+
 struct P<'a> {
     d: &'a [u8],
     i: usize,

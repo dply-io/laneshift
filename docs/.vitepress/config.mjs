@@ -82,7 +82,7 @@ export default defineConfig({
         feat('validation'), feat('resources'), feat('inertia'), feat('livewire'), feat('contracts', 'Typed endpoints'), feat('streaming'),
       ]),
       job('sessions', 'Share data', [
-        feat('sessions'), feat('sanctum'), page('Cache, locks and queues', '/features/cache'), feat('models'), feat('storage'),
+        feat('sessions'), feat('laravel-frameworks', 'Laravel Rust and Go'), feat('sanctum'), page('Cache, locks and queues', '/features/cache'), feat('models'), feat('storage'),
         page('Signed URLs, Crypt, Hash', '/features/signed-urls'), feat('rate-limit'),
       ]),
       job('shadow', 'Roll out', [

@@ -273,7 +273,7 @@ async fn validation_exists_and_unique_use_the_database() {
     let l = ls(json!({"database": {"url": url}})).await;
     let pool = l.db().unwrap();
     for q in ["CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT, code TEXT)", "INSERT INTO users VALUES (1,'a@x.co','A1'),(2,'b@x.co','B2'),(3,'c@x.co','C3')"] {
-        sqlx::query(q).execute(pool).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(q)).execute(pool).await.unwrap();
     }
     let db = path.to_str().unwrap();
     let cases: Vec<(J, J)> = vec![
@@ -403,7 +403,7 @@ async fn exists_counts_distinct_values_like_laravel_and_ignores_request_keys_for
     std::fs::File::create(&path).unwrap();
     let l = ls(json!({"database": {"url": format!("sqlite://{}", path.display())}})).await;
     for q in ["CREATE TABLE users (id INTEGER PRIMARY KEY, code TEXT, secret TEXT)", "INSERT INTO users VALUES (1,'A1','s1'),(2,'A1','s2')"] {
-        sqlx::query(q).execute(l.db().unwrap()).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(q)).execute(l.db().unwrap()).await.unwrap();
     }
     let run = |input: J, rules: &'static str, key: &'static str| Validator::make(input, [(key, rules)]).with_db(&l).validate();
     assert!(run(json!({"codes": ["A1", "ZZ"]}), "exists:users,code", "codes.*").await.is_err());

@@ -11,6 +11,7 @@ it('generates caddy rules', function () {
 });
 
 it('generates nginx config that nginx accepts', function () {
+    config(['laneshift.lanes.go.read_only_session' => true]);
     $conf = Generator::nginx(app(RouteMap::class), '127.0.0.1:8080');
     expect($conf)->toContain('~(?s)^[A-Z]+:/search.*$"')->toContain('~(?s)^(GET|POST|HEAD):/export/.*$"');
     if (! ($bin = trim((string) shell_exec('which nginx')))) {
@@ -31,6 +32,7 @@ it('generates traefik rules in route order', function () {
 });
 
 it('generates apache rules that httpd accepts', function () {
+    config(['laneshift.lanes.go.read_only_session' => true]);
     $conf = Generator::apache(app(RouteMap::class), '127.0.0.1:8080');
     expect($conf)->toContain('RewriteCond %{REQUEST_METHOD} ^(GET|POST|HEAD)$')->toContain('E=LANESHIFT_LANE:rust]')
         ->toContain('RequestHeader set X-Forwarded-For "expr=%{REMOTE_ADDR}"')->toContain('RequestHeader unset X-Laneshift-Force-Lane early')
@@ -50,6 +52,16 @@ it('generates apache rules that httpd accepts', function () {
     file_put_contents("$dir/httpd.conf", $load."ServerName localhost\nPidFile $dir/h.pid\nErrorLog $dir/e.log\nInclude $dir/laneshift.conf\n");
     exec("$bin -t -f $dir/httpd.conf 2>&1", $out, $code);
     expect($code)->toBe(0, implode("\n", $out));
+});
+
+it('drops the cookies of read-only lanes in every generated config', function () {
+    $map = fn (bool $readOnly) => new RouteMap(['lanes' => ['go' => ['url' => 'http://127.0.0.1:7002', 'read_only_session' => $readOnly]],
+        'routes' => [['path' => '/account', 'lane' => 'go']]]);
+    foreach (['caddy' => 'header_down -Set-Cookie', 'nginx' => 'proxy_hide_header Set-Cookie', 'traefik' => 'Set-Cookie: ""',
+        'apache' => "Header always unset Set-Cookie \"expr=reqenv('LANESHIFT_LANE') == 'go'\""] as $target => $line) {
+        expect(Generator::generate($target, $map(true), ':80'))->toContain($line)
+            ->and(Generator::generate($target, $map(false), ':80'))->not->toContain('Set-Cookie');
+    }
 });
 
 it('tells the lanes https only for the named TLS hosts', function () {

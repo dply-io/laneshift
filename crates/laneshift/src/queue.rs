@@ -215,7 +215,7 @@ impl Queue {
         }
         let ph: Vec<String> = (1..=6).map(|n| self.ls.ph(n)).collect();
         let sql = format!("INSERT INTO {t} (uuid, connection, queue, payload, exception, failed_at) VALUES ({})", ph.join(", "));
-        sqlx::query(&sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql.clone()))
             .bind(uuid.to_string())
             .bind("redis".to_string())
             .bind(queue.to_string())
@@ -230,7 +230,7 @@ impl Queue {
     /// Number of failed job rows for a uuid (handy for callers/tests).
     pub async fn failed_count(&self, uuid: &str) -> Result<i64> {
         let sql = format!("SELECT COUNT(*) FROM {} WHERE uuid = {}", self.ls.config().queue.failed_table, self.ls.ph(1));
-        let row = sqlx::query(&sql).bind(uuid.to_string()).fetch_one(self.ls.db().ok_or_else(|| Error::Config("no database".into()))?).await?;
+        let row = sqlx::query(sqlx::AssertSqlSafe(sql.clone())).bind(uuid.to_string()).fetch_one(self.ls.db().ok_or_else(|| Error::Config("no database".into()))?).await?;
         Ok(row.try_get::<i64, _>(0).or_else(|_| row.try_get::<i32, _>(0).map(i64::from))?)
     }
 }

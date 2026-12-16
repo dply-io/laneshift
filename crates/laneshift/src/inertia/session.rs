@@ -302,7 +302,7 @@ fn put_cookie(ls: &Laneshift, session: &Session, resp: &mut InertiaResponse, f: 
     Ok(())
 }
 
-fn view_error_bag(e: &ErrorBags) -> Value {
+pub(crate) fn view_error_bag(e: &ErrorBags) -> Value {
     let bags = e
         .iter()
         .map(|(name, fields)| {
@@ -321,7 +321,7 @@ fn view_error_bag(e: &ErrorBags) -> Value {
 }
 
 /// A `ViewErrorBag` as Laravel writes it into a JSON session (`Store::prepareErrorBagForSerialization`).
-fn plain(v: &Value) -> Value {
+pub(crate) fn plain(v: &Value) -> Value {
     match v {
         Value::Object { class, props } if class.ends_with("ViewErrorBag") => props.first().map_or(Value::Null, |(_, bags)| plain(bags)),
         Value::Object { props, .. } => {

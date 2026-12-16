@@ -221,7 +221,7 @@ pub async fn products_page(State(s): State<AppState>, headers: HeaderMap, uri: U
     let page = get("page").and_then(|v| v.parse::<i64>().ok()).filter(|p| *p >= 1).unwrap_or(1);
     let pool = &s.pool;
     let fetch = |sql: String, binds: Vec<i64>| async move {
-        let mut q = sqlx::query_as::<_, crate::Product>(&sql);
+        let mut q = sqlx::query_as::<_, crate::Product>(sqlx::AssertSqlSafe(sql));
         for b in binds {
             q = q.bind(b);
         }

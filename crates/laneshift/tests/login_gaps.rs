@@ -34,7 +34,7 @@ async fn password_change_ends_lane_sessions() {
     });
     let l = ls(base.clone()).await;
     for q in ["CREATE TABLE users (id INTEGER PRIMARY KEY, password TEXT)", "INSERT INTO users VALUES (7, '$2y$old'), (8, NULL)"] {
-        sqlx::query(q).execute(l.db().unwrap()).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(q)).execute(l.db().unwrap()).await.unwrap();
     }
     let prefix = l.config().cache.prefix.clone();
     let session = |id: &str, user: i64, password: Option<&str>| -> http::HeaderMap {

@@ -50,7 +50,7 @@ it('names no database for what does not live in Redis', function () {
 
 it('exports the app timezone lanes need to read timestamps', function () {
     config(['app.timezone' => 'Asia/Tokyo']);
-    expect(ExportExtras::all()['app'])->toBe(['timezone' => 'Asia/Tokyo']);
+    expect(ExportExtras::all()['app'])->toBe(['timezone' => 'Asia/Tokyo', 'url' => config('app.url')]);
 });
 
 it('exports what the file store needs', function () {

@@ -11,7 +11,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -289,6 +291,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if cc != nil {
 				p.cacheOnResponse(cc, route.Key, resp, tags)
 			}
+			// after the cache, which must still see that the lane set a cookie and not store the response
+			dropSessionCookies(cfg, laneName, resp.Header)
 			if isEventStream(resp.Header) {
 				sse, ent.Kind = true, "sse"
 				resp.Header.Set("X-Accel-Buffering", "no") // nginx/Caddy in front must not buffer the stream
@@ -366,6 +370,23 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}()
 }
 
+// dropSessionCookies keeps a lane that only reads PHP's sessions from replacing the browser's session: one such
+// cookie would log the user out of PHP. Other cookies pass.
+func dropSessionCookies(cfg *Config, lane string, h http.Header) {
+	if !cfg.ReadOnlySession[lane] {
+		return
+	}
+	kept := slices.DeleteFunc(h.Values("Set-Cookie"), func(v string) bool {
+		name, _, _ := strings.Cut(v, "=")
+		name = strings.TrimSpace(name)
+		return name == cfg.SessionCookie || name == "XSRF-TOKEN"
+	})
+	h.Del("Set-Cookie")
+	for _, v := range kept {
+		h.Add("Set-Cookie", v)
+	}
+}
+
 type laneHealth struct {
 	OK     bool `json:"ok"`
 	Status int  `json:"status,omitempty"`
@@ -383,6 +404,10 @@ func (p *Proxy) health(cfg *Config, w http.ResponseWriter, r *http.Request) {
 			h := laneHealth{}
 			req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, base+"/__laneshift/health", nil)
 			req.Header.Set("X-Laneshift-Lane", name)
+			// Laravel Rust and Go answer 400 to a host they do not trust, which the lane's own address is
+			if req.Host = cfg.PublicHost; req.Host == "" {
+				req.Host = r.Host
+			}
 			resp, err := client.Do(req)
 			if err != nil {
 				p.logf("health: lane %s: %v", name, err)

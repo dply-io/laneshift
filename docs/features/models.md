@@ -19,7 +19,7 @@ php artisan laneshift:models
 ```rust [Rust]
 // uses the generated lanes/rust/src/models.rs
 let sql = format!("select {} from {} where published", Post::COLUMNS, Post::TABLE);
-let posts = sqlx::query_as::<_, Post>(&sql).fetch_all(ls.db().unwrap()).await?;
+let posts = sqlx::query_as::<_, Post>(sqlx::AssertSqlSafe(sql)).fetch_all(ls.db().unwrap()).await?;
 ```
 ```go [Go]
 // generated: lanes/go/models/models.go
@@ -65,7 +65,7 @@ Reads your Eloquent models and database schema and writes typed structs for the 
 
 The capitalised types are written into the generated file. They scan what the database holds and print what Eloquent prints: times as `2026-01-02T03:04:05.000000Z`, converted from `app.timezone`, and `decimal:N` as a string with N places. Custom cast formats and `serializeDate` overrides are not followed. The test behind this runs on SQLite; the MySQL and Postgres column lists are not tested.
 
-A Rust lane needs `serde` (`derive`), `serde_json` (`preserve_order`), `chrono`, `sqlx` 0.8 (`derive`, also with `default-features = false`), and `chrono-tz` when `app.timezone` is not UTC. Read through `ls.db()` with `Model::COLUMNS`, not `select *`: `sqlx::Any` refuses a result set with a `datetime` or `boolean` column. A typed pool such as `SqlitePool` accepts `select *`.
+A Rust lane needs `serde` (`derive`), `serde_json` (`preserve_order`), `chrono`, `sqlx` 0.9 (`derive`, also with `default-features = false`), and `chrono-tz` when `app.timezone` is not UTC. Read through `ls.db()` with `Model::COLUMNS`, not `select *`: `sqlx::Any` refuses a result set with a `datetime` or `boolean` column. A typed pool such as `SqlitePool` accepts `select *`.
 
 ### Example output
 

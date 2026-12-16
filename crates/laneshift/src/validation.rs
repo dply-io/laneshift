@@ -518,7 +518,7 @@ impl Validator {
             sql += &format!(" AND {col} {op} {}", ph(n, &column_type(pool, *pg, table, col).await?));
             binds.push(val);
         }
-        let mut q = sqlx::query_scalar::<_, i64>(&sql);
+        let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql.clone()));
         // MySQL compares a number against a text column numerically, so 0 or false would match any non-numeric
         // string: bind strings, as Laravel does.
         for x in &values {

@@ -17,7 +17,7 @@ fn guard(h: &HeaderMap) -> Option<Response> {
 }
 
 async fn all_products(s: &AppState) -> Result<Vec<Product>, sqlx::Error> {
-    sqlx::query_as::<_, Product>(&format!("SELECT {COLS} FROM products ORDER BY id")).fetch_all(&s.pool).await
+    sqlx::query_as::<_, Product>(sqlx::AssertSqlSafe(format!("SELECT {COLS} FROM products ORDER BY id"))).fetch_all(&s.pool).await
 }
 
 fn tags(p: &Product) -> String {
@@ -72,7 +72,7 @@ pub async fn forget(State(s): State<AppState>, h: HeaderMap) -> Response {
 
 /// /demo/rcache/catalog as PHP answers it: tagged `products`.
 pub async fn catalog(State(s): State<AppState>) -> Response {
-    match sqlx::query_as::<_, Product>(&format!("SELECT {COLS} FROM products ORDER BY id LIMIT 4")).fetch_all(&s.pool).await {
+    match sqlx::query_as::<_, Product>(sqlx::AssertSqlSafe(format!("SELECT {COLS} FROM products ORDER BY id LIMIT 4"))).fetch_all(&s.pool).await {
         Ok(ps) => {
             let mut r = reply(200, json!({"lane": "rust", "generated_at": chrono::Local::now().format("%H:%M:%S%.3f").to_string(),
                 "products": ps.iter().map(|p| json!({"id": p.id, "name": p.name, "price": p.price})).collect::<Vec<_>>()}));
@@ -92,7 +92,7 @@ pub struct IdBody {
 pub async fn update_product(State(s): State<AppState>, h: HeaderMap, body: Option<Json<IdBody>>) -> Response {
     if let Some(r) = guard(&h) { return r; }
     let id = body.and_then(|b| b.0.id);
-    let row = sqlx::query_as::<_, Product>(&format!("SELECT {COLS} FROM products WHERE id = COALESCE(?1, (SELECT MIN(id) FROM products))")).bind(id).fetch_optional(&s.pool).await;
+    let row = sqlx::query_as::<_, Product>(sqlx::AssertSqlSafe(format!("SELECT {COLS} FROM products WHERE id = COALESCE(?1, (SELECT MIN(id) FROM products))"))).bind(id).fetch_optional(&s.pool).await;
     let p = match row { Ok(Some(p)) => p, Ok(None) => return reply(404, json!({"lane": "rust", "error": "no such product"})), Err(e) => return fail(e) };
     if let Err(e) = sqlx::query("UPDATE products SET price = price + 1 WHERE id = ?1").bind(p.id).execute(&s.pool).await { return fail(e); }
     let removed = match s.ls.response_cache() { Ok(rc) => rc.forget_tag("products").await.unwrap_or(0), Err(_) => 0 };

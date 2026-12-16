@@ -16,6 +16,7 @@ pub mod rcache;
 pub mod resource;
 pub mod sanctum;
 pub mod session;
+pub mod session_write;
 pub mod signed;
 pub mod storage;
 pub mod validation;

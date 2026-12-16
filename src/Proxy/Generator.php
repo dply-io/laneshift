@@ -72,6 +72,15 @@ class Generator
         return parse_url($url, PHP_URL_HOST).':'.(parse_url($url, PHP_URL_PORT) ?: (parse_url($url, PHP_URL_SCHEME) === 'https' ? 443 : 80));
     }
 
+    /**
+     * Lanes marked `read_only_session`, whose cookies must not reach the browser. laneshift-proxy drops only the
+     * session and XSRF-TOKEN cookies; stock nginx and Traefik cannot pick one, so every rule here drops them all.
+     */
+    private static function readOnly(RouteMap $map): array
+    {
+        return array_keys(array_filter($map->lanes(), fn ($l) => ! empty($l['read_only_session'])));
+    }
+
     /** Lane name => url, the app itself included as `php`. */
     private static function upstreams(RouteMap $map): array
     {
@@ -81,13 +90,16 @@ class Generator
     public static function caddy(RouteMap $map, string $listen, array $httpsHosts = []): string
     {
         $up = self::upstreams($map);
-        $proxy = function (string $lane) use ($up, $httpsHosts) {
+        $readOnly = self::readOnly($map);
+        $proxy = function (string $lane) use ($up, $httpsHosts, $readOnly) {
             $o = "\t\t\treverse_proxy ".self::hostport($up[$lane])." {\n"
                 ."\t\t\t\theader_up X-Laneshift-Lane $lane\n\t\t\t\theader_up X-Laneshift-Request-Id {http.request.uuid}\n";
             foreach (self::STRIP as $h) {
                 $o .= "\t\t\t\theader_up -$h\n";
             }
             $o .= $httpsHosts ? "\t\t\t\theader_up X-Forwarded-Proto {laneshift_proto}\n" : '';
+
+            $o .= in_array($lane, $readOnly, true) ? "\t\t\t\theader_down -Set-Cookie\n" : '';
 
             return $o."\t\t\t\theader_down X-Laneshift-Lane $lane\n\t\t\t\theader_down -X-Laneshift-Cache-Tags\n\t\t\t}\n";
         };
@@ -130,15 +142,23 @@ class Generator
             'X-Forwarded-Host' => '$http_host', 'X-Laneshift-Lane' => '$laneshift_lane', 'X-Laneshift-Request-Id' => '$request_id',
             'Upgrade' => '$http_upgrade', 'Connection' => '$laneshift_connection',
         ] + array_fill_keys(self::STRIP, '""');
-        $out .= "server {\n\tlisten ".self::address($listen).";\n\tclient_max_body_size 0;\n\tlocation / {\n";
+        $proxy = '';
         foreach ($set as $k => $v) {
-            $out .= "\t\tproxy_set_header $k $v;\n";
+            $proxy .= "\t\tproxy_set_header $k $v;\n";
         }
-
-        return $out."\t\tproxy_http_version 1.1;\n\t\tproxy_buffering off;\n"
+        $proxy .= "\t\tproxy_http_version 1.1;\n\t\tproxy_buffering off;\n"
             ."\t\tproxy_hide_header X-Laneshift-Lane;\n\t\tproxy_hide_header X-Laneshift-Cache-Tags;\n"
             ."\t\tadd_header X-Laneshift-Lane \$laneshift_lane always;\n"
-            ."\t\tproxy_pass http://laneshift_\$laneshift_lane;\n\t}\n}\n";
+            ."\t\tproxy_pass http://laneshift_\$laneshift_lane;\n";
+        // proxy_hide_header cannot be conditional, so a read-only lane gets a location of its own: 418 jumps to it
+        $jump = $own = '';
+        if ($readOnly = self::readOnly($map)) {
+            $out .= "map \$laneshift_lane \$laneshift_read_only {\n\tdefault 0;\n".implode('', array_map(fn ($l) => "\t$l 1;\n", $readOnly))."}\n";
+            $jump = "\t\terror_page 418 = @laneshift_read_only;\n\t\tif (\$laneshift_read_only) {\n\t\t\treturn 418;\n\t\t}\n";
+            $own = "\tlocation @laneshift_read_only {\n\t\tproxy_hide_header Set-Cookie;\n$proxy\t}\n";
+        }
+
+        return $out."server {\n\tlisten ".self::address($listen).";\n\tclient_max_body_size 0;\n\tlocation / {\n$jump$proxy\t}\n$own}\n";
     }
 
     public static function traefik(RouteMap $map, array $httpsHosts = []): string
@@ -166,12 +186,14 @@ class Generator
             $routers .= $router("lane$i", $rule, $n - $i + 1, $r['lane']);
         }
         $routers .= $router('php', 'PathPrefix(`/`)', 1, 'php');
+        $readOnly = self::readOnly($map);
         foreach (self::upstreams($map) as $name => $url) {
-            $services .= "    $name:\n      loadBalancer:\n        servers:\n          - url: \"$url\"\n";
+            $services .="    $name:\n      loadBalancer:\n        servers:\n          - url: \"$url\"\n";
             // an empty value removes the header
             $middlewares .= "    lane-$name:\n      headers:\n        customRequestHeaders:\n          X-Laneshift-Lane: \"$name\"\n"
                 ."          X-Laneshift-Request-Id: \"\"\n".implode('', array_map(fn ($h) => "          $h: \"\"\n", [...self::STRIP, ...self::underscored()]))
-                ."        customResponseHeaders:\n          X-Laneshift-Lane: \"$name\"\n          X-Laneshift-Cache-Tags: \"\"\n";
+                ."        customResponseHeaders:\n          X-Laneshift-Lane: \"$name\"\n          X-Laneshift-Cache-Tags: \"\"\n"
+                .(in_array($name, $readOnly, true) ? "          Set-Cookie: \"\"\n" : '');
         }
         if ($host !== '') {
             $middlewares .= "    https:\n      headers:\n        customRequestHeaders:\n          X-Forwarded-Proto: \"https\"\n";
@@ -202,6 +224,12 @@ class Generator
         $out .= "\tRequestHeader set X-Laneshift-Lane \"%{LANESHIFT_LANE}e\"\n\tRequestHeader set X-Laneshift-Request-Id \"%{UNIQUE_ID}e\"\n"
             ."\tHeader unset X-Laneshift-Lane\n\tHeader unset X-Laneshift-Cache-Tags\n\tHeader always set X-Laneshift-Lane \"%{LANESHIFT_LANE}e\"\n"
             ."\tRewriteEngine On\n";
+        foreach (self::readOnly($map) as $lane) {
+            // both header tables: successful responses and the rest
+            foreach (['unset', 'always unset'] as $unset) {
+                $out .= "\tHeader $unset Set-Cookie \"expr=reqenv('LANESHIFT_LANE') == '$lane'\"\n";
+            }
+        }
         // Forward the path as the client wrote it (%1): re-encoding the decoded one turns %252F into %2F and refuses %3F.
         $raw = "\tRewriteCond %{THE_REQUEST} \"^\\S+\\s+(?:https?://[^/?\\s]*)?(/[^?\\s]*)\"\n";
         $rule = fn (string $pattern, string $lane, string $flags = '') => $raw

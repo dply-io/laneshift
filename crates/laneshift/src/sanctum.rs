@@ -106,12 +106,12 @@ pub async fn find_token(ls: &Laneshift, bearer: &str) -> Result<Option<AccessTok
             }
             let Ok(id) = id.parse::<i64>() else { return Ok(None) };
             let q = format!("{select} WHERE id = {}", ls.ph(3));
-            (sqlx::query(&q).bind(now.clone()).bind(aged).bind(id).fetch_optional(pool).await?, plain)
+            (sqlx::query(sqlx::AssertSqlSafe(q.clone())).bind(now.clone()).bind(aged).bind(id).fetch_optional(pool).await?, plain)
         }
         None if bearer.is_empty() => return Ok(None),
         None => {
             let q = format!("{select} WHERE token = {}", ls.ph(3));
-            (sqlx::query(&q).bind(now.clone()).bind(aged).bind(hash_token(bearer)).fetch_optional(pool).await?, bearer)
+            (sqlx::query(sqlx::AssertSqlSafe(q.clone())).bind(now.clone()).bind(aged).bind(hash_token(bearer)).fetch_optional(pool).await?, bearer)
         }
     };
     let Some(row) = row else { return Ok(None) };
@@ -142,7 +142,7 @@ pub async fn find_token(ls: &Laneshift, bearer: &str) -> Result<Option<AccessTok
     if cfg.track_last_used_at {
         // `forceFill(['last_used_at' => now()])->save()` bumps updated_at too
         let q = format!("UPDATE {} SET last_used_at = {}, updated_at = {} WHERE id = {}", cfg.table, ts(ls, 1), ts(ls, 2), ls.ph(3));
-        sqlx::query(&q).bind(now.clone()).bind(now).bind(id).execute(pool).await?;
+        sqlx::query(sqlx::AssertSqlSafe(q.clone())).bind(now.clone()).bind(now).bind(id).execute(pool).await?;
     }
     Ok(Some(token))
 }
@@ -151,9 +151,9 @@ pub async fn find_token(ls: &Laneshift, bearer: &str) -> Result<Option<AccessTok
 async fn user_live(ls: &Laneshift, users: &str, id: i64) -> Result<bool> {
     let pool = ls.db().ok_or_else(|| Error::Config("database.url (or DATABASE_URL) not set".into()))?;
     let q = |cond: &str| format!("SELECT 1 FROM {users} WHERE id = {}{cond}", ls.ph(1));
-    match sqlx::query(&q(" AND deleted_at IS NULL")).bind(id).fetch_optional(pool).await {
+    match sqlx::query(sqlx::AssertSqlSafe(q(" AND deleted_at IS NULL"))).bind(id).fetch_optional(pool).await {
         // no such column: this table does not soft delete
-        Err(sqlx::Error::Database(e)) if e.message().contains("deleted_at") => Ok(sqlx::query(&q("")).bind(id).fetch_optional(pool).await?.is_some()),
+        Err(sqlx::Error::Database(e)) if e.message().contains("deleted_at") => Ok(sqlx::query(sqlx::AssertSqlSafe(q(""))).bind(id).fetch_optional(pool).await?.is_some()),
         r => Ok(r?.is_some()),
     }
 }
@@ -187,13 +187,13 @@ pub async fn create_token(
         ls.ph(1), ls.ph(2), ls.ph(3), ls.ph(4), ls.ph(5), ts(ls, 6), ts(ls, 7), ts(ls, 8)
     );
     let hashed = hash_token(&plain);
-    sqlx::query(&insert)
+    sqlx::query(sqlx::AssertSqlSafe(insert.clone()))
         .bind(tokenable_type).bind(tokenable_id).bind(name).bind(hashed.clone())
         .bind(serde_json::to_string(&abilities).unwrap()).bind(exp).bind(now.clone()).bind(now)
         .execute(pool).await?;
     // The row id: portable across sqlite/mysql/postgres (the sha256 is unique), no driver-specific insert id.
     let sel = format!("SELECT id FROM {table} WHERE token = {}", ls.ph(1));
-    let row = sqlx::query(&sel).bind(hashed).fetch_one(pool).await?;
+    let row = sqlx::query(sqlx::AssertSqlSafe(sel.clone())).bind(hashed).fetch_one(pool).await?;
     let id = row.try_get::<i64, _>(0).or_else(|_| row.try_get::<i32, _>(0).map(i64::from))?;
     let user_id = (tokenable_type == cfg.user_model).then_some(tokenable_id);
     let token = AccessToken { id, tokenable_type: tokenable_type.into(), tokenable_id, user_id, name: name.into(), abilities };
@@ -204,14 +204,14 @@ pub async fn create_token(
 pub async fn revoke(ls: &Laneshift, id: i64) -> Result<bool> {
     let pool = ls.db().ok_or_else(|| Error::Config("database.url (or DATABASE_URL) not set".into()))?;
     let q = format!("DELETE FROM {} WHERE id = {}", table(ls)?, ls.ph(1));
-    Ok(sqlx::query(&q).bind(id).execute(pool).await?.rows_affected() > 0)
+    Ok(sqlx::query(sqlx::AssertSqlSafe(q.clone())).bind(id).execute(pool).await?.rows_affected() > 0)
 }
 
 /// `$user->tokens()->delete()`: every token of one owner. Returns how many were deleted.
 pub async fn revoke_all(ls: &Laneshift, tokenable_type: &str, tokenable_id: i64) -> Result<u64> {
     let pool = ls.db().ok_or_else(|| Error::Config("database.url (or DATABASE_URL) not set".into()))?;
     let q = format!("DELETE FROM {} WHERE tokenable_type = {} AND tokenable_id = {}", table(ls)?, ls.ph(1), ls.ph(2));
-    Ok(sqlx::query(&q).bind(tokenable_type).bind(tokenable_id).execute(pool).await?.rows_affected())
+    Ok(sqlx::query(sqlx::AssertSqlSafe(q.clone())).bind(tokenable_type).bind(tokenable_id).execute(pool).await?.rows_affected())
 }
 
 /// Sanctum guard: session cookie first, then bearer token. As with `VerifyCsrfToken`, the cookie counts on an unsafe

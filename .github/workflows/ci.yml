@@ -75,6 +75,8 @@ jobs:
         with: { go-version: '${{ env.GO_VERSION }}', check-latest: true, cache-dependency-path: go/go.sum }
       - run: sudo apt-get update && sudo apt-get install -y redis-server && sudo systemctl start redis-server
       - run: composer install --no-interaction --no-progress --working-dir=crates/laneshift/tests/php
+      # the crate needs a newer rustc than the runner image may carry
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo test --locked --features axum
         working-directory: crates/laneshift
         env:
@@ -94,6 +96,7 @@ jobs:
       - run: npm ci && npm run build
         working-directory: docs
       - run: node scripts/anchors.mjs
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: node scripts/check-samples.mjs
       - run: npm ci && npm run build
         working-directory: site
@@ -127,10 +130,7 @@ jobs:
           for d in go proxy demo/lanes/go; do echo "== $d"; (cd $d && "$(go env GOPATH)/bin/govulncheck" ./...) || exit 1; done
       - name: cargo audit
         if: ${{ !cancelled() }}
-        # Ignored, both fixed only by moving to sqlx 0.9 (a breaking change); remove when that happens:
-        # RUSTSEC-2023-0071 rsa: a timing leak in private-key use; sqlx-mysql only encrypts with the server's public key.
-        # RUSTSEC-2026-0459 bundled SQLite: needs a database and -wal file crafted by an attacker on the same machine.
         run: |
           for d in crates/laneshift demo/lanes/rust examples/rust-helpers; do
-            echo "== $d"; (cd $d && cargo audit --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2026-0459) || exit 1
+            echo "== $d"; (cd $d && cargo audit) || exit 1
           done
