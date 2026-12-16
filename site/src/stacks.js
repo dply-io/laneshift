@@ -2,8 +2,7 @@
    for that exact lane: if you change one, run it again. */
 const REPO = 'https://github.com/dply-io/laneshift'
 
-export const INSTALL = `composer config repositories.laneshift git ${REPO}
-composer require dply-io/laneshift:dev-main`
+export const INSTALL = `composer require dply-io/laneshift`
 
 export const NEEDS = 'PHP 8.2+, Composer and Go. A Rust lane also needs a Rust toolchain.'
 

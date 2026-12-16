@@ -199,11 +199,10 @@ Verified from a clean clone on macOS 27 (arm64) with PHP 8.5, Go 1.26.4, Rust 1.
 
 ## Add it to your app
 
-**Needs:** Laravel 11, 12 or 13. On a new Laravel 13 app, lanes that read sessions need [two settings changed](docs/compatibility.md#sessions-on-a-new-laravel-13-app). The package is not on Packagist, so point Composer at this repository:
+**Needs:** Laravel 11, 12 or 13. On a new Laravel 13 app, lanes that read sessions need [two settings changed](docs/compatibility.md#sessions-on-a-new-laravel-13-app). Install it from [Packagist](https://packagist.org/packages/dply-io/laneshift):
 
 ```bash
-composer config repositories.laneshift git https://github.com/dply-io/laneshift
-composer require dply-io/laneshift:dev-main
+composer require dply-io/laneshift
 php artisan laneshift:install        # config/laneshift.php, lanes/rust, lanes/go
 (cd vendor/dply-io/laneshift/proxy && go build -o ~/.local/bin/laneshift-proxy .)   # any directory on your PATH
 ```
@@ -228,7 +227,7 @@ The scaffolded lanes are hello-world servers with no dependencies. Add the [Rust
 
 ## Status and limitations
 
-Early. The only release is `v0.1.0`, nothing is published to Packagist or crates.io, and there is no CI. Treat it as something to evaluate, not to put in front of production traffic without your own testing.
+Early. The latest release is `v0.2.0`, the Rust crate is not on crates.io, and there is no CI. Treat it as something to evaluate, not to put in front of production traffic without your own testing.
 
 - **Laravel middleware does not run on lane routes.** Auth, throttling, policies and logging must be done in the lane. Helpers exist for some of these.
 - **Sessions:** `redis` and `database` stores, PHP or JSON serialization. See [compatibility](docs/compatibility.md).

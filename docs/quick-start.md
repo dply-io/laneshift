@@ -23,11 +23,10 @@ composer create-project laravel/laravel shop
 cd shop
 ```
 
-The package is not on Packagist yet, so point Composer at the repository:
+Install the package:
 
 ```bash
-composer config repositories.laneshift git https://github.com/dply-io/laneshift
-composer require dply-io/laneshift:dev-main
+composer require dply-io/laneshift
 php artisan laneshift:install
 (cd vendor/dply-io/laneshift/proxy && go build -o ~/.local/bin/laneshift-proxy .)   # any directory on your PATH
 ```

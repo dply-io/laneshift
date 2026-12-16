@@ -41,7 +41,7 @@ const DOCS = `<div class="mm-cols docs">${
   group('Reference', [['code', 'Rust API', 'Session, cache, queue, models.', D + 'reference/rust'], ['code', 'Go API', 'The same surface in Go.', D + 'reference/go'], ['term', 'Command reference', 'Every artisan and proxy flag.', D + 'reference/commands']])}${
   group('Guides', [['book', 'Compatibility', 'What matches Laravel, and gotchas.', D + 'compatibility'], ['warn', 'Troubleshooting', 'When a lane does not answer.', D + 'features/doctor#troubleshooting']])}</div>
 <div class="mm-feat static"><svg viewBox="0 0 260 150" aria-hidden="true">${cube(130, 20, 20, 'var(--signal)')}${cube(88, 70, 20, 'var(--lane-rust)', .9)}${cube(172, 70, 20, 'var(--lane-go)', .9)}<path class="flow" d="M130 62v10M104 90h-4M156 90h4" stroke="var(--signal)" fill="none"/></svg>
-<b>Start in three commands</b><code>composer config repositories.laneshift git https://github.com/dply-io/laneshift</code><code>composer require dply-io/laneshift:dev-main</code><code>php artisan laneshift:install</code><a class="mm-go" href="${D}quick-start">Quick start <i aria-hidden="true">→</i></a></div>`
+<b>Start in two commands</b><code>composer require dply-io/laneshift</code><code>php artisan laneshift:install</code><a class="mm-go" href="${D}quick-start">Quick start <i aria-hidden="true">→</i></a></div>`
 
 /* Demo panel: the shared renderer (site/public/shared/demo-menu.js, data from demo/config/demo-pages.php); until it loads, one plain link */
 const DEMO_FALLBACK = `<a class="mm-feat" href="../demo/home"><b>Demo hub</b><small>Every demo page, with the lane that answers it.</small><span class="mm-go">Open the hub <i aria-hidden="true">→</i></span></a>`
