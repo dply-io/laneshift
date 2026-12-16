@@ -74,13 +74,15 @@ it('keeps auth paths on PHP in the static proxy snippets too', function () {
         return 'php';
     };
     // Caddy and Traefik: every lane rule excludes them
+    preg_match('#RewriteRule "(.+?)" "[^"]+" \[P,L,NC,E=LANESHIFT_LANE:php\]#', Generator::apache($map, ':8080'), $apache);
     preg_match('#not path_regexp `(.+)`#', Generator::caddy($map, ':8080'), $caddy);
-    preg_match('#&& !PathRegexp\(`(.+)`\)"#', Generator::traefik($map), $traefik);
+    preg_match('#&& !PathRegexp\(`(.+)`\)\'#', Generator::traefik($map), $traefik);
 
     foreach ($auth as $path) {
         expect($lane("POST:$path"))->toBe('php', "nginx $path")
             ->and(preg_match('#'.$caddy[1].'#', $path))->toBe(1, "caddy $path")
-            ->and(preg_match('#'.$traefik[1].'#', $path))->toBe(1, "traefik $path");
+            ->and(preg_match('#'.$traefik[1].'#', $path))->toBe(1, "traefik $path")
+            ->and(preg_match('#'.$apache[1].'#i', $path))->toBe(1, "apache $path");
     }
     expect($lane('GET:/search'))->toBe('rust')->and(preg_match('#'.$caddy[1].'#', '/search'))->toBe(0);
 });
