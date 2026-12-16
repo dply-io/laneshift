@@ -138,6 +138,7 @@ class LaneController extends Controller
     {
         $count = max(1, min(60, (int) $request->query('count', 8)));
         $every = max(50, min(5000, (int) $request->query('interval', 500)));
+        $count = min($count, intdiv(10_000, $every)); // a stream holds a PHP worker: 10 s at most
         $rid = $request->header('X-Laneshift-Request-Id');
         set_time_limit(0);
 

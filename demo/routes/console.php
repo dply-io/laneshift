@@ -27,6 +27,9 @@ Artisan::command('demo:export-config', function () {
     if ($rl = config('laneshift.rate_limit')) {
         $json['rate_limit'] = $rl;
     }
+    // the file holds secrets: owner-only before anything is written
+    touch($path.'.tmp');
+    chmod($path.'.tmp', 0600);
     file_put_contents($path.'.tmp', json_encode($json, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
     rename($path.'.tmp', $path);
     $this->info('Added rate_limit to '.$path);

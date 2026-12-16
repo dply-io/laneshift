@@ -110,7 +110,7 @@ Route::prefix('lane/php')->group(function () {
     Route::get('/search', [LaneController::class, 'search']);
     Route::get('/ping', [LaneController::class, 'ping']);
     Route::get('/orders/{id}/timeline', [ShopController::class, 'timeline'])->whereNumber('id');
-    Route::get('/sse', [LaneController::class, 'sse']);
+    Route::get('/sse', [LaneController::class, 'sse'])->middleware('throttle:20,1,sse');
     Route::get('/storage/list', [MediaController::class, 'list']);
     Route::post('/storage/put', [MediaController::class, 'put']);
 });
@@ -142,10 +142,10 @@ Route::get('/site/{path?}', [DemoController::class, 'site'])->where('path', '.*'
 Route::get('/docs/{path?}', [DemoController::class, 'docs'])->where('path', '.*');
 
 // Fragments the demo pages fetch: shadow report, artisan output, the bench file.
-Route::get('/demo/shadow/data', [DemoController::class, 'shadowData']);
-Route::get('/demo/doctor/data', [DemoController::class, 'doctorData']);
-Route::get('/demo/ops/data', [DemoController::class, 'opsData']);
-Route::get('/demo/routes/data', [DemoController::class, 'routesData']);
+Route::get('/demo/shadow/data', [DemoController::class, 'shadowData'])->middleware('throttle:30,1,widgets-artisan');
+Route::get('/demo/doctor/data', [DemoController::class, 'doctorData'])->middleware('throttle:30,1,widgets-artisan');
+Route::get('/demo/ops/data', [DemoController::class, 'opsData'])->middleware('throttle:30,1,widgets-artisan');
+Route::get('/demo/routes/data', [DemoController::class, 'routesData'])->middleware('throttle:30,1,widgets-artisan');
 Route::get('/demo/bench/results.json', [DemoController::class, 'benchResults']);
 
 // Every lane answers the health contract; the proxy aggregates it.
