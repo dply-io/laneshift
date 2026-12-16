@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- CI on GitHub Actions: PHP, Go and Rust tests, docs and site builds, and dependency audits.
+- Docs: the proxy config widget also generates Apache, and its in-browser Caddy, nginx and Traefik output matches
+  `laneshift:proxy` again.
+- Docs and site: benchmarks re-run on v0.3.0 (median of 3 runs, busy machine). The proxy speed fix showed no measurable
+  difference from v0.2.0 in that setup.
+
+### Added
+
+- `laneshift:middleware` lists the middleware of routes moved to a lane and what covers each (`--fail-on-uncovered` for CI); `laneshift:doctor` warns about uncovered ones.
+
 ### Security
 
 - **Behaviour change (demo):** outside a local stack (`APP_ENV=local`), the demo asks you to sign in before it uses the
@@ -14,16 +24,6 @@
 
 - Apache `https_hosts` now matches a host with a port or other letter case, like Caddy, nginx and Traefik.
 - Docs: the Crypt and Hash widget now reaches the Go lane.
-
-- CI on GitHub Actions: PHP, Go and Rust tests, docs and site builds, and dependency audits.
-- Docs: the proxy config widget also generates Apache, and its in-browser Caddy, nginx and Traefik output matches
-  `laneshift:proxy` again.
-- Docs and site: benchmarks re-run on v0.3.0 (median of 3 runs, busy machine). The proxy speed fix showed no measurable
-  difference from v0.2.0 in that setup.
-
-### Added
-
-- `laneshift:middleware` lists the middleware of routes moved to a lane and what covers each (`--fail-on-uncovered` for CI); `laneshift:doctor` warns about uncovered ones.
 
 ## v0.3.0 (2026-12-15)
 
