@@ -258,6 +258,7 @@ func tempAccessLog(t *testing.T) (*AccessLog, func() []AccessEntry) {
 	}
 	t.Cleanup(al.Close)
 	return al, func() []AccessEntry {
+		al.Flush()
 		b, _ := os.ReadFile(path)
 		var out []AccessEntry
 		for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {

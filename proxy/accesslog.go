@@ -35,7 +35,13 @@ type AccessEntry struct {
 	Failover    string  `json:"failover,omitempty"` // lane that failed before PHP answered (§29)
 }
 
-// AccessLog writes one JSON object per line. Safe for concurrent use.
+// accessFlush bounds how long a line may sit in the buffer before a tailing reader sees it.
+const (
+	accessFlush  = 100 * time.Millisecond
+	accessBuffer = 64 << 10
+)
+
+// AccessLog writes one JSON object per line, flushed within accessFlush and on Close. Safe for concurrent use.
 type AccessLog struct {
 	mu sync.Mutex
 	w  *bufio.Writer
@@ -48,13 +54,13 @@ func OpenAccessLog(path string) (*AccessLog, error) {
 	case "", "off":
 		return nil, nil
 	case "-":
-		return &AccessLog{w: bufio.NewWriter(os.Stdout)}, nil
+		return &AccessLog{w: bufio.NewWriterSize(os.Stdout, accessBuffer)}, nil
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
 		return nil, err
 	}
-	return &AccessLog{w: bufio.NewWriter(f), c: f}, nil
+	return &AccessLog{w: bufio.NewWriterSize(f, accessBuffer), c: f}, nil
 }
 
 func (l *AccessLog) Write(e AccessEntry) {
@@ -67,13 +73,29 @@ func (l *AccessLog) Write(e AccessEntry) {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.w.Available() <= len(b) {
+		l.w.Flush() // only ever write whole lines, so a tailing reader never sees half of one
+	}
+	if l.w.Buffered() == 0 {
+		time.AfterFunc(accessFlush, l.Flush)
+	}
 	l.w.Write(b)
 	l.w.WriteByte('\n')
-	l.w.Flush() // one flush per line so tailing readers see entries immediately
+}
+
+// Flush writes buffered lines out now.
+func (l *AccessLog) Flush() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.w.Flush()
 }
 
 func (l *AccessLog) Close() {
-	if l != nil && l.c != nil {
+	if l == nil {
+		return
+	}
+	l.Flush()
+	if l.c != nil {
 		l.c.Close()
 	}
 }

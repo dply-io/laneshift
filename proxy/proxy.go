@@ -276,8 +276,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	sse := wantsSSE(r)
 	failable := !matched && cfg.FallbackFailover == "php" && laneName != "php" && (r.Method == http.MethodGet || r.Method == http.MethodHead)
 	rp := &httputil.ReverseProxy{
-		Rewrite:   rewrite,
-		Transport: p.transport,
+		Rewrite:    rewrite,
+		Transport:  p.transport,
+		BufferPool: copyBuffers,
 		ModifyResponse: func(resp *http.Response) error {
 			if failable && resp.StatusCode >= 500 {
 				return errFailover

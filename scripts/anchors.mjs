@@ -21,7 +21,7 @@ function check(href, from) {
 for (const [u, h] of pages) for (const m of h.matchAll(/<a\s[^>]*?href="([^"]+)"/g)) check(m[1], u)
 for (const f of walk(`${root}/docs/.vitepress/theme/widgets/meta`)) {
   check('/docs' + JSON.parse(read(f)).link, f.replace(root, ''))
-  const shot = `widget-shots/${path.basename(f, '.json')}.png`; if (!fs.existsSync(`${dist}/${shot}`)) bad.push(`/docs/playground: no image ${shot}`)
+  const shot = `widget-shots/${path.basename(f, '.json')}.webp`; if (!fs.existsSync(`${dist}/${shot}`)) bad.push(`/docs/playground: no image ${shot}`)
 }
 for (const m of read(`${root}/demo/config/demo-pages.php`).matchAll(/'docs' => '([^']+)'/g)) check('/docs/' + m[1], '/demo-pages.php')
 for (const m of read(`${root}/site/src/main.js`).matchAll(/\d+: \['([a-z#-]+)', '/g)) check('/docs/features/' + m[1], '/site/src/main.js')

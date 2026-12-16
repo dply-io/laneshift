@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Performance
+
+- The proxy reuses its response copy buffers, and the access log is flushed every 100 ms (and on shutdown, which now
+  waits for requests in flight) instead of once per line.
+- Docs: widgets load only on the pages that embed them (theme chunk 826 KB to 336 KB), and the playground
+  screenshots are 640x400 WebP (5.7 MB to 0.6 MB).
+- Shadow replays reuse connections, pin checks skip repeated matches, and two Go validation patterns compile once.
+
 ### Security
 
 - Rust: `exists` and `unique` apply their extra where clauses (`exists:projects,id,team_id,5`) instead of dropping them.

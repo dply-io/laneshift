@@ -1157,7 +1157,7 @@ func validTimeOf(s string) bool {
 	h, _ := strconv.Atoi(tm[1])
 	mi, _ := strconv.Atoi(tm[2])
 	sec, _ := strconv.Atoi(tm[3])
-	pm := regexp.MustCompile(`(?i)[ap]m`).MatchString(s)
+	pm := ampmRe.MatchString(s)
 	if pm {
 		return h >= 1 && h <= 12 && mi <= 59 && sec <= 59
 	}
@@ -1282,7 +1282,7 @@ func (v *Validator) unique(attr string, value any, p []string) bool {
 			idCol = p[3]
 		}
 		raw := p[2]
-		if m := regexp.MustCompile(`\[(.*)\]`).FindStringSubmatch(raw); m != nil {
+		if m := bracketRe.FindStringSubmatch(raw); m != nil {
 			got, _ := getPath(v.data, m[1])
 			id = got
 		} else if strings.EqualFold(raw, "null") {
@@ -1305,6 +1305,8 @@ func (v *Validator) unique(attr string, value any, p []string) bool {
 
 // ---- messages ----
 
+var bracketRe = regexp.MustCompile(`\[(.*)\]`)
+var ampmRe = regexp.MustCompile(`(?i)[ap]m`)
 var snakeUpper = regexp.MustCompile(`(.)([A-Z])`)
 
 // strSnake is Str::snake.
