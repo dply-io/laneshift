@@ -277,7 +277,7 @@ let router: Router = Router::new().route("/w", post(w)).sanctum(&["write"]).web_
 // in the handler: ctx.token(); ctx.can("write")
 ```
 ```rust [Rust raw]
-if let laneshift::Auth::Token(t) = app.raw().authenticate(&headers).await? { t.can("write"); }
+if let laneshift::Auth::Token(t) = app.raw().authenticate(&method, &headers).await? { t.can("write"); }
 ```
 ```go [Go helpers]
 http.Handle("/w", app.Sanctum("write")(h))   // same 401 / 403; c.Token(); c.Can("write")

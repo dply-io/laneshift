@@ -23,12 +23,12 @@ $plain = $request->user()->createToken('cli', ['export'])->plainTextToken;   // 
 Route::middleware(['auth:sanctum', 'abilities:export'])->get('/export/orders', ExportOrders::class);
 ```
 ```rust [Rust]
-use axum::{extract::State, http::{HeaderMap, StatusCode}, response::IntoResponse, Json};
+use axum::{extract::State, http::{HeaderMap, Method, StatusCode}, response::IntoResponse, Json};
 use laneshift::{Auth, Laneshift};
 use serde_json::json;
 
-async fn export(State(ls): State<Laneshift>, headers: HeaderMap) -> impl IntoResponse {
-    match ls.authenticate(&headers).await {
+async fn export(State(ls): State<Laneshift>, method: Method, headers: HeaderMap) -> impl IntoResponse {
+    match ls.authenticate(&method, &headers).await {
         Ok(Auth::Guest) => (StatusCode::UNAUTHORIZED, Json(json!({ "message": "Unauthenticated." }))),
         Ok(auth) if !auth.can("export") => (StatusCode::FORBIDDEN, Json(json!({ "message": "Invalid ability provided." }))),
         Ok(auth) => (StatusCode::OK, Json(json!({ "user_id": auth.user_id() }))),
@@ -141,7 +141,7 @@ Pass `None` (Go: `nil`) for abilities to get `["*"]`, and an expiry time as the 
 
 ### Sessions and tokens together
 
-- **Rust**: `authenticate()` loads the session cookie first, then the bearer token, like Sanctum's guard order. `Auth::Session` can do everything; `Auth::Token` only its abilities.
+- **Rust**: `authenticate()` loads the session cookie first, then the bearer token, like Sanctum's guard order. `Auth::Session` can do everything; `Auth::Token` only its abilities. On anything but `GET`, `HEAD` and `OPTIONS` the session counts only with a matching `X-CSRF-TOKEN` or `X-XSRF-TOKEN` header (a `_token` form field is not read). Unlike Go and Sanctum, `Origin`/`Referer` is not checked.
 - **Go**: the session fallback is **off** until you set `s.Sessions` (a `*SessionManager`) and `s.StatefulDomains` (Sanctum's `stateful` list). Then a logged-in session counts only when `Origin`/`Referer` matches a stateful domain, and unsafe methods also need a valid CSRF token.
 
 ::: warning Gotchas

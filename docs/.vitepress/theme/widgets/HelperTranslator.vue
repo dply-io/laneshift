@@ -32,7 +32,7 @@ const TASKS: Record<string, { label: string; hint: string; php: string; rust: st
     go: `if blocked, _ := limiter.TooManyAttempts(ctx, key, 60); blocked {\n    http.Error(w, "Too Many Requests", 429)\n    return\n}\nlimiter.Hit(ctx, key, time.Minute)` },
   sanctum: { label: 'sanctum token', hint: 'Authorization: Bearer <id>|<secret> against personal_access_tokens',
     php: `$token = $request->user()->currentAccessToken();\nabort_unless($token->can('orders:read'), 403);`,
-    rust: `match ls.authenticate(req.headers()).await? {\n    Auth::Token(t) if t.can("orders:read") => { /* ok */ }\n    Auth::Guest => { /* 401 */ }\n    _ => { /* 403 */ }\n}`,
+    rust: `match ls.authenticate(req.method(), req.headers()).await? {\n    Auth::Token(t) if t.can("orders:read") => { /* ok */ }\n    Auth::Guest => { /* 401 */ }\n    _ => { /* 403 */ }\n}`,
     go: `tok, err := sanctum.Authenticate(r)\nif err != nil || tok == nil { http.Error(w, "Unauthenticated.", 401); return }\nif !tok.Can("orders:read") { http.Error(w, "Invalid ability provided.", 403); return }` },
 }
 const ids = Object.keys(TASKS)
