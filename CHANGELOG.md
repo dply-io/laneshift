@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Generated models decode on `ls.db()` and on SQLite in Rust and Go, and print dates, decimals, booleans and JSON as
+  Eloquent does. Field types changed: regenerate, and select `Model::COLUMNS` through `sqlx::Any`.
+- Compose: the `laneshift:install` lanes listen on `HOST`, so the stack gets healthy; the port is published on
+  `127.0.0.1`; lanes get `APP_KEY` and `DATABASE_URL`; a Reverb service when installed; the proxy version is pinned.
+- `Laneshift\Bridge\RunLaneJob` ships in the package. `laneshift:install` names config keys an old file is missing.
+  Rust: `flags().active_for(name, user_id)`.
+- Generated nginx, Apache and Caddy rules keep the listen host.
+- Docs: safer rate limit and channel auth samples, what a front must do with `X-Forwarded-For`, `go install`.
 - CI on GitHub Actions: PHP, Go and Rust tests, docs and site builds, and dependency audits.
 - Docs: the proxy config widget also generates Apache, and its in-browser Caddy, nginx and Traefik output matches
   `laneshift:proxy` again.

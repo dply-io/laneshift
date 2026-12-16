@@ -24,6 +24,9 @@ class InstallCommand extends Command
         foreach ($files as $from => $to) {
             if ($fs->exists($to) && ! $this->option('force')) {
                 $this->line("skip  $to (exists)");
+                if ($to === config_path('laneshift.php') && ($missing = self::missingKeys(require $from, require $to))) {
+                    $this->warn('      your config has no '.implode(', ', $missing).': copy them from vendor/dply-io/laneshift/config/laneshift.php');
+                }
 
                 continue;
             }
@@ -35,5 +38,20 @@ class InstallCommand extends Command
         $this->line('Next: add routes to config/laneshift.php, then `php artisan laneshift:dev`.');
 
         return self::SUCCESS;
+    }
+
+    /** Dotted keys the package config has and the published one does not. Lists (routes, paths) are the app's own. */
+    private static function missingKeys(array $package, array $published, string $prefix = ''): array
+    {
+        $missing = [];
+        foreach ($package as $key => $value) {
+            if (! array_key_exists($key, $published)) {
+                $missing[] = $prefix.$key;
+            } elseif (is_array($value) && is_array($published[$key]) && ! array_is_list($value)) {
+                array_push($missing, ...self::missingKeys($value, $published[$key], "$prefix$key."));
+            }
+        }
+
+        return $missing;
     }
 }

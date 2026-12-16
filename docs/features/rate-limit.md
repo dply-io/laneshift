@@ -27,8 +27,8 @@ use serde_json::json;
 use std::time::Duration;
 
 async fn products(State(ls): State<Laneshift>, headers: HeaderMap) -> Response {
-    // the proxy is the edge, so the first X-Forwarded-For entry is the real client
-    let ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()).unwrap_or("unknown").trim();
+    // the last X-Forwarded-For entry is the one your proxy wrote; earlier ones come from the visitor
+    let ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).and_then(|v| v.rsplit(',').next()).unwrap_or("unknown").trim();
     let key = named_key("api", ip); // md5("api" . ip), the key `throttle:api` uses
     let t = match ls.rate_limiter().unwrap().throttle(&key, 60, Duration::from_secs(60)).await {
         Ok(t) => t,

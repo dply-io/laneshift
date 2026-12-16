@@ -141,3 +141,14 @@ it('tells the lanes https whatever port or case the Host header has, behind real
         }
     }
 });
+
+it('keeps the listen host, so a loopback proxy stays on loopback', function () {
+    $map = app(Laneshift\RouteMap::class);
+    $gen = fn (string $target, string $listen) => Laneshift\Proxy\Generator::generate($target, $map, $listen);
+    expect($gen('nginx', '127.0.0.1:18600'))->toContain('listen 127.0.0.1:18600;')
+        ->and($gen('apache', '127.0.0.1:18600'))->toContain('Listen 127.0.0.1:18600')
+        ->and($gen('caddy', '127.0.0.1:18600'))->toContain(":18600 {\n\tbind 127.0.0.1\n")
+        ->and($gen('nginx', ':80'))->toContain('listen 80;')
+        ->and($gen('nginx', '0.0.0.0:80'))->toContain('listen 80;')
+        ->and($gen('caddy', ':80'))->not->toContain('bind');
+});

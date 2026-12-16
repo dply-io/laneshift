@@ -70,7 +70,7 @@ Laravel's cache store must be Redis.
 
 ::: code-group
 ```php [PHP]
-// copy demo/app/Bridge/RunLaneJob.php to app/Bridge/ (see below), then send a job to a lane
+// send a job to a lane; the class comes with the package
 dispatch(new \Laneshift\Bridge\RunLaneJob(lane: 'rust', handler: 'resize_image', payload: ['id' => 7]))
     ->onQueue('lanes');   // lane: 'go' for a Go worker
 ```
@@ -178,7 +178,7 @@ Payloads are Laravel's JSON (`uuid`, `displayName`, `job`, `maxTries`, `data{com
 
 #### The job class
 
-`RunLaneJob` ships in the demo app (`demo/app/Bridge/RunLaneJob.php`). `Laneshift\Bridge\RunLaneJob` is the class name the lanes serialize, so keep that name and map it in your `composer.json` (`"Laneshift\\Bridge\\": "app/Bridge/"`, then `composer dump-autoload`). Its `handle()` is demo code: keep the `lane` check, replace the rest.
+`Laneshift\Bridge\RunLaneJob` ships in the package; it is the class name the lanes serialize. A job addressed to `php` fires the event `lane-job.<handler>` with its data, and fails if nothing listens. The set-up is in [Jobs, events and cache values](/send-jobs#queued-job).
 
 If a PHP worker does pick up a lane job, `handle()` releases it. That release counts as an attempt, so a job with one try can then fail in the lane.
 

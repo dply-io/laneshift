@@ -74,3 +74,12 @@ it('install publishes config and scaffolds lanes', function () {
     $this->artisan('laneshift:install')->expectsOutputToContain('skip')->assertSuccessful();
     exec('rm -rf '.escapeshellarg(base_path('lanes')).' '.escapeshellarg(config_path('laneshift.php')));
 });
+
+it('install names the config keys an older published config is missing', function () {
+    @mkdir(config_path(), 0775, true);
+    $old = require dirname(__DIR__).'/config/laneshift.php';
+    unset($old['proxy']['https_hosts']);
+    file_put_contents(config_path('laneshift.php'), '<?php return '.var_export($old, true).';');
+    $this->artisan('laneshift:install')->expectsOutputToContain('proxy.https_hosts')->assertSuccessful();
+    exec('rm -rf '.escapeshellarg(base_path('lanes')).' '.escapeshellarg(config_path('laneshift.php')));
+});

@@ -6,41 +6,13 @@ Do the [set-up](/send-work#set-up) first. The snippets come from the [full lane 
 
 Use one queue per lane, named like the lane: `rust`, `go`. Jobs for PHP go on `default`, run by `php artisan queue:work`.
 
-**1.** Laravel needs this class. Save it as `app/Bridge/RunLaneJob.php`:
+**1.** The job class, `Laneshift\Bridge\RunLaneJob`, comes with the package. A job sent to `php` fires an event you listen for, in `AppServiceProvider::boot`:
 
 ```php [PHP]
-<?php
-
-namespace Laneshift\Bridge;
-
-use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Foundation\Queue\Queueable;
-
-class RunLaneJob implements ShouldQueue
-{
-    use Queueable;
-
-    public array $args;
-
-    public function __construct(public string $lane, public string $handler, public array $payload = [])
-    {
-        $this->args = $payload;
-    }
-
-    public function handle(): void
-    {
-        if ($this->lane !== 'php') {
-            $this->release(5);
-
-            return;
-        }
-        // Go fills $payload, Rust fills $args
-        logger("php ran {$this->handler}", $this->payload ?? $this->args);
-    }
-}
+Event::listen('lane-job.ping', fn (array $data) => logger('php ran ping', $data));
 ```
 
-**2.** Add `"Laneshift\\Bridge\\": "app/Bridge/"` to `autoload.psr-4` in `composer.json`, then run `composer dump-autoload`.
+**2.** If you saved your own copy as `app/Bridge/RunLaneJob.php` earlier, it still wins over the packaged class.
 
 **3.** Send. To reach another lane, change the lane and queue name.
 

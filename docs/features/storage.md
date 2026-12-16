@@ -167,15 +167,40 @@ bc.Event(ctx, []string{"private-orders.1"}, "OrderShipped", map[string]any{"id":
 Broadcast::channel('room.{id}', fn ($user, $id) => ['id' => $user->id, 'name' => $user->name]);
 ```
 ```rust [Rust]
-let a = b.auth("presence-room.1", &socket_id,
-    Some(&PresenceUser { id: "9".into(), info: Some(json!({"name": "Ada"})) }))?;
+use axum::{extract::State, http::StatusCode, response::{IntoResponse, Response}, Form, Json};
+use laneshift::{broadcast::PresenceUser, Laneshift, Session};
+
+#[derive(serde::Deserialize)]
+struct AuthRequest { socket_id: String, channel_name: String }
+
+// your rule, as in routes/channels.php: may this user join this channel?
+async fn is_member(_user_id: i64, _channel: &str) -> bool { false }
+
+async fn broadcasting_auth(State(ls): State<Laneshift>, session: Session, Form(req): Form<AuthRequest>) -> Response {
+    let Some(user_id) = session.user_id else { return StatusCode::FORBIDDEN.into_response() };
+    if !is_member(user_id, &req.channel_name).await {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let me = PresenceUser { id: user_id.to_string(), info: None };
+    match ls.broadcast().auth(&req.channel_name, &req.socket_id, Some(&me)) {
+        Ok(signed) => Json(signed).into_response(),
+        Err(_) => StatusCode::FORBIDDEN.into_response(),
+    }
+}
 ```
 ```go [Go]
-a, err := bc.Auth("presence-room.1", socketID, &laneshift.ChannelUser{ID: "9", Info: map[string]any{"name": "Ada"}})
+// your rule, as in routes/channels.php: may this user join this channel?
+isMember := func(userID, channel string) bool { return false }
 
-// or a ready-made handler; return ok=false for a 403
+// return ok=false for a 403: no signed-in user, or not a member of this channel
 mux.Handle("POST /broadcasting/auth", bc.AuthHandler(
-    func(r *http.Request, channel string) (*laneshift.ChannelUser, bool) { return nil, false }))
+    func(r *http.Request, channel string) (*laneshift.ChannelUser, bool) {
+        s := laneshift.FromContext(r.Context()) // behind the session middleware
+        if s == nil || !s.Authenticated() || !isMember(s.UserID, channel) {
+            return nil, false
+        }
+        return &laneshift.ChannelUser{ID: s.UserID}, true
+    }))
 ```
 :::
 

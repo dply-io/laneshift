@@ -96,7 +96,7 @@ Start with `php artisan laneshift:doctor`.
 |---|---|
 | Route still answered by PHP | The JSON export is stale. Run `laneshift:export-config`. Check rule order: an earlier rule may match first. |
 | `502` from the proxy | The lane is not running or its URL/port differs from `lanes.*.url`. |
-| Lane sees no user | `APP_KEY` mismatch, wrong session store, or `SESSION_SERIALIZATION=json`. See [Compatibility](/compatibility). |
+| Lane sees no user | `APP_KEY` mismatch, wrong session store, or a config exported before you changed session settings. See [Compatibility](/compatibility). |
 | `419` on POST | CSRF token not sent in `X-CSRF-TOKEN` / `X-XSRF-TOKEN` / `_token`, or session not found. |
 | Cache misses between PHP and lane | Different key prefix (`CACHE_PREFIX` must not contain the Redis prefix) or Redis database. |
 | Lane jobs never run | No lane worker consuming that queue, or the queue name differs. |

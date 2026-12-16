@@ -333,6 +333,13 @@ async fn feature_flags_read_the_shared_cache_entries() {
         ("set_on", true), ("set_off", false), ("half", false), ("php_only", false)] {
         assert_eq!(f.active(name).await.unwrap(), want, "{name}");
     }
+    // a 50% rollout reaches some users and not others; guests never
+    let mut reached = 0;
+    for user in 1..=40 {
+        reached += f.active_for("half", user).await.unwrap() as i32;
+    }
+    assert!(reached > 0 && reached < 40, "{reached}");
+    assert!(f.active_for("set_on", 1).await.unwrap() && !f.active_for("set_off", 1).await.unwrap());
     assert_eq!(f.value("beta").await.unwrap(), Some(json!("variant-b")));
     assert_eq!(f.value("obj").await.unwrap(), Some(json!({"users": [1, 2]})));
     assert_eq!(f.value("missing").await.unwrap(), None);
