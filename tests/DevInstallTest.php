@@ -84,14 +84,7 @@ it('install names the config keys an older published config is missing', functio
     exec('rm -rf '.escapeshellarg(base_path('lanes')).' '.escapeshellarg(config_path('laneshift.php')));
 });
 
-function freePort(): int
-{
-    $s = stream_socket_server('tcp://127.0.0.1:0');
-    $port = (int) substr(strrchr(stream_socket_get_name($s, false), ':'), 1);
-    fclose($s);
-
-    return $port;
-}
+require_once __DIR__.'/Fixtures/free_port.php';
 
 /** A dependency that listens on $port after $delay seconds, and a proxy that says whether it could connect. */
 function devStack(int $port, float $delay, float $timeout): string

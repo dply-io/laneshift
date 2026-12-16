@@ -431,8 +431,11 @@ impl Validator {
             Value::Array(a) if !unique => a.iter().collect(),
             x => vec![x],
         };
-        let ph = |i: usize| if *pg { format!("${i}") } else { "?".to_string() };
-        let list = (1..=values.len()).map(ph).collect::<Vec<_>>().join(",");
+        // Laravel's PDO sends parameters untyped, so the column decides how one is read. sqlx declares a string as
+        // TEXT, which Postgres only compares with text, so there each placeholder is cast to its column's type.
+        let ph = |i: usize, ty: &str| if *pg { format!("CAST(${i} AS {ty})") } else { "?".to_string() };
+        let ty = column_type(pool, *pg, table, column).await?;
+        let list = (1..=values.len()).map(|i| ph(i, &ty)).collect::<Vec<_>>().join(",");
         // DISTINCT, like Laravel's `getMultiCount` (`whereIn(...)->distinct()->count($column)`)
         let mut sql = format!("SELECT COUNT(DISTINCT {column}) FROM {table} WHERE {column} IN ({list})");
         let ignore = if unique { r.args.get(2).filter(|i| !i.is_empty() && i.as_str() != "NULL") } else { None };
@@ -441,7 +444,7 @@ impl Validator {
             if !ident_ok(idc) {
                 return None;
             }
-            sql += &format!(" AND {idc} != {}", ph(values.len() + 1));
+            sql += &format!(" AND {idc} != {}", ph(values.len() + 1, &column_type(pool, *pg, table, idc).await?));
         }
         // extra `column,value` where clauses (Go's `extraConds`): after the column, or after unique's ignore pair
         let mut binds: Vec<&str> = Vec::new();
@@ -463,26 +466,17 @@ impl Validator {
                 v => v.strip_prefix('!').map_or(("=", v), |v| ("!=", v)),
             };
             n += 1;
-            sql += &format!(" AND {col} {op} {}", ph(n));
+            sql += &format!(" AND {col} {op} {}", ph(n, &column_type(pool, *pg, table, col).await?));
             binds.push(val);
         }
         let mut q = sqlx::query_scalar::<_, i64>(&sql);
         // MySQL compares a number against a text column numerically, so 0 or false would match any non-numeric
-        // string: bind strings, as Laravel does. Postgres never coerces that way, and sqlx declares a string param
-        // as TEXT, which an integer column refuses, so numbers stay numbers there.
+        // string: bind strings, as Laravel does.
         for x in &values {
-            q = match x {
-                Value::Number(n) if *pg && n.is_i64() => q.bind(n.as_i64().unwrap()),
-                Value::Number(n) if *pg => q.bind(n.as_f64().unwrap_or(0.0)),
-                Value::Bool(b) if *pg => q.bind(*b as i64),
-                other => q.bind(bind_str(other)),
-            };
+            q = q.bind(bind_str(x));
         }
         for i in ignore.map(String::as_str).into_iter().chain(binds) {
-            q = match i.parse::<i64>() {
-                Ok(n) if *pg => q.bind(n),
-                _ => q.bind(i.to_string()),
-            };
+            q = q.bind(i.to_string());
         }
         q.fetch_one(pool).await.ok()
     }
@@ -538,6 +532,22 @@ impl Validator {
             .replace(":digits", arg(0))
             .replace(":other", &display(arg(0)))
     }
+}
+
+/// The Postgres type of `table.column`, without a length: `CAST(x AS varchar(5))` would cut a long value to fit
+/// and match it. Empty on other databases, which need no cast. `None` when there is no such column.
+async fn column_type(pool: &sqlx::AnyPool, pg: bool, table: &str, column: &str) -> Option<String> {
+    if !pg {
+        return Some(String::new());
+    }
+    // unquoted identifiers, as in the query itself, are stored in lower case
+    let name = column.rsplit('.').next()?.to_ascii_lowercase();
+    sqlx::query_scalar("SELECT format_type(atttypid, -1) FROM pg_attribute WHERE attrelid = CAST($1 AS regclass) AND attname = $2")
+        .bind(table.to_string())
+        .bind(name)
+        .fetch_one(pool)
+        .await
+        .ok()
 }
 
 /// `validateRequired` for a value that is present.

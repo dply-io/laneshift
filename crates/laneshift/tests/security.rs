@@ -232,3 +232,48 @@ async fn exists_and_unique_bind_strings_like_laravel() {
     }
     let _ = std::fs::remove_file(path);
 }
+
+/// Laravel's PDO sends parameters untyped, so the column decides how a value is read. Runs against the servers named
+/// by LANESHIFT_TEST_POSTGRES / LANESHIFT_TEST_MYSQL (URLs of a throwaway database); skips the ones not set.
+#[tokio::test]
+async fn exists_and_unique_on_real_servers_match_laravel() {
+    for var in ["LANESHIFT_TEST_POSTGRES", "LANESHIFT_TEST_MYSQL"] {
+        let Ok(url) = std::env::var(var) else { continue };
+        let l = ls(json!({"database": {"url": url}})).await;
+        for q in [
+            "DROP TABLE IF EXISTS ls_bind",
+            "CREATE TABLE ls_bind (id INTEGER PRIMARY KEY, v VARCHAR(5), n NUMERIC(6,2), b BOOLEAN, d DATE)",
+            "INSERT INTO ls_bind VALUES (1, 'abc', 1.50, TRUE, '2026-01-02'), (2, '5', 2.00, FALSE, '2026-01-03')",
+        ] {
+            sqlx::query(q).execute(l.db().unwrap()).await.unwrap();
+        }
+        for (input, field, rules, ok) in [
+            (json!({"id": "1"}), "id", "exists:ls_bind", true),
+            (json!({"id": 1}), "id", "exists:ls_bind", true),
+            (json!({"id": true}), "id", "exists:ls_bind", true),
+            (json!({"id": "9"}), "id", "unique:ls_bind", true),
+            (json!({"id": "1"}), "id", "unique:ls_bind", false),
+            (json!({"v": 5}), "v", "exists:ls_bind", true),
+            (json!({"v": 5}), "v", "unique:ls_bind", false),
+            (json!({"v": 0}), "v", "exists:ls_bind", false),
+            (json!({"v": false}), "v", "exists:ls_bind", false),
+            (json!({"v": 0.0}), "v", "exists:ls_bind", false),
+            // longer than the column: no match, not an error and not cut to fit
+            (json!({"v": "abcdef"}), "v", "exists:ls_bind", false),
+            (json!({"v": "abcdef"}), "v", "unique:ls_bind", true),
+            (json!({"id": [1, "2"]}), "id", "array|exists:ls_bind", true),
+            (json!({"id": ["1", 9]}), "id", "array|exists:ls_bind", false),
+            (json!({"v": "abc"}), "v", "unique:ls_bind,v,1,id", true),
+            (json!({"v": "abc"}), "v", "unique:ls_bind,v,2,id", false),
+            (json!({"v": "abc"}), "v", "exists:ls_bind,v,id,1", true),
+            (json!({"v": "abc"}), "v", "exists:ls_bind,V,ID,!1", false),
+            (json!({"n": "1.5"}), "n", "exists:ls_bind", true),
+            (json!({"b": "1"}), "b", "exists:ls_bind", true),
+            (json!({"d": "2026-01-02"}), "d", "exists:ls_bind", true),
+        ] {
+            let got = Validator::make(input.clone(), [(field, rules)]).with_db(&l).validate().await.is_ok();
+            assert_eq!(got, ok, "{var} {input} {rules}");
+        }
+        sqlx::query("DROP TABLE ls_bind").execute(l.db().unwrap()).await.unwrap();
+    }
+}
