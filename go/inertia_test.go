@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -587,5 +589,22 @@ func TestInertiaRawMessageCannotBreakOutOfTheScript(t *testing.T) {
 	got := EncodePHPJSON(map[string]any{"a": json.RawMessage(`{"x":"</script><b>"}`), "bad": json.RawMessage(`{nope`)}, true)
 	if strings.Contains(got, "<") || strings.Contains(got, ">") || !strings.Contains(got, `"bad":null`) {
 		t.Fatalf("unsafe: %s", got)
+	}
+}
+
+func TestInertiaSSRFailureDoesNotLogTheBody(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "secret-prop-value", http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	var out bytes.Buffer
+	log.SetOutput(&out)
+	defer log.SetOutput(os.Stderr)
+	i := &Inertia{Config: InertiaConfig{SSRURL: srv.URL, SSRTimeout: time.Second}}
+	if _, _, ok := i.ssr(&InertiaRequest{}, map[string]any{}); ok {
+		t.Fatal("a 500 must fall back to client rendering")
+	}
+	if !strings.Contains(out.String(), "HTTP 500") || strings.Contains(out.String(), "secret-prop-value") {
+		t.Fatalf("log: %q", out.String())
 	}
 }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Go and Rust Inertia: a failed SSR render logs the status only, not the response body (it can hold user data).
+
 - CI on GitHub Actions: PHP, Go and Rust tests, docs and site builds, and dependency audits.
 - Docs: the proxy config widget also generates Apache, and its in-browser Caddy, nginx and Traefik output matches
   `laneshift:proxy` again.

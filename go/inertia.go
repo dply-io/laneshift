@@ -947,7 +947,8 @@ func (i *Inertia) ssr(req *InertiaRequest, page any) (head, body string, ok bool
 	defer res.Body.Close()
 	raw, err := io.ReadAll(res.Body)
 	if err != nil || res.StatusCode >= 400 {
-		return fail(fmt.Sprintf("HTTP %d %v %s", res.StatusCode, err, raw))
+		// the body can echo the page props (user data), so it is not logged
+		return fail(fmt.Sprintf("HTTP %d %v", res.StatusCode, err))
 	}
 	var keys map[string]json.RawMessage
 	var data struct {
