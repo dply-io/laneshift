@@ -20,6 +20,24 @@ class Generator
     /** Request headers only a proxy may set; the lane header and request id are set (or removed) separately. */
     private const STRIP = ['Forwarded', 'X-Forwarded-Port', 'X-Forwarded-Prefix', 'X-Real-Ip', 'X-Laneshift-Force-Lane', 'X-Laneshift-Trace-Id'];
 
+    /**
+     * `X_Forwarded_For`, `X-Forwarded_For`, ...: PHP reads each as the dashed header. nginx and Caddy drop underscore
+     * names themselves; Traefik and Apache forward them and can only remove exact names, so spell out every mix.
+     */
+    private static function underscored(): array
+    {
+        $out = [];
+        foreach ([...self::STRIP, 'X-Forwarded-For', 'X-Forwarded-Host', 'X-Forwarded-Proto', 'X-Laneshift-Lane', 'X-Laneshift-Request-Id'] as $name) {
+            $mixes = [''];
+            foreach (explode('-', $name) as $i => $part) {
+                $mixes = $i === 0 ? [$part] : array_merge(...array_map(fn ($m) => ["$m-$part", "{$m}_$part"], $mixes));
+            }
+            array_push($out, ...array_filter($mixes, fn ($m) => str_contains($m, '_')));
+        }
+
+        return $out;
+    }
+
     public static function generate(string $target, RouteMap $map, string $listen, array $httpsHosts = []): string
     {
         foreach ($httpsHosts as $h) {
@@ -138,7 +156,7 @@ class Generator
             $services .= "    $name:\n      loadBalancer:\n        servers:\n          - url: \"$url\"\n";
             // an empty value removes the header
             $middlewares .= "    lane-$name:\n      headers:\n        customRequestHeaders:\n          X-Laneshift-Lane: \"$name\"\n"
-                ."          X-Laneshift-Request-Id: \"\"\n".implode('', array_map(fn ($h) => "          $h: \"\"\n", self::STRIP))
+                ."          X-Laneshift-Request-Id: \"\"\n".implode('', array_map(fn ($h) => "          $h: \"\"\n", [...self::STRIP, ...self::underscored()]))
                 ."        customResponseHeaders:\n          X-Laneshift-Lane: \"$name\"\n          X-Laneshift-Cache-Tags: \"\"\n";
         }
         if ($host !== '') {
@@ -158,7 +176,7 @@ class Generator
             $out .= "<Proxy \"$url\">\n\tProxySet upgrade=websocket\n</Proxy>\n";
         }
         $out .= "<VirtualHost *:$port>\n\tProxyPreserveHost On\n\tProxyAddHeaders Off\n\tAllowEncodedSlashes NoDecode\n";
-        foreach (self::STRIP as $h) {
+        foreach ([...self::STRIP, ...self::underscored()] as $h) {
             $out .= "\tRequestHeader unset $h early\n";
         }
         $out .= "\tRequestHeader set X-Forwarded-For \"expr=%{REMOTE_ADDR}\"\n\tRequestHeader set X-Forwarded-Host \"expr=%{HTTP_HOST}\"\n"
@@ -169,7 +187,10 @@ class Generator
         $out .= "\tRequestHeader set X-Laneshift-Lane \"%{LANESHIFT_LANE}e\"\n\tRequestHeader set X-Laneshift-Request-Id \"%{UNIQUE_ID}e\"\n"
             ."\tHeader unset X-Laneshift-Lane\n\tHeader unset X-Laneshift-Cache-Tags\n\tHeader always set X-Laneshift-Lane \"%{LANESHIFT_LANE}e\"\n"
             ."\tRewriteEngine On\n";
-        $rule = fn (string $pattern, string $lane, string $flags = '') => "\tRewriteRule \"$pattern\" \"{$up[$lane]}%{REQUEST_URI}\" [P,L,{$flags}E=LANESHIFT_LANE:$lane]\n";
+        // Forward the path as the client wrote it (%1): re-encoding the decoded one turns %252F into %2F and refuses %3F.
+        $raw = "\tRewriteCond %{THE_REQUEST} \"^\\S+\\s+(?:https?://[^/?\\s]*)?(/[^?\\s]*)\"\n";
+        $rule = fn (string $pattern, string $lane, string $flags = '') => $raw
+            ."\tRewriteRule \"$pattern\" \"{$up[$lane]}%1\" [P,L,NE,{$flags}E=proxy-nocanon:1,E=LANESHIFT_LANE:$lane]\n";
         // first match wins, so auth comes before every lane rule
         $out .= $rule('^'.addcslashes(AuthPins::regex(), '"').'$', 'php', 'NC,');
         foreach ($map->routes() as $r) {

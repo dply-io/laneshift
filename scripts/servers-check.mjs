@@ -95,9 +95,20 @@ for (const target of Object.keys(SERVERS)) {
           `${at}: response lane ${r.headers['x-laneshift-lane']}, cache tags ${r.headers['x-laneshift-cache-tags']}`);
       }
     }
-    const enc = '/search%20x?q=a%26b&r=%2F';
-    const got = JSON.parse((await request(port, enc)).body);
-    check(got.url === enc, `${target} encoded URL changed: ${enc} -> ${got.url}`);
+    // the lane must get the bytes the client sent: a decoded and re-encoded path is a different request
+    for (const path of ['/search%20x?q=a%26b&r=%2F', '/search/a%3Fb', '/search/a%23b', '/search/%2541', '/search/a%252Fb', '/__nothing%3F', '/search/a+b;c=1']) {
+      const r = await request(port, path);
+      const url = r.status === 200 ? JSON.parse(r.body).url : `status ${r.status}`;
+      check(url === path, `${target} encoded URL changed: ${path} -> ${url}`);
+    }
+    // PHP reads X_Forwarded_Host and X-Forwarded-Host as one variable
+    for (const path of ['/lane/rust/ping', '/__nothing']) {
+      const spoof = Object.fromEntries(Object.entries(SPOOF).flatMap(([k, v]) =>
+        [[k.replaceAll('-', '_'), v], [k.replace(/-(?=[^-]*$)/, '_'), v]]).filter(([k]) => k.includes('_')));
+      const r = await request(port, path, { headers: spoof });
+      const bad = r.status === 200 ? Object.keys(JSON.parse(r.body).headers).filter((k) => k.includes('_')) : [];
+      check(bad.length === 0, `${target} ${path}: underscore headers reached the lane: ${bad.join(' ')}`);
+    }
   } catch (e) {
     check(false, `${target} echo: ${e.message}`);
   } finally {

@@ -42,6 +42,8 @@ return [
     // Where the proxy listens in `laneshift:dev` and in generated snippets.
     'proxy' => [
         'listen' => env('LANESHIFT_LISTEN', '127.0.0.1:8080'),
+        // `laneshift:proxy` snippets: host names a TLS front serves, so lanes are told X-Forwarded-Proto https
+        'https_hosts' => array_values(array_filter(explode(',', (string) env('LANESHIFT_HTTPS_HOSTS')))),
     ],
 
     // `laneshift:dev` runs these (name => [command, cwd]) next to `artisan serve`.

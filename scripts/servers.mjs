@@ -34,8 +34,8 @@ export function start(target, { name = `laneshift-${target}`, port = SERVERS[tar
   const s = SERVERS[target];
   const out = `${DEMO}/.run/servers/${name}`;
   mkdirSync(out, { recursive: true });
-  const conf = execFileSync('php', ['artisan', 'laneshift:proxy', target, `--https-host=${target}-laneshift.test`],
-    { cwd: DEMO, env: laneEnv(lanes), encoding: 'utf8' });
+  const conf = execFileSync('php', ['artisan', 'laneshift:proxy', target],
+    { cwd: DEMO, env: { ...laneEnv(lanes), LANESHIFT_HTTPS_HOSTS: `${target}-laneshift.test` }, encoding: 'utf8' });
   writeFileSync(`${out}/conf${target === 'traefik' ? '.yml' : ''}`, conf);
   remove(name);
   docker('create', '--name', name, '--restart', restart, '-p', `127.0.0.1:${port}:80`, s.image, ...(s.args || []));

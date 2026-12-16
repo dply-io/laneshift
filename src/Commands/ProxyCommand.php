@@ -8,7 +8,7 @@ use Laneshift\RouteMap;
 
 class ProxyCommand extends Command
 {
-    protected $signature = 'laneshift:proxy {target=caddy : caddy|nginx|traefik|apache} {--write : Write to storage/laneshift/proxy/ instead of printing} {--https-host=* : Host name served through a TLS front (sends X-Forwarded-Proto https)}';
+    protected $signature = 'laneshift:proxy {target=caddy : caddy|nginx|traefik|apache} {--write : Write to storage/laneshift/proxy/ instead of printing}';
 
     protected $description = 'Generate Caddy/Nginx/Traefik/Apache rules from the route map';
 
@@ -25,7 +25,7 @@ class ProxyCommand extends Command
 
             return self::FAILURE;
         }
-        $out = Generator::generate($target, $map, config('laneshift.proxy.listen'), $this->option('https-host'));
+        $out = Generator::generate($target, $map, config('laneshift.proxy.listen'), config('laneshift.proxy.https_hosts', []));
         if (! $this->option('write')) {
             $this->getOutput()->write($out);
 

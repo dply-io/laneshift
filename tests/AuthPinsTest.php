@@ -74,7 +74,7 @@ it('keeps auth paths on PHP in the static proxy snippets too', function () {
         return 'php';
     };
     // Caddy and Traefik: every lane rule excludes them
-    preg_match('#RewriteRule "(.+?)" "[^"]+" \[P,L,NC,E=LANESHIFT_LANE:php\]#', Generator::apache($map, ':8080'), $apache);
+    preg_match('#RewriteRule "(.+?)" "[^"]+" \[P,L,NE,NC,E=proxy-nocanon:1,E=LANESHIFT_LANE:php\]#', Generator::apache($map, ':8080'), $apache);
     preg_match('#not path_regexp `(.+)`#', Generator::caddy($map, ':8080'), $caddy);
     preg_match('#&& !PathRegexp\(`(.+)`\)\'#', Generator::traefik($map), $traefik);
 

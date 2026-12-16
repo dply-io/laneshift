@@ -34,8 +34,9 @@ it('generates apache rules that httpd accepts', function () {
     $conf = Generator::apache(app(RouteMap::class), '127.0.0.1:8080');
     expect($conf)->toContain('RewriteCond %{REQUEST_METHOD} ^(GET|POST)$')->toContain('E=LANESHIFT_LANE:rust]')
         ->toContain('RequestHeader set X-Forwarded-For "expr=%{REMOTE_ADDR}"')->toContain('RequestHeader unset X-Laneshift-Force-Lane early')
-        ->toContain('"http://127.0.0.1:8000%{REQUEST_URI}" [P,L,E=LANESHIFT_LANE:php]')->not->toContain('https');
-    expect(strpos($conf, 'NC,E=LANESHIFT_LANE:php'))->toBeLessThan(strpos($conf, 'E=LANESHIFT_LANE:rust'));
+        ->toContain('"http://127.0.0.1:8000%1" [P,L,NE,E=proxy-nocanon:1,E=LANESHIFT_LANE:php]')
+        ->toContain('RequestHeader unset X_Laneshift_Force-Lane early')->toContain('RequestHeader unset X-Forwarded_For early')->not->toContain('https');
+    expect(strpos($conf, 'NC,E=proxy-nocanon:1,E=LANESHIFT_LANE:php'))->toBeLessThan(strpos($conf, 'E=LANESHIFT_LANE:rust'));
     if (! ($bin = trim((string) shell_exec('which httpd')))) {
         $this->markTestSkipped('httpd not installed');
     }
@@ -57,6 +58,13 @@ it('tells the lanes https only for the named TLS hosts', function () {
             ->and(Generator::generate($target, app(RouteMap::class), ':80'))->not->toContain('shop.test');
     }
     expect(fn () => Generator::generate('nginx', app(RouteMap::class), ':80', ['a"; evil']))->toThrow(InvalidArgumentException::class);
+});
+
+it('keeps doctor in step with rules written for TLS hosts', function () {
+    config(['laneshift.proxy.https_hosts' => ['shop.test']]);
+    $this->artisan('laneshift:proxy nginx --write')->assertSuccessful();
+    expect(file_get_contents(storage_path('laneshift/proxy/laneshift.nginx.conf')))->toContain('"shop.test" https;');
+    $this->artisan('laneshift:doctor')->expectsOutputToContain('nginx rules in sync');
 });
 
 it('prints and writes snippets via the command', function () {
