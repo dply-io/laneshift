@@ -22,6 +22,8 @@ cache := laneshift.NewCacheFromConfig(rdb, cfg)
 | `LoadConfig(path)`, `ParseConfig(raw)` | Route map plus optional `app`, `redis`, `session`, `cache`, `queue`, `tracing` sections, each falling back to the Laravel env var. `cfg.Match(method, path)` returns the lane. |
 | `MountHealth(mux, lane)`, `Health(lane)` | `GET /__laneshift/health`. |
 | `NewSessionManager(cfg, rdb, db)` | `.Middleware(next)` loads the session into the context, `.CSRFMiddleware(next)` answers `419`, `.Load(r)`, `.VerifyCSRF(r, s)`. |
+| `Write(ctx, id, SessionWrite)`, `Destroy`, `DestroyOthers` | On the session manager: change or delete a `redis` or `database` session. Never pass key names from a request. |
+| `Session.Raw`, `ParseErrors(v)` | The stored payload; the validation errors in a session value. |
 | `FromContext(ctx)`, `RequireAuth(next)` | The `*Session` (`ID`, `UserID`, `CSRFToken`, `Get(key)`, `Authenticated()`); `401` for guests. |
 | `NewEncrypter(key, previous...)` | Laravel's `Encrypter` (CBC and GCM), cookie helpers. |
 | `PHPSerialize`, `PHPUnserialize` | PHP `serialize()` format; `*Array`, `*Object`. |
@@ -32,7 +34,7 @@ cache := laneshift.NewCacheFromConfig(rdb, cfg)
 |---|---|
 | `NewCache(rdb, prefix)`, `NewCacheFromConfig(rdb, cfg)` | `Get`, `Put`, `Add`, `Has`, `Forget`, `Increment`, `Remember`, `Forever`, `WithLock`; `Put` with `ttl <= 0` removes the key, as Laravel does. |
 | `cache.Lock(name, ttl, owner...)` | `Acquire`, `Block(ctx, wait)`, `Release`, `Refresh`, `ForceRelease`, `Owner`. |
-| `NewQueue(cfg, rdb, db, lane)` | `Push`, `PushTo`, `Work`, `WorkOnce`, `Size`. Handlers are `func(ctx, *Job) error`; `job.Decode(&v)`. |
+| `NewQueue(cfg, rdb, db, lane)` | `Push`, `PushTo`, `Work`, `WorkOnce`, `Size`; `Force` works in maintenance mode or on a paused queue. Handlers are `func(ctx, *Job) error`; `job.Decode(&v)`. |
 
 ## Sanctum ([page](/features/sanctum))
 

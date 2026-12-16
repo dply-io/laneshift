@@ -40,7 +40,7 @@ const cur=()=>LN[rl.value];
 const q=new URLSearchParams(location.search).get('lane');if(LN[q])rl.value=q;
 rl.onchange=()=>{history.replaceState(null,'','?lane='+rl.value);cat.innerHTML='<span class="mut">GET '+cur().get+': not fetched yet</span>';upd.textContent=rl.value==='php'?'Update a product price (PHP calls forgetTag)':'Forget tag '+cur().tag;};
 rl.onchange();
-get.onclick=async()=>{const t=performance.now();const res=await fetch(cur().get,{headers:{Accept:'application/json'}});const body=await res.text();const ms=performance.now()-t;
+get.onclick=async()=>{const t=performance.now();const res=await fetch(cur().get,{credentials:'omit',headers:{Accept:'application/json','Cache-Control':'max-age=0'}});const body=await res.text();const ms=performance.now()-t;
  const c=res.headers.get('X-Laneshift-Cache')||'(none: proxy cache not active)';
  cat.innerHTML=`<div class="who"><span class="badge ${c==='HIT'?'ok':'bad'}">${esc(c)}</span> ${c==='HIT'?'<span class="badge">served from the proxy cache</span> ':''}${badge(res.headers.get('X-Laneshift-Lane')||'?')} <span class="ms">${ms.toFixed(1)} ms</span></div><pre data-hl="json"></pre>`;
  cat.querySelector('pre').textContent=JSON.stringify(JSON.parse(body),null,2);};

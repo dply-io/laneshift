@@ -60,6 +60,15 @@ Requests per second through the proxy, median of 5:
 
 The two v0.2.0 columns are the same source code, built twice and run side by side. They differ by up to 1.8 times, and we do not know why. The gap between v0.2.0 and v0.3.0 is inside that noise: v0.3.0 is ahead in some rows and behind in others. A quieter machine could show a gain or a loss that this run cannot. v0.3.0 also has other proxy changes since v0.2.0 (rate limits, login pins), so this would not isolate the speed fix anyway.
 
+## Speed work in the next version
+
+These figures are not in the tables above. They were measured while the speed work sat on 0.5.0 alone (Mac mini), each against the commit before it. They have not been re-measured with the fixes of the unreleased version merged in.
+
+- Proxy: route and pin matching no longer allocates (12 allocations a request to 0), the `Server-Timing` header and Redis replies are not copied (cache hit of 4 KiB: 38.4 to 12.5 KiB allocated; of 256 KiB: 1669 to 609 KiB).
+- Go: PHP serialization without `fmt` (a session payload: 54% faster), no value copy on a cache read, and cheaper plain rate limit keys.
+- Rust: PHP serialization without a `String` per item (38% faster).
+- Go and Rust: `RateLimiter::hit` takes one Redis round trip instead of three (a throttled request on loopback Redis: Go 37% faster, Rust 43% faster).
+
 ## What this does and does not tell you
 
 - It is one route. `ping` returns a small JSON body and does no work, so it shows the cost of the server itself, not of your code.

@@ -78,6 +78,8 @@ Apache (httpd 2.4.47+) is also supported: include the file at server level, with
 
 All four overwrite or remove the `X-Forwarded-*` and laneshift headers a client sends. If a TLS front (a load balancer, say) sits before them, name its hosts in `LANESHIFT_HTTPS_HOSTS=shop.example` (comma-separated) so the lanes are told `https`. Behind a front, the lanes see the front's address as the client IP.
 
+Request headers with `_` in the name are not forwarded to any lane, as nginx does by default.
+
 `laneshift-proxy` trusts the last `X-Forwarded-For` entry from a front on the same machine. That front must append the visitor's address to the header, or replace the header with it. A front that passes a visitor's header through unchanged lets the visitor choose their own IP, and so dodge rate limits and canary stickiness.
 
 To try all four in Docker against the running demo: `node scripts/servers.mjs up` (ports 9101 to 9104), `node scripts/servers-check.mjs`, then `node scripts/servers.mjs down`.

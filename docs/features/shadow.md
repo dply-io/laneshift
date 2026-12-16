@@ -252,7 +252,7 @@ A page cannot read its own response headers, so the proxy also mirrors them into
 - `X-Laneshift-Lane` is the lane that **really answered**, also after a failover (`php`, plus `X-Laneshift-Failover: rust`). The access log records the same.
 - [Shadow requests](#shadow-requests) are unchanged: only `shadow: true` routes shadow, and the replay always goes to PHP.
 - `laneshift-proxy` refuses to start when the effective fallback lane is not healthy (it retries for about five seconds), unless you pass `--force`. A config reload that names an unreachable fallback lane is rejected and the old config stays.
-- `GET /__laneshift/fallback` shows `{lane, source, cookie, origin, lanes, configured, failover, failovers, served}`. The failover count is the real number of retries since the proxy started.
+- `GET /__laneshift/fallback` needs the same access as the [console](/features/console#access-rules-in-detail). It shows `{lane, source, cookie, origin, lanes, configured, failover, failovers, served}`. The failover count is the real number of retries since the proxy started.
 - `php artisan laneshift:doctor` **warns** (it does not fail) when the fallback lane is unhealthy, when the fallback is not PHP and nothing is pinned to PHP, or when a pin is a GET catch-all (`/*`) that would leave the fallback lane nothing to do.
 
 #### When to move the fallback

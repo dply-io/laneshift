@@ -14,7 +14,7 @@ Everything else is below, one section per feature.
 
 ## Quick start
 
-- Needs PHP 8.3+, Laravel 12 or 13 (PHP 8.6 with Laravel 13 only), a `redis`, `database`, `file` or `cookie` session driver, and Go to build the proxy. A Rust lane needs a Rust toolchain. [Quick start](/quick-start)
+- Needs PHP 8.3+, Laravel 12 or 13 (PHP 8.6 with Laravel 13 only), a `redis`, `database`, `file` or `cookie` session driver, and Go to build the proxy. A Rust lane needs Rust 1.94 or newer. [Quick start](/quick-start)
 - Lanes must start with the same `APP_KEY` and `REDIS_URL` as Laravel. `export-config` does not write them. [Quick start](/quick-start#before-you-start)
 - Run `laneshift:export-config` again after you change a route, `REDIS_DB`, `REDIS_CACHE_DB`, a Redis connection or the session settings. [Quick start](/quick-start#before-you-start)
 - `laneshift-proxy` must be built and on your `PATH`. [Commands](/reference/commands)
@@ -63,7 +63,14 @@ Everything else is below, one section per feature.
 - A lane needs the same `APP_KEY` and any `APP_PREVIOUS_KEYS`. Rotating keys in only one place logs everyone out of the lane. [Compatibility](/compatibility#sessions)
 - `SESSION_PATH` and `SESSION_DOMAIN` must cover the lane routes. [Compatibility](/compatibility#sessions)
 - With `AuthenticateSession`, the password check is one query per logged-in request and needs `DATABASE_URL`. [Sessions](/features/sessions)
-- Lanes never log anyone in or out and never change a password. Login, logout, registration and password routes always go to Laravel. [Sessions](/features/sessions#login-and-logout-stay-in-laravel)
+- Lanes built on the laneshift crate or Go module do not log anyone in or out on their own. Keep login, registration and password routes on Laravel. The exception is a [Laravel Rust or Go lane](#laravel-rust-and-go-lanes). [Sessions](/features/sessions#login-and-logout-stay-in-laravel)
+
+## Laravel Rust and Go lanes
+
+- `SESSION_ENCRYPT` must be off, and the session driver `redis` or `database`. [Laravel Rust and Go](/features/laravel-frameworks#limits)
+- A user who is logged in only through "remember me" is a guest on the lane.
+- Laravel Rust needs Rust 1.99, and every `sqlx` in the app must be 0.9. Laravel Go needs Go 1.27.
+- Tested with version 0.4.0 of both frameworks. The adapters are not in a release yet.
 
 ## Cache, locks and queues
 
@@ -79,7 +86,7 @@ Everything else is below, one section per feature.
 ## Response cache
 
 - Only `GET`/`HEAD` with status 200 are stored. `HEAD` can be served from an entry but never fills one. [Response cache](/features/response-cache#gotchas)
-- Never cached: requests with `Authorization`, a session cookie or `Cache-Control: no-cache`/`no-store`, and websocket and SSE requests. [Response cache](/features/response-cache#gotchas)
+- Never cached: a `GET`/`HEAD` with a body, requests with any cookie or a credential-looking header (unless `vary` lists it) or `Cache-Control: no-cache`/`no-store`, and websocket and SSE requests. [Response cache](/features/response-cache#gotchas)
 - Never cached: answers with `Set-Cookie`, `Content-Encoding`, `Cache-Control: private` or `no-store`, an unlisted `Vary`, an event stream, or a body over 1 MiB. [Response cache](/features/response-cache#gotchas)
 - A cacheable PHP route must not start a session, or Laravel sets a cookie and nothing is cached. [Response cache](/features/response-cache#gotchas)
 - The cache store must be Redis. [Response cache](/features/response-cache#gotchas)

@@ -119,6 +119,10 @@ func jobs(ctx context.Context, q *laneshift.Queue) error {
 
 Laravel's queue must use Redis. Give lane jobs their own queue (`lanes` here) that your PHP workers do not read. Start the worker with the same `REDIS_PREFIX` as Laravel, plus `DATABASE_URL` for `failed_jobs`.
 
+Lane workers follow `queue:work`: they honour the job's tries, `backoff` and `retryUntil`, and take no job while the queue is paused or the app is down. To work anyway, set `queue.Force = true` (Go) or call `.force()` (Rust).
+
+A `put` with a ttl of zero removes the key, as in Laravel. Use `forever` (Go `Forever`) to keep a value.
+
 :::::
 
 ## Check it works

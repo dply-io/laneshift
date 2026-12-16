@@ -108,7 +108,7 @@ mux.Handle("/storage/", disk)          // Disk.ServeHTTP serves a local disk
 * **S3** disks return a SigV4 presigned URL, byte for byte what the AWS SDK for PHP (and so Laravel) produces. Works with a custom `endpoint` and `use_path_style_endpoint` (MinIO and friends).
 * **Local** disks return a Laravel signed URL (`?expires=...&signature=...`, HMAC-SHA256 with `APP_KEY`, see [Signed URLs](/features/signed-urls)) under the disk's serve path (`/storage/...`, or the path of the disk's `url`). `APP_PREVIOUS_KEYS` are accepted when verifying.
 * In Go, `Disk.ServeHTTP` serves a local disk: public disks are open, private ones need a valid, unexpired signature. It sends `nosniff`, and `application/octet-stream` for a file with no known extension.
-* If your lane checks CSRF on an upload route, cap the body first (`http.MaxBytesReader`): without a token header, Go's `VerifyCSRF` reads up to 8 MiB of it to find `_token`.
+* If your lane checks CSRF on an upload route, cap the body first (`http.MaxBytesReader`): Go's `VerifyCSRF` reads up to 8 MiB of a form or JSON body to find `_token`, which it checks before the headers.
 
 ### Accept an upload
 

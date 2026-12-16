@@ -93,7 +93,7 @@ export default defineConfig({
       ]),
       { text: 'Reference', collapsed: true, items: [
         page('Commands', '/reference/commands'), page('Rust API', '/reference/rust'), page('Go API', '/reference/go'),
-        page('Helpers', '/reference/helpers'), page('Limits', '/reference/limits'), page('Benchmark results', '/reference/benchmarks'), page('Compatibility & gotchas', '/compatibility'),
+        page('Helpers', '/reference/helpers'), page('Limits', '/reference/limits'), page('Benchmark results', '/reference/benchmarks'), page('Compatibility & gotchas', '/compatibility'), page('Upgrading', '/upgrade'),
       ]},
     ],
     outline: false, // replaced by the sticky OutlineBar at the top of each page (theme/OutlineBar.vue)

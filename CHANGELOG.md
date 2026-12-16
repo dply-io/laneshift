@@ -350,3 +350,15 @@ one query on the users table. A mismatch reads as a guest; the lane does not tou
 ### Go lanes and JSON sessions
 
 Validation errors are read and written in JSON-serialized sessions (Laravel 13's default), as in Rust.
+
+## v0.1.0 (2026-12-12)
+
+The first release.
+
+- One route map in `config/laneshift.php` sends Laravel routes to Rust or Go lanes, with `laneshift-proxy` or generated
+  Caddy, Nginx and Traefik rules.
+- Lanes share sessions, auth, CSRF, cache, locks and queues with Laravel (`redis` and `database` session stores, PHP
+  serialization only).
+- Shadow requests, canary rollout, fallback lane, feature flags, rate limiting, response cache, console, tracing and
+  benchmarks.
+- Also had Rails and AdonisJS adapters, removed in 0.2.0.

@@ -13,7 +13,7 @@ First start everything: [Quick start](/quick-start).
 | [Cache value](/send-jobs#cache-value) | yes |
 | [Logged-in user](#logged-in-user) | yes |
 
-Jobs and cache values go from any side to any other. Only Laravel logs people in. One lane cannot listen for another lane's events.
+Jobs and cache values go from any side to any other. Only Laravel logs people in, unless the lane is a [Laravel Rust or Go app](/features/laravel-frameworks). One lane cannot listen for another lane's events.
 
 Do the set-up on this page once. Then: web requests and the logged-in user are below; [jobs, events and cache values](/send-jobs) are on the next page.
 

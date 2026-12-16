@@ -2,6 +2,8 @@
 
 Crate [`laneshift`](https://crates.io/crates/laneshift) (`crates/laneshift`). Turn on `axum` for the health router, the `Session` extractor and the tracing and maintenance layers.
 
+Needs Rust 1.94 or newer. Your app's `sqlx` must be 0.9.
+
 ```toml
 [dependencies]
 laneshift = { version = "0.5", features = ["axum"] }
@@ -32,17 +34,19 @@ let ls = laneshift::Laneshift::connect(cfg).await?;              // Redis and th
 |---|---|
 | `Session::load` | `async (&Laneshift, &HeaderMap) -> Result<Session>`; a missing or invalid cookie is a guest, not an error. |
 | `Session` | `id`, `exists`, `user_id: Option<String>`, `csrf_token: Option<String>`, `get(key) -> Option<&Value>`. |
+| `Session::load_by_id`, `raw`, `data` | Read a session by id; the stored payload; everything in it. `session::LOGIN_KEY` is PHP's login key. |
+| `session_write::{write, destroy, destroy_others}` | Change or delete a `redis` or `database` session (`SessionWrite`). Never pass key names from a request. |
 | `verify_csrf` | `(&Laneshift, &HeaderMap, form_token: Option<&str>, &Session) -> bool`. |
 
 ## Cache, locks, queue
 
 | Item | Signature |
 |---|---|
-| `Cache::get / put / add / increment / forget` | `get(key) -> Option<Value>`, `put(key, &Value, Duration)`, `add(...) -> bool`, `increment(key, by) -> i64`, `forget(key) -> bool`. |
+| `Cache::get / put / add / increment / forget` | `get(key) -> Option<Value>`, `put(key, &Value, Duration)`, `add(...) -> bool`, `increment(key, by) -> i64`, `forget(key) -> bool`. `forever(key, &Value)` keeps a value; `put` with a zero ttl removes the key. |
 | `Cache::remember` | `(key, Duration, \|\| async { Value }) -> Value`. |
 | `Lock::acquire` | `async (&Cache, name, Duration) -> Result<Option<Guard>>`; `Guard::release()` compares the owner token. |
 | `Queue::push` / `push_to` | `(queue, display_name, handler, &serde_json::Value, Option<Duration>) -> job id`; `push_to` names the lane. |
-| `Queue::work` / `work_once` | `(queue, \|Job\| async { Result<(), String> })`. Needs `database.url` for `failed_jobs`. |
+| `Queue::work` / `work_once` | `(queue, \|Job\| async { Result<(), String> })`. Needs `database.url` for `failed_jobs`. `.force()` works in maintenance mode or on a paused queue. |
 
 `Value` is the PHP value type (`Null`, `Bool`, `Int`, `Float`, `Str`, `Array`, `Object`) from `laneshift::php`.
 

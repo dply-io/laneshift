@@ -47,7 +47,7 @@
   <div class="head"><p class="eyebrow"><b>01</b> · run it all</p><h2>Laravel + Rust or Go, from an empty folder</h2><p>Needs <span id="needs"></span>. <a href="../docs/quick-start">Quick start</a></p></div>
   <ol class="run" id="run"></ol>
   <details class="demo"><summary>Or just run our Laravel demo</summary><div class="shot"><pre data-hl="shell"><code id="demo-cmd"></code></pre><button class="copy" data-copy="#demo-cmd">Copy</button></div><p id="demo-note"></p></details>
-  <p class="subnote reveal">Only Laravel can log a user in or write the session. One exception: Rust and Go Inertia lanes can write flash data (Redis sessions only).</p>
+  <p class="subnote reveal">Login stays in Laravel. Two exceptions: Rust and Go Inertia lanes can write flash data, and <a href="../docs/features/laravel-frameworks">Laravel Rust and Go lanes</a> can log users in and out (not in a release yet).</p>
   <div class="hdrs reveal">
     <div class="frame"><div class="bar">proxy → lane · headers added</div><pre class="jl" data-hl="http">X-Laneshift-Lane: rust
 X-Laneshift-Request-Id: &lt;id&gt;
@@ -158,6 +158,7 @@ X-Forwarded-*: client address, host, proto
   <div class="reveal" style="max-width:52rem">
     <details><summary>Do I have to rewrite my app?</summary><p>No. Only the routes you map move. Everything else stays in Laravel, untouched.</p></details>
     <details><summary>How do lanes know who is logged in?</summary><p>They decrypt Laravel's session cookie with your <code>APP_KEY</code> (and <code>APP_PREVIOUS_KEYS</code>) and read the Redis or database session. Unsupported session formats are listed in compatibility and caught by doctor.</p></details>
+    <details><summary>Can a lane be a Laravel Rust or Laravel Go app?</summary><p>Yes, in the next version. An adapter lets it use PHP's sessions, with the <code>redis</code> or <code>database</code> driver and <code>SESSION_ENCRYPT</code> off. <a href="../docs/features/laravel-frameworks">Setup and limits</a>.</p></details>
     <details><summary>What if a lane is down?</summary><p>Doctor and the proxy check <code>/__laneshift/health</code> on every lane. Routes with no healthy lane are a deploy-time failure for doctor, not a surprise in production.</p></details>
     <details><summary>Is shadow mode safe?</summary><p>Only GET and HEAD are replayed, only for a sampled fraction, and users never see the shadow response. Bodies over 1 MiB are not diffed.</p></details>
     <details><summary>Do I need the Go proxy?</summary><p>No. <code>laneshift:proxy</code> also generates Caddy, Nginx and Traefik rules from the same route map. The binary adds hot reload and shadow requests.</p></details>

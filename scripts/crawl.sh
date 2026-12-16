@@ -111,7 +111,7 @@ JSON=(-H 'Content-Type: application/json' -H "X-CSRF-TOKEN: $csrf")
 tokof() { grep -o '"token":"[^"]*"' "$T/body" | cut -d'"' -f4; }
 # Sanctum: a token minted in the lane authenticates against personal_access_tokens; ability and bad-token errors
 get -X POST "${JSON[@]}" -d '{"name":"crawl","abilities":["read"]}' "$BASE/lane/rust/tokens" >/dev/null; rt=$(tokof)
-get -X POST -H 'X-Laneshift-Demo: 1' -H 'Content-Type: application/json' -d '{"name":"crawl","abilities":["export"]}' "$BASE/lane/go/tokens" >/dev/null; gt=$(tokof)
+get -X POST "${JSON[@]}" -H 'X-Laneshift-Demo: 1' -d '{"name":"crawl","abilities":["export"]}' "$BASE/lane/go/tokens" >/dev/null; gt=$(tokof)
 J=$T/anon   # from here no login cookie: only the bearer token can authenticate
 check /lane/rust/protected rust '"ok":true' -H "Authorization: Bearer $rt"
 code=$(get -H "Authorization: Bearer $rt" "$BASE/lane/rust/protected?ability=write")

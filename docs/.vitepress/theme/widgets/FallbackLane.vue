@@ -37,7 +37,8 @@ const proxy = ref<{ lane: Lane; source: string; configured: Lane; failover: stri
 const lanes = computed(() => proxy.value?.lanes ?? ['php', 'rust', 'go']) // live: whatever the proxy has configured
 const busy = ref(false)
 async function status() {
-  const h = await call('/__laneshift/fallback')
+  // same access as the console; 'demo' is the demo stack's local token. Elsewhere this answers 401 and the widget keeps its own state.
+  const h = await call('/__laneshift/fallback', { headers: { Authorization: 'Bearer demo' } })
   if (h?.json?.lane) { proxy.value = h.json; fallback.value = h.json.lane; failover.value = h.json.failover === 'php' }
 }
 async function send() {

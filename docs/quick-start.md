@@ -1,7 +1,8 @@
 # Quick start
 
 Requirements: PHP 8.3+, Laravel 12 or 13 (PHP 8.6 with Laravel 13 only; see [compatibility](compatibility.md#a-new-laravel-13-app) for what a new 13 app needs), a `redis`, `database`, `file` or `cookie` session driver, Go (to build the proxy)
-and a Rust toolchain if you use a Rust lane.
+and Rust 1.94 or newer if you use a Rust lane.
+Coming from an earlier version? See [Upgrading](/upgrade).
 
 Limits: see [Limits](/reference/limits).
 

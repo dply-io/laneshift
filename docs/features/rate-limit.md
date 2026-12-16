@@ -103,7 +103,7 @@ Responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`; a blocked one g
 
 ### Client IP
 
-Go's `ClientIP(r)` reads `X-Forwarded-For` only when the peer is a trusted proxy (default: loopback, which is where `laneshift-proxy` runs) and takes the right-most hop that is not itself trusted, so a client cannot choose its own key. Change the list with `LANESHIFT_TRUSTED_PROXIES` (both lanes; comma separated addresses or CIDRs, or `*` to trust whoever connects, only for a lane nothing but the proxy can reach) or `laneshift.SetTrustedProxies("10.0.0.0/8")`; `laneshift:compose` sets `*`. The Rust helpers' `throttle` does the same, and needs `axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())`; the raw Rust crate does no IP handling.
+Go's `ClientIP(r)` reads `X-Forwarded-For` only when the peer is a trusted proxy (default: loopback, which is where `laneshift-proxy` runs; `LANESHIFT_TRUSTED_PROXIES` replaces that, in Rust too, and `*` trusts whoever connects) and takes the right-most hop that is not itself trusted, so a client cannot choose its own key. Change the list with `LANESHIFT_TRUSTED_PROXIES` (both lanes; comma separated addresses or CIDRs, or `*` to trust whoever connects, only for a lane nothing but the proxy can reach) or `laneshift.SetTrustedProxies("10.0.0.0/8")`; `laneshift:compose` sets `*`. The Rust helpers' `throttle` does the same, and needs `axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())`; the raw Rust crate does no IP handling.
 
 ### At the edge, in the proxy
 
