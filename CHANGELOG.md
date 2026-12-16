@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Docs: the proxy config widget also generates Apache, and its in-browser Caddy, nginx and Traefik output matches
+  `laneshift:proxy` again.
+
 ### Added
 
 - `laneshift:middleware` lists the middleware of routes moved to a lane and what covers each (`--fail-on-uncovered` for CI); `laneshift:doctor` warns about uncovered ones.

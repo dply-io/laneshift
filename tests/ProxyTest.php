@@ -73,3 +73,33 @@ it('prints and writes snippets via the command', function () {
     expect(file_exists(storage_path('laneshift/proxy/laneshift.nginx.conf')))->toBeTrue();
     $this->artisan('laneshift:proxy haproxy')->assertFailed();
 });
+
+// The docs widget's offline copy (widgets/lib/proxy.ts) is checked against this file by proxy.check.mjs.
+// Rewrite it after a Generator change: UPDATE_FIXTURES=1 vendor/bin/pest --filter='docs widget'
+it('matches the docs widget fixture', function () {
+    $urls = ['rust' => 'http://127.0.0.1:7001', 'go' => 'http://127.0.0.1:7002'];
+    $default = [['path' => '/search*', 'lane' => 'rust'], ['path' => '/export/*', 'lane' => 'go', 'methods' => ['GET', 'POST']], ['path' => '/api/v2/*', 'lane' => 'rust', 'methods' => ['GET'], 'shadow' => true]];
+    $cases = [
+        'default map' => $default,
+        'go first, dots and dashes' => [['path' => '/users/*/export-all.csv', 'lane' => 'go', 'methods' => ['GET']], ['path' => '/search*', 'lane' => 'rust']],
+        'no routes' => [],
+    ];
+    $out = [];
+    foreach ($cases as $name => $routes) {
+        $map = new RouteMap([
+            'lanes' => array_map(fn ($u) => ['url' => $u], array_intersect_key($urls, array_flip(array_column($routes, 'lane')))),
+            'routes' => $routes,
+            'shadow' => ['sample' => 0.1, 'report' => 'storage/laneshift/shadow.jsonl'],
+            'php' => ['url' => 'http://127.0.0.1:8000'],
+        ]);
+        $files = ['config' => $map->exportJson()];
+        foreach (array_keys(Generator::FILES) as $target) {
+            $files[$target] = Generator::generate($target, $map, '127.0.0.1:8080');
+        }
+        $out[] = ['name' => $name, 'routes' => $routes, 'listen' => '127.0.0.1:8080', 'out' => $files];
+    }
+    $json = json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n";
+    $file = __DIR__.'/Fixtures/proxy-widget.json';
+    getenv('UPDATE_FIXTURES') && file_put_contents($file, $json);
+    expect($json)->toBe(file_get_contents($file));
+});

@@ -1,1 +1,1 @@
-{ "title": "Proxy rules generator", "feature": "Proxy rules", "link": "/features/proxy", "blurb": "Edit a list of routes and get ready-to-use proxy config for laneshift-proxy, Caddy, Nginx and Traefik." }
+{ "title": "Proxy rules generator", "feature": "Proxy rules", "link": "/features/proxy", "blurb": "Edit a list of routes and get ready-to-use proxy config for laneshift-proxy, Caddy, Nginx, Traefik and Apache." }
