@@ -81,17 +81,23 @@ func parsePins(data []byte) ([]Pin, error) {
 var frontController = regexp.MustCompile(`(?i)^/index\.php(/|$)`)
 
 // match is Match, plus the rate limit of the route PHP would resolve a dirty path to (`//export/x`,
-// `/index.php/export/x`): spelling the path differently must not drop a limit. Sets Limit even when ok is false.
+// `/index.php/export/x`): spelling the path differently must not drop or loosen a limit, so the stricter of the two
+// applies. Sets Limit even when ok is false.
 func (c *Config) match(method, urlPath string) (Route, bool) {
 	rt, ok := c.Match(method, urlPath)
 	clean := path.Clean(frontController.ReplaceAllString(path.Clean("/"+urlPath), "/"))
-	if clean != urlPath {
-		if cr, found := c.Match(method, clean); found {
-			if cr.Limit != nil {
-				rt.Limit = cr.Limit
-			} else if rt.Limit == nil {
-				rt.Limit = c.RateLimitDefault
-			}
+	if clean == urlPath {
+		return rt, ok
+	}
+	if cr, found := c.Match(method, clean); found {
+		if ok && rt.Limit == nil {
+			rt.Limit = c.RateLimitDefault
+		}
+		if cr.Limit == nil {
+			cr.Limit = c.RateLimitDefault
+		}
+		if cr.Limit != nil && (rt.Limit == nil || cr.Limit.Max*rt.Limit.Window < rt.Limit.Max*cr.Limit.Window) {
+			rt.Limit = cr.Limit
 		}
 	}
 	return rt, ok

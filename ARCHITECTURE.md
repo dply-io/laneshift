@@ -4,7 +4,7 @@ Every workstream codes against this file. Change it only in its own PR/commit an
 
 ## Lanes
 `php` (the Laravel app) plus any number of named lanes (lowercase slug: `rust`, `go`...). A lane service is an HTTP server on `127.0.0.1:<port>`; the proxy sends it the original request unchanged plus headers:
-`X-Laneshift-Lane`, `X-Laneshift-Request-Id`, `X-Forwarded-*`. `laneshift-proxy` is the edge and rewrites `X-Forwarded-*` itself, except that `X-Forwarded-Proto`/`-Host` from a loopback peer (a local TLS terminator such as Paddock or Caddy) are kept, so lanes see https.
+`X-Laneshift-Lane`, `X-Laneshift-Request-Id`, `X-Forwarded-*`. `laneshift-proxy` is the edge and rewrites `X-Forwarded-*` itself, except that from a loopback peer (a local TLS terminator such as Paddock or Caddy) `X-Forwarded-Proto`/`-Host` are kept, so lanes see https, and the last `X-Forwarded-For` hop is the client.
 
 ## 1. Route map — `config/laneshift.php`
 ```php

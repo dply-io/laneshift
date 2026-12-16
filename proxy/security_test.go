@@ -167,3 +167,46 @@ func TestStorePrunesDeadTagMembers(t *testing.T) {
 		t.Errorf("tag set holds %v members, want 1", n)
 	}
 }
+
+func TestCleanedPathNeverLoosensLimit(t *testing.T) {
+	c, err := ParseConfig([]byte(`{"routes":[{"path":"/export/*","lane":"php","rate_limit":{"max":1,"window":60}},`+
+		`{"path":"/public","lane":"php","rate_limit":{"max":100,"window":60}}]}`), "http://127.0.0.1:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rt, _ := c.MatchPinned("GET", "/export/../public"); rt.Limit == nil || rt.Limit.Max != 1 {
+		t.Errorf("limit %+v, want the stricter one", rt.Limit)
+	}
+}
+
+// An SSE stream normally ends with the client hanging up: that is a success, and must stay in the canary's window.
+func TestClosedStreamStillCountsForCanary(t *testing.T) {
+	l := lane("go", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: x\n\n")
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	})
+	defer l.Close()
+	srv, p := newProxyServer(t, `{"path":"/x","lane":"php","canary":{"percent":100,"lane":"go"}}`,
+		map[string]string{"go": l.URL, "php": l.URL}, "", nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/x", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	resp.Body.Close()
+	srv.Close() // waits for the handler
+	var total int
+	p.canaries.Range(func(_, v any) bool {
+		for _, s := range v.(*canaryTracker).win {
+			total += s.total
+		}
+		return true
+	})
+	if total != 1 {
+		t.Errorf("recorded %d, want 1", total)
+	}
+}

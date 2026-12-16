@@ -171,7 +171,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			p.metrics.hit(route.Key, canary, route.Canary != nil)
 		}
 		done(ent.Status, time.Since(start), ent.Kind == "http")
-		if ct != nil && proxied && r.Context().Err() == nil { // a client abort is not the lane's error
+		// a client abort is not the lane's error; a stream the client closed after a good status still counts
+		if ct != nil && proxied && (r.Context().Err() == nil || ent.Status < 500) {
 			if why := ct.record(canary, ent.Status, route.Canary.Rollback); why != "" {
 				p.rolledBack(cfg, route, why)
 			}
