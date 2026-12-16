@@ -175,11 +175,11 @@ use laneshift::{broadcast::PresenceUser, Laneshift, Session};
 struct AuthRequest { socket_id: String, channel_name: String }
 
 // your rule, as in routes/channels.php: may this user join this channel?
-async fn is_member(_user_id: i64, _channel: &str) -> bool { false }
+async fn is_member(_user_id: &str, _channel: &str) -> bool { false }
 
 async fn broadcasting_auth(State(ls): State<Laneshift>, session: Session, Form(req): Form<AuthRequest>) -> Response {
     let Some(user_id) = session.user_id else { return StatusCode::FORBIDDEN.into_response() };
-    if !is_member(user_id, &req.channel_name).await {
+    if !is_member(&user_id, &req.channel_name).await {
         return StatusCode::FORBIDDEN.into_response();
     }
     let me = PresenceUser { id: user_id.to_string(), info: None };

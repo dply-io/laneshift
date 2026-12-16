@@ -12,6 +12,8 @@ keywords = ["laravel", "axum", "redis", "session", "queue"]
 [features]
 default = []
 axum = ["dep:axum"]
+# the differential tests against real Laravel (tests/parity): they need PHP and a throwaway Redis
+parity = []
 
 [dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "process", "net", "io-util"] }
@@ -58,3 +60,7 @@ required-features = ["axum"]
 [[bench]]
 name = "perf"
 harness = false
+
+[[test]]
+name = "parity"
+required-features = ["parity"]

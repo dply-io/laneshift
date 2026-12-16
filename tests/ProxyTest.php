@@ -49,7 +49,7 @@ it('generates apache rules that httpd accepts', function () {
     $load = implode('', array_map(fn ($m) => "<IfModule !{$m}_module>\nLoadModule {$m}_module $modules/mod_$m.so\n</IfModule>\n",
         ['mpm_prefork', 'unixd', 'authz_core', 'proxy', 'proxy_http', 'headers', 'rewrite', 'unique_id']));
     file_put_contents("$dir/laneshift.conf", $conf);
-    file_put_contents("$dir/httpd.conf", $load."ServerName localhost\nPidFile $dir/h.pid\nErrorLog $dir/e.log\nInclude $dir/laneshift.conf\n");
+    file_put_contents("$dir/httpd.conf", $load."ServerName localhost\nDefaultRuntimeDir $dir\nPidFile $dir/h.pid\nErrorLog $dir/e.log\nInclude $dir/laneshift.conf\n");
     exec("$bin -t -f $dir/httpd.conf 2>&1", $out, $code);
     expect($code)->toBe(0, implode("\n", $out));
 });
@@ -136,7 +136,7 @@ it('tells the lanes https whatever port or case the Host header has, behind real
     $load = implode('', array_map(fn ($m) => "<IfModule !{$m}_module>\nLoadModule {$m}_module $modules/mod_$m.so\n</IfModule>\n",
         ['mpm_prefork', 'unixd', 'authz_core', 'proxy', 'proxy_http', 'headers', 'rewrite', 'unique_id']));
     $conf = str_replace('127.0.0.1:8000', "127.0.0.1:$echo", Generator::apache(app(RouteMap::class), "127.0.0.1:$listen", ['shop.test']));
-    file_put_contents("$dir/httpd.conf", $load."ServerName localhost\nPidFile $dir/h.pid\nErrorLog $dir/e.log\n".$conf);
+    file_put_contents("$dir/httpd.conf", $load."ServerName localhost\nDefaultRuntimeDir $dir\nPidFile $dir/h.pid\nErrorLog $dir/e.log\n".$conf);
     $spawn = fn (array $cmd) => proc_open($cmd, [1 => ['file', "$dir/out.log", 'a'], 2 => ['file', "$dir/out.log", 'a']], $pipes);
     $procs = [$spawn([PHP_BINARY, '-S', "127.0.0.1:$echo", "$dir/echo.php"]), $spawn([$bin, '-X', '-f', "$dir/httpd.conf"])];
     $proto = fn (string $host) => @file_get_contents("http://127.0.0.1:$listen/x", false, stream_context_create(['http' => ['header' => "Host: $host", 'timeout' => 2]]));
