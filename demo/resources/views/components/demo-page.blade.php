@@ -24,7 +24,7 @@
   ];
   $ts = array_filter(array_map('trim', explode(',', $terms)));
   $ls = array_filter(array_map('trim', explode(',', $lanes)));
-  $ls = \App\Support\DemoMenu::lanesFor('/'.request()->path()) ?? $ls; // the badges are what scripts/verify-lanes.sh proved
+  $ls = \App\Support\DemoMenu::lanesFor('/'.request()->path()) ?? $ls; // the badges are what scripts/verify-lanes.mjs proved
 @endphp
 <link rel="stylesheet" href="/demo/ui/iso.css"><link rel="stylesheet" href="/demo/ui/ui.css"><link rel="stylesheet" href="/shared/demo-iso.css">
 @push('scripts')<script src="/demo/ui/ui.js"></script>@endpush
