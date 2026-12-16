@@ -56,13 +56,14 @@ const LIVE: Record<string, (l: Lane) => Parameters<typeof call>> = {
   rate: (l) => [{ php: '/lane/php/widgets/limited', rust: '/lane/rust/limited', go: '/lane/go/rate-limit' }[l]],
   sanctum: (l) => [`/lane/${l}/${l === 'go' ? 'me' : 'protected'}`],
 }
-const ran = ref(false), touched = ref(false)
+const ran = ref(false), touched = ref(false), needLogin = ref(false) // the sanctum task mints only for a signed-in visitor
 async function run() {
   const id = task.value
-  busy.value = true; out.value = []; ran.value = false
+  busy.value = true; out.value = []; ran.value = false; needLogin.value = false
   let bearer: Record<string, string> = {}
   if (id === 'sanctum') {
     const m = await call('/lane/php/widgets/sanctum/mint', { json: { abilities: ['read'] }, headers: await lh('php') })
+    needLogin.value = m?.status === 401
     if (m?.json?.token) bearer = { Authorization: 'Bearer ' + m.json.token }
   }
   const csrfAll = id === 'csrf' || id === 'lock' || id === 'queue' ? await lh('php') : {} // one shared session: the same token is valid in every lane
@@ -83,6 +84,7 @@ const tip = computed(() => {
   if (!touched.value) return ''
   const L = { php: 'PHP', rust: 'Rust', go: 'Go' }
   if (ran.value) {
+    if (needLogin.value) return 'Sign in to the demo (/login, demo@example.com / password) and run again: without it no token is minted, so every lane refuses the request.'
     if (!out.value.length) return st.value.mode === 'simulated' ? 'Nothing ran: the demo stack is offline, so only the code above is shown.' : `The request failed: ${st.value.why || 'no lane answered'}.`
     const r = out.value.map((o) => `${L[o.lane]} ${o.status}`).join(', ')
     const same = new Set(out.value.map((o) => o.status)).size === 1

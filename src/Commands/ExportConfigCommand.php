@@ -32,6 +32,11 @@ class ExportConfigCommand extends Command
     public static function write(RouteMap $map, string $path): void
     {
         @mkdir(dirname($path), 0775, true);
+        // Keep the secrets out of git. Only our own directory: a '*' ignore next to a custom --path would hide its siblings.
+        $ignore = dirname($path).'/.gitignore';
+        if (dirname($path) === dirname(self::defaultPath()) && ! is_file($ignore)) {
+            file_put_contents($ignore, "*\n!.gitignore\n");
+        }
         // disks/broadcast carry secrets: owner-only file, created restrictive before anything is written.
         touch($path);
         chmod($path, 0600);

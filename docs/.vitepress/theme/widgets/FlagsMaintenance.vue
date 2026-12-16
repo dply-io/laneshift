@@ -41,7 +41,7 @@ async function liveDrill() {
     if (u) drill.value.push({ ...short(u), text: 'removed the down file, stack is up again', retry: '', path: 'POST /lane/go/maintenance/up' })
     drillBusy.value = false
     const dn = drill.value.find((r) => r.path.endsWith('/down')), probes = drill.value.filter((r) => r.path.startsWith('GET')), up = drill.value.find((r) => r.path.endsWith('/up'))
-    drillTake.value = !dn ? 'The request failed: the stack did not answer, so the site was never taken down.' : dn.status >= 400 ? `The request failed: taking the site down answered HTTP ${dn.status}.`
+    drillTake.value = !dn ? 'The request failed: the stack did not answer, so the site was never taken down.' : dn.status >= 400 ? `The request failed: taking the site down answered HTTP ${dn.status}.${dn.status === 403 ? ' Sign in to the demo first.' : ''}`
       : `While the site was down: ${probes.map((p) => `${p.lane} answered ${p.status}${p.status === 503 ? ' (maintenance)' : ''}`).join(', ') || 'no lane was probed'}. ` + (up && up.status < 400 ? 'The site was then brought back up.' : 'Bringing the site back up did not succeed: check it by hand.')
   }
 }
