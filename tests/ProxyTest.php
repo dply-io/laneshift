@@ -54,7 +54,7 @@ it('generates apache rules that httpd accepts', function () {
 
 it('tells the lanes https only for the named TLS hosts', function () {
     foreach (array_keys(Generator::FILES) as $target) {
-        expect(Generator::generate($target, app(RouteMap::class), ':80', ['shop.test']))->toContain('shop.test')
+        expect(Generator::generate($target, app(RouteMap::class), ':80', ['shop.test']))->toContain($target === 'apache' ? 'shop\\.test' : 'shop.test')
             ->and(Generator::generate($target, app(RouteMap::class), ':80'))->not->toContain('shop.test');
     }
     expect(fn () => Generator::generate('nginx', app(RouteMap::class), ':80', ['a"; evil']))->toThrow(InvalidArgumentException::class);
@@ -102,4 +102,42 @@ it('matches the docs widget fixture', function () {
     $file = __DIR__.'/Fixtures/proxy-widget.json';
     getenv('UPDATE_FIXTURES') && file_put_contents($file, $json);
     expect($json)->toBe(file_get_contents($file));
+});
+
+// caddy, nginx and traefik match the bare host name; Apache's HTTP_HOST still has the port and the client's case
+it('tells the lanes https whatever port or case the Host header has, behind real httpd', function () {
+    if (! ($bin = trim((string) shell_exec('which httpd')))) {
+        $this->markTestSkipped('httpd not installed');
+    }
+    $free = function (): int {
+        $s = stream_socket_server('tcp://127.0.0.1:0');
+        $port = (int) substr(strrchr(stream_socket_get_name($s, false), ':'), 1);
+        fclose($s);
+
+        return $port;
+    };
+    [$listen, $echo] = [$free(), $free()];
+    $dir = $this->tmp.'/apache-https';
+    @mkdir($dir, 0775, true);
+    file_put_contents("$dir/echo.php", '<?php echo $_SERVER["HTTP_X_FORWARDED_PROTO"] ?? "none";');
+    $modules = dirname(glob('{'.dirname($bin, 2).'/lib/httpd/modules,/usr/lib/apache2/modules,/usr/libexec/apache2}/mod_proxy.so', GLOB_BRACE)[0] ?? '');
+    $load = implode('', array_map(fn ($m) => "<IfModule !{$m}_module>\nLoadModule {$m}_module $modules/mod_$m.so\n</IfModule>\n",
+        ['mpm_prefork', 'unixd', 'authz_core', 'proxy', 'proxy_http', 'headers', 'rewrite', 'unique_id']));
+    $conf = str_replace('127.0.0.1:8000', "127.0.0.1:$echo", Generator::apache(app(RouteMap::class), "127.0.0.1:$listen", ['shop.test']));
+    file_put_contents("$dir/httpd.conf", $load."ServerName localhost\nPidFile $dir/h.pid\nErrorLog $dir/e.log\n".$conf);
+    $spawn = fn (array $cmd) => proc_open($cmd, [1 => ['file', "$dir/out.log", 'a'], 2 => ['file', "$dir/out.log", 'a']], $pipes);
+    $procs = [$spawn([PHP_BINARY, '-S', "127.0.0.1:$echo", "$dir/echo.php"]), $spawn([$bin, '-X', '-f', "$dir/httpd.conf"])];
+    $proto = fn (string $host) => @file_get_contents("http://127.0.0.1:$listen/x", false, stream_context_create(['http' => ['header' => "Host: $host", 'timeout' => 2]]));
+    try {
+        for ($i = 0; $i < 50 && $proto('up.test') === false; $i++) {
+            usleep(100_000);
+        }
+        expect($proto('shop.test'))->toBe('https')->and($proto('Shop.Test:8443'))->toBe('https')
+            ->and($proto('shop.testx'))->toBe('http')->and($proto('evilshop.test'))->toBe('http');
+    } finally {
+        foreach ($procs as $p) {
+            proc_terminate($p);
+            proc_close($p);
+        }
+    }
 });

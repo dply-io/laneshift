@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\LocalOrSignedIn;
 use App\Models\Product;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -550,6 +551,11 @@ class LaneParityController extends Controller
     /** SigV4 query presign (what the S3 adapter's temporaryUrl computes), with sample credentials unless AWS_* is configured: nothing is contacted. */
     public function s3()
     {
+        // may presign with the app's real s3 credentials; checked here because /s3/presign reaches this from two routes
+        if ($e = LocalOrSignedIn::refusal(request())) {
+            return $e;
+        }
+
         $cfg = (array) config('filesystems.disks.s3');
         $sample = empty($cfg['key']) || empty($cfg['bucket']);
         $key = $sample ? 'AKIDEXAMPLE' : $cfg['key'];

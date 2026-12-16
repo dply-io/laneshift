@@ -5,6 +5,7 @@ use App\Http\Controllers\ContractsDemoController;
 use App\Http\Controllers\DemoController;
 use App\Http\Controllers\InertiaDemoController;
 use App\Http\Middleware\HandleInertiaDemo;
+use App\Http\Middleware\LocalOrSignedIn;
 use App\Http\Controllers\LaneController;
 use App\Http\Controllers\Round3Controller;
 use App\Http\Controllers\MediaController;
@@ -100,9 +101,9 @@ Route::get('/lane/go/ping', [LaneController::class, 'ping']);
 Route::prefix('lane/php')->group(function () {
     Route::get('/session', [LaneController::class, 'session']);
     Route::post('/csrf', [LaneController::class, 'csrf']);
-    Route::get('/cache', [LaneController::class, 'cacheGet']);
-    Route::post('/cache', [LaneController::class, 'cachePut']);
-    Route::post('/cache/forget', [LaneController::class, 'cacheForget']);
+    Route::get('/cache', [LaneController::class, 'cacheGet'])->middleware(LocalOrSignedIn::class);
+    Route::post('/cache', [LaneController::class, 'cachePut'])->middleware(LocalOrSignedIn::class);
+    Route::post('/cache/forget', [LaneController::class, 'cacheForget'])->middleware(LocalOrSignedIn::class);
     Route::get('/cache/remember', [LaneController::class, 'cacheRemember']);
     Route::post('/lock', [LaneController::class, 'lock']);
     Route::post('/queue', [LaneController::class, 'queue']);
@@ -112,17 +113,17 @@ Route::prefix('lane/php')->group(function () {
     Route::get('/orders/{id}/timeline', [ShopController::class, 'timeline'])->whereNumber('id');
     Route::get('/sse', [LaneController::class, 'sse'])->middleware('throttle:20,1,sse');
     Route::get('/storage/list', [MediaController::class, 'list']);
-    Route::post('/storage/put', [MediaController::class, 'put']);
+    Route::post('/storage/put', [MediaController::class, 'put'])->middleware(LocalOrSignedIn::class);
 });
 
 // Round 3A: the PHP side of the signed / crypt / hash / validation / resource lane API
 Route::prefix('lane/php')->controller(\App\Http\Controllers\Round3aController::class)->group(function () {
-    Route::get('/signed/link', 'signedLink');
+    Route::get('/signed/link', 'signedLink')->middleware(LocalOrSignedIn::class);
     Route::get('/signed/download/{id}', 'signedDownload')->name('r3a.download')->middleware('signed');
     Route::post('/signed/verify', 'signedVerify');
-    Route::post('/crypt/encrypt', 'cryptEncrypt');
-    Route::post('/crypt/decrypt', 'cryptDecrypt');
-    Route::post('/crypt/cookie', 'cookieSet');
+    Route::post('/crypt/encrypt', 'cryptEncrypt')->middleware(LocalOrSignedIn::class);
+    Route::post('/crypt/decrypt', 'cryptDecrypt')->middleware(LocalOrSignedIn::class);
+    Route::post('/crypt/cookie', 'cookieSet')->middleware(LocalOrSignedIn::class);
     Route::get('/crypt/cookie', 'cookieGet');
     Route::post('/hash/make', 'hashMake');
     Route::post('/hash/check', 'hashCheck');

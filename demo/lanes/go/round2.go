@@ -120,6 +120,25 @@ func (r *round2) demoPost(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// private keeps the endpoints that sign, decrypt or store to signed-in visitors outside a local stack, as PHP's
+// LocalOrSignedIn middleware does.
+func (a *app) private(h http.HandlerFunc) http.HandlerFunc {
+	return privateUnless(func(req *http.Request) bool {
+		_, ok := a.h.Ctx(req).UserID()
+		return ok
+	}, h)
+}
+
+func privateUnless(signedIn func(*http.Request) bool, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		if os.Getenv("APP_ENV") != "local" && !signedIn(req) {
+			writeJSON(w, 403, map[string]any{"lane": "go", "error": "sign in to the demo to use this (demo@example.com / password)", "sign_in_required": true})
+			return
+		}
+		h(w, req)
+	}
+}
+
 // localOrSignedIn keeps a passer-by from switching a public demo off; a local stack stays open.
 func localOrSignedIn(signedIn func(*http.Request) bool, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {

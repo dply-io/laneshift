@@ -8,6 +8,7 @@ use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /** What a stranger must not get from a public demo. In-process; storage is a throwaway directory. */
@@ -132,5 +133,37 @@ class PublicDemoHardeningTest extends TestCase
         $user = User::factory()->create();
         $id = $this->actingAs($user)->postJson('/lane/php/widgets/sanctum/mint')->assertOk()->json('id');
         $this->assertDatabaseHas('personal_access_tokens', ['id' => $id, 'tokenable_id' => $user->id]);
+    }
+
+    /** Everything that signs, decrypts or stores for whoever asks. The Rust and Go lanes gate their twins the same way. */
+    private const PRIVATE = [
+        ['GET', '/lane/php/cache'], ['POST', '/lane/php/cache'], ['POST', '/lane/php/cache/forget'], ['POST', '/lane/php/storage/put'],
+        ['GET', '/lane/php/signed/link'], ['POST', '/lane/php/crypt/encrypt'], ['POST', '/lane/php/crypt/decrypt'], ['POST', '/lane/php/crypt/cookie'],
+        ['POST', '/lane/php/storage/upload'], ['POST', '/lane/php/broadcast'], ['POST', '/lane/php/broadcast/event'],
+        ['GET', '/lane/php/storage/s3'], ['GET', '/lane/php/s3/presign'],
+    ];
+
+    public function test_a_stranger_cannot_sign_decrypt_or_store(): void
+    {
+        Storage::fake('public');
+        foreach (self::PRIVATE as [$method, $url]) {
+            $r = $this->json($method, $url, [], ['X-Laneshift-Demo' => '1']);
+            $this->assertSame([403, true], [$r->status(), $r->json('sign_in_required')], "$method $url");
+        }
+        // token mint and broadcast auth ask for a login of their own
+        foreach (['/lane/php/upload', '/lane/php/tokens', '/lane/php/widgets/sanctum/mint', '/lane/php/broadcast/auth', '/lane/php/broadcast/signed/auth'] as $url) {
+            $this->postJson($url, [], ['X-Laneshift-Demo' => '1'])->assertStatus(401);
+        }
+        $this->assertSame([], Storage::disk('public')->allFiles());
+    }
+
+    public function test_a_signed_in_visitor_or_a_local_stack_can(): void
+    {
+        Storage::fake('public');
+        $this->actingAs(User::factory()->create())->postJson('/lane/php/crypt/encrypt', ['text' => 'hi'])->assertOk()->assertJsonStructure(['payload']);
+        $this->app['auth']->forgetGuards();
+        $this->app['env'] = 'local';
+        $this->withoutMiddleware([ValidateCsrfToken::class, PreventRequestForgery::class]);
+        $this->postJson('/lane/php/crypt/encrypt', ['text' => 'hi'])->assertOk();
     }
 }

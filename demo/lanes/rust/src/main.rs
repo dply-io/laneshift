@@ -117,11 +117,19 @@ async fn main() {
         .layer(middleware::from_fn_with_state(ls.clone(), laneshift::axum_support::maintenance_layer))
         .layer(middleware::from_fn(laneshift::axum_support::trace_layer));
     // HELPER: `.web_api(&app)` = trace + maintenance + session in one call; handlers take `Ctx`.
+    // Endpoints that sign, decrypt or store for whoever asks: signed-in visitors only outside a local stack.
+    let private = Router::new()
+        .route("/lane/rust/cache", get(cache_get).post(cache_put))
+        .route("/lane/rust/signed/link", get(r3::signed_link))
+        .route("/lane/rust/crypt/encrypt", post(r3::crypt_encrypt))
+        .route("/lane/rust/crypt/decrypt", post(r3::crypt_decrypt))
+        .route("/lane/rust/crypt/cookie", post(r3::cookie_set))
+        .route_layer(middleware::from_fn_with_state(ls.clone(), parity::private_layer));
     let guarded = Router::new()
+        .merge(private)
         .route("/cart", get(shop::cart)) // the mixed-lane shop's cart page (shop.rs), read from the PHP session
         .route("/lane/rust/session", get(session_info))
         .route("/lane/rust/csrf", post(csrf))
-        .route("/lane/rust/cache", get(cache_get).post(cache_put))
         .route("/lane/rust/cache/remember", get(cache_remember))
         .route("/lane/rust/lock", post(lock))
         .route("/lane/rust/queue", post(queue_push))
@@ -132,12 +140,9 @@ async fn main() {
         .route("/lane/rust/limited", get(lab::limited).delete(lab::limited_reset))
         .route("/lane/rust/trace", get(lab::trace_info))
         .route("/lane/rust/flags", get(lab::flags))
-        .route("/lane/rust/signed/link", get(r3::signed_link))
         .route("/lane/rust/signed/download/{id}", get(r3::signed_download))
         .route("/lane/rust/signed/verify", post(r3::signed_verify))
-        .route("/lane/rust/crypt/encrypt", post(r3::crypt_encrypt))
-        .route("/lane/rust/crypt/decrypt", post(r3::crypt_decrypt))
-        .route("/lane/rust/crypt/cookie", get(r3::cookie_get).post(r3::cookie_set))
+        .route("/lane/rust/crypt/cookie", get(r3::cookie_get))
         .route("/lane/rust/hash/make", post(r3::hash_make))
         .route("/lane/rust/hash/check", post(r3::hash_check))
         .route("/lane/rust/validate", post(r3::validate))
