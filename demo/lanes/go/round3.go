@@ -137,9 +137,9 @@ func (r *round3) routes(mux *http.ServeMux) {
 
 	// storage
 	mux.HandleFunc("GET /lane/go/storage/list", r.list)
-	mux.HandleFunc("POST /lane/go/storage/upload", r.post(r.upload))
+	mux.HandleFunc("POST /lane/go/storage/upload", r.private(r.post(r.upload)))
 	mux.HandleFunc("POST /lane/go/storage/delete", r.post(r.remove))
-	mux.HandleFunc("GET /lane/go/storage/s3", r.s3sample)
+	mux.HandleFunc("GET /lane/go/storage/s3", r.private(r.s3sample))
 	for _, name := range []string{diskPublic, diskPrivate} {
 		d, err := r.st.Disk(name)
 		if err != nil {
@@ -151,7 +151,7 @@ func (r *round3) routes(mux *http.ServeMux) {
 	}
 
 	// broadcasting
-	mux.HandleFunc("POST /lane/go/broadcast/event", r.post(r.event))
+	mux.HandleFunc("POST /lane/go/broadcast/event", r.private(r.post(r.event)))
 	mux.HandleFunc("GET /lane/go/broadcast/received", r.receivedJSON)
 	// POST /lane/go/broadcast/auth is registered by media.routes (round3_media.go), which hands the old orders/room channels back to authHandler
 	if r.bcMode == "loopback" {

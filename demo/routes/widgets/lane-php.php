@@ -2,6 +2,7 @@
 // The PHP lane's side of every /lane/<lane>/... endpoint the Rust and Go lanes serve (demo/lanes/PARITY.md). Where the two lanes name
 // one thing differently, both names are served. POSTs need X-Laneshift-Demo: 1 or X-CSRF-TOKEN (checked in the controller).
 use App\Http\Controllers\LaneParityController as P;
+use App\Http\Middleware\LocalOrSignedIn;
 use Illuminate\Support\Facades\Route;
 
 $noCsrf = [\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class, \Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class];
@@ -51,8 +52,8 @@ Route::prefix('lane/php')->group(function () use ($noCsrf) {
 
     // storage
     Route::get('/uploads', [P::class, 'uploads']);
-    Route::post('/upload', [P::class, 'upload'])->withoutMiddleware($noCsrf);
-    Route::post('/storage/upload', [P::class, 'upload'])->withoutMiddleware($noCsrf);
+    Route::post('/upload', [P::class, 'upload'])->withoutMiddleware($noCsrf)->middleware(LocalOrSignedIn::class);
+    Route::post('/storage/upload', [P::class, 'upload'])->withoutMiddleware($noCsrf)->middleware(LocalOrSignedIn::class);
     Route::post('/uploads/delete', [P::class, 'deleteUpload'])->withoutMiddleware($noCsrf);
     Route::post('/storage/delete', [P::class, 'deleteUpload'])->withoutMiddleware($noCsrf);
     Route::get('/files/{disk}/{path}', [P::class, 'file'])->where('path', 'uploads/[A-Za-z0-9._-]+')->middleware('signed')->name('lane.php.file');
@@ -60,8 +61,8 @@ Route::prefix('lane/php')->group(function () use ($noCsrf) {
     Route::get('/storage/s3', [P::class, 's3']);
 
     // broadcasting
-    Route::post('/broadcast', [P::class, 'broadcast'])->withoutMiddleware($noCsrf);
-    Route::post('/broadcast/event', [P::class, 'broadcast'])->withoutMiddleware($noCsrf);
+    Route::post('/broadcast', [P::class, 'broadcast'])->withoutMiddleware($noCsrf)->middleware(LocalOrSignedIn::class);
+    Route::post('/broadcast/event', [P::class, 'broadcast'])->withoutMiddleware($noCsrf)->middleware(LocalOrSignedIn::class);
     Route::post('/broadcast/auth', [P::class, 'broadcastAuth'])->withoutMiddleware($noCsrf);
     Route::get('/broadcast/log', [P::class, 'broadcastLog']);
     Route::get('/broadcast/received', [P::class, 'broadcastLog']);

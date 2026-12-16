@@ -88,8 +88,8 @@ func main() {
 	laneshift.MountHealth(mux, "go")
 	mux.HandleFunc("GET /lane/go/session", a.session)
 	mux.HandleFunc("POST /lane/go/csrf", a.csrf)
-	mux.HandleFunc("GET /lane/go/cache", a.cacheGet)
-	mux.HandleFunc("POST /lane/go/cache", a.cachePut)
+	mux.HandleFunc("GET /lane/go/cache", a.private(a.cacheGet))
+	mux.HandleFunc("POST /lane/go/cache", a.private(a.cachePut))
 	mux.HandleFunc("GET /lane/go/cache/remember", a.cacheRemember) // RAW mode
 	mux.HandleFunc("POST /lane/go/lock", a.lock)                   // RAW mode
 	mux.HandleFunc("POST /lane/go/queue", a.queuePush)

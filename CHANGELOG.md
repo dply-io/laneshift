@@ -23,6 +23,19 @@
   prefetch, both as Laravel does. Rust struct literals of `InertiaConfig`, `InertiaRequest`,
   `InertiaResponse` or `Page` need the new fields (use `..Default::default()` or `new()`).
 
+### Security
+
+- **Behaviour change (demo):** outside a local stack (`APP_ENV=local`), the demo asks you to sign in before it uses the
+  cache, makes a signed link, encrypts or decrypts, stores a file, presigns S3 with its own keys or broadcasts an
+  event, in all three lanes. The docs widgets then use their in-browser copy and offer a sign-in link. The demo
+  password is public, so this stops only drive-by use.
+- The Go signed-URL check (and the Rust demo) ignore an `X-Forwarded-Host` that Laravel would refuse.
+
+### Fixed
+
+- Apache `https_hosts` now matches a host with a port or other letter case, like Caddy, nginx and Traefik.
+- Docs: the Crypt and Hash widget now reaches the Go lane.
+
 ## v0.3.0 (2026-12-15)
 
 **Upgrading:** re-run `php artisan laneshift:export-config` (it now writes `app.timezone`) and redeploy the proxy and

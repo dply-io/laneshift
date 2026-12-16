@@ -69,12 +69,12 @@ func demoCryptKey(appKey string) string {
 }
 
 func (r *round3a) routes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /lane/go/signed/link", r.signedLink)
+	mux.HandleFunc("GET /lane/go/signed/link", r.private(r.signedLink))
 	mux.HandleFunc("GET /lane/go/signed/download/{id}", r.signedDownload)
 	mux.HandleFunc("POST /lane/go/signed/verify", r.signedVerify)
-	mux.HandleFunc("POST /lane/go/crypt/encrypt", r.cryptEncrypt)
-	mux.HandleFunc("POST /lane/go/crypt/decrypt", r.cryptDecrypt)
-	mux.HandleFunc("POST /lane/go/crypt/cookie", r.cookieSet)
+	mux.HandleFunc("POST /lane/go/crypt/encrypt", r.private(r.cryptEncrypt))
+	mux.HandleFunc("POST /lane/go/crypt/decrypt", r.private(r.cryptDecrypt))
+	mux.HandleFunc("POST /lane/go/crypt/cookie", r.private(r.cookieSet))
 	mux.HandleFunc("GET /lane/go/crypt/cookie", r.cookieGet)
 	mux.HandleFunc("POST /lane/go/hash/make", r.hashMake)
 	mux.HandleFunc("POST /lane/go/hash/check", r.hashCheck)

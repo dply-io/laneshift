@@ -1,7 +1,7 @@
 //! Lane-parity endpoints (demo/lanes/PARITY.md): export, tagged response cache, canary switch, info/features/maintenance,
 //! so every demo page can be driven through the rust lane with the same shapes as the go lane.
 use crate::{fail, models::Product, reply, AppState, COLS};
-use axum::{extract::State, http::{header, HeaderMap, HeaderValue}, response::{IntoResponse, Response}, Json};
+use axum::{extract::{Request, State}, middleware::Next, http::{header, HeaderMap, HeaderValue}, response::{IntoResponse, Response}, Json};
 use serde::Deserialize;
 use serde_json::{json, Value as J};
 use std::sync::{atomic::{AtomicBool, Ordering}, LazyLock};
@@ -140,7 +140,7 @@ pub async fn down(State(s): State<AppState>, h: HeaderMap) -> Response {
         Ok(sess) => sess.user_id.is_some(),
         Err(e) => return fail(e),
     };
-    if !may_take_down(std::env::var("APP_ENV").ok().as_deref(), signed_in) {
+    if !local_or_signed_in(std::env::var("APP_ENV").ok().as_deref(), signed_in) {
         return reply(403, json!({"lane": "rust", "error": "sign in to take the site down"}));
     }
     let file = s.ls.config().maintenance.file.clone();
@@ -154,8 +154,18 @@ pub async fn down(State(s): State<AppState>, h: HeaderMap) -> Response {
     }
 }
 
-/// Keeps a passer-by from switching a public demo off; a local stack stays open.
-fn may_take_down(app_env: Option<&str>, signed_in: bool) -> bool {
+/// PHP's LocalOrSignedIn middleware, for the routes that sign, decrypt or store.
+pub async fn private_layer(State(ls): State<laneshift::Laneshift>, req: Request, next: Next) -> Response {
+    let app_env = std::env::var("APP_ENV").ok();
+    let signed_in = laneshift::Session::load(&ls, req.headers()).await.is_ok_and(|s| s.user_id.is_some());
+    if !local_or_signed_in(app_env.as_deref(), signed_in) {
+        return reply(403, json!({"lane": "rust", "error": "sign in to the demo to use this (demo@example.com / password)", "sign_in_required": true}));
+    }
+    next.run(req).await
+}
+
+/// Keeps a passer-by off a public demo's write and signing endpoints; a local stack stays open.
+fn local_or_signed_in(app_env: Option<&str>, signed_in: bool) -> bool {
     app_env == Some("local") || signed_in
 }
 
@@ -184,11 +194,11 @@ mod tests {
     }
 
     #[test]
-    fn only_local_or_signed_in_may_take_the_site_down() {
-        assert!(!may_take_down(None, false));
-        assert!(!may_take_down(Some("production"), false));
-        assert!(may_take_down(Some("local"), false));
-        assert!(may_take_down(Some("production"), true));
+    fn only_local_or_signed_in_passes() {
+        assert!(!local_or_signed_in(None, false));
+        assert!(!local_or_signed_in(Some("production"), false));
+        assert!(local_or_signed_in(Some("local"), false));
+        assert!(local_or_signed_in(Some("production"), true));
     }
 
     #[tokio::test]
