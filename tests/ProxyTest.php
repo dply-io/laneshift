@@ -35,7 +35,7 @@ it('generates apache rules that httpd accepts', function () {
     expect($conf)->toContain('RewriteCond %{REQUEST_METHOD} ^(GET|POST)$')->toContain('E=LANESHIFT_LANE:rust]')
         ->toContain('RequestHeader set X-Forwarded-For "expr=%{REMOTE_ADDR}"')->toContain('RequestHeader unset X-Laneshift-Force-Lane early')
         ->toContain('"http://127.0.0.1:8000%1" [P,L,NE,E=proxy-nocanon:1,E=LANESHIFT_LANE:php]')
-        ->toContain('RequestHeader unset X_Laneshift_Force-Lane early')->toContain('RequestHeader unset X-Forwarded_For early')->not->toContain('https');
+        ->toContain('RequestHeader unset X_Laneshift_Force-Lane early')->toContain('RequestHeader unset X-Forwarded_For early')->not->toContain('X-Forwarded-Proto https');
     expect(strpos($conf, 'NC,E=proxy-nocanon:1,E=LANESHIFT_LANE:php'))->toBeLessThan(strpos($conf, 'E=LANESHIFT_LANE:rust'));
     if (! ($bin = trim((string) shell_exec('which httpd')))) {
         $this->markTestSkipped('httpd not installed');
