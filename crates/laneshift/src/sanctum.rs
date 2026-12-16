@@ -2,8 +2,8 @@
 //! `Authorization: Bearer <id>|<plain>` -> row `id` in `personal_access_tokens` -> `hash_equals(token, sha256(plain))`,
 //! then `expires_at` / `sanctum.expiration`. A session user (cookie) wins over a bearer token, as in Sanctum.
 //! A token only yields a user id when its `tokenable_type` is `sanctum.user_model`, and that user row must exist (as
-//! Sanctum requires). Not checked: other tokenable models' rows, UUID/ULID tokenable ids.
-//! Timestamps are compared in UTC; Laravel stores them in `app.timezone`, so keep that UTC.
+//! Sanctum requires) and not be soft-deleted. Not checked: other tokenable models' rows, UUID/ULID tokenable ids.
+//! Timestamps are written and compared as `app.timezone` wall clock (from the export; UTC if absent).
 use crate::{Error, Laneshift, Result, Session};
 use http::HeaderMap;
 use sha2::{Digest, Sha256};
@@ -73,8 +73,11 @@ fn ts(ls: &Laneshift, n: usize) -> String {
     if ls.is_postgres() { format!("{}::timestamp", ls.ph(n)) } else { ls.ph(n) }
 }
 
-fn now_s() -> String {
-    chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()
+/// `t` as Laravel writes it: wall clock in `app.timezone`.
+fn stamp(ls: &Laneshift, t: chrono::DateTime<chrono::Utc>) -> Result<String> {
+    let name = ls.config().app.timezone.as_str();
+    let tz: chrono_tz::Tz = if name.is_empty() { chrono_tz::UTC } else { name.parse().map_err(|_| Error::Config(format!("unknown app.timezone {name}")))? };
+    Ok(t.with_timezone(&tz).format("%Y-%m-%d %H:%M:%S").to_string())
 }
 
 /// Validate a bearer token against the database. `Ok(None)` for anything Sanctum would reject.
@@ -84,9 +87,9 @@ pub async fn find_token(ls: &Laneshift, bearer: &str) -> Result<Option<AccessTok
     if !cfg.table.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
         return Err(Error::Config("bad sanctum table name".into()));
     }
-    let now = now_s();
+    let now = stamp(ls, chrono::Utc::now())?;
     let aged = match cfg.expiration {
-        Some(m) if m > 0 => (chrono::Utc::now() - chrono::Duration::minutes(m)).format("%Y-%m-%d %H:%M:%S").to_string(),
+        Some(m) if m > 0 => stamp(ls, chrono::Utc::now() - chrono::Duration::minutes(m))?,
         _ => "1000-01-01 00:00:00".into(), // before any real created_at: never aged out
     };
     // Expiry is evaluated by the database so no driver-specific timestamp decoding is needed.
@@ -130,9 +133,8 @@ pub async fn find_token(ls: &Laneshift, bearer: &str) -> Result<Option<AccessTok
         if !cfg.users_table.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
             return Err(Error::Config("bad users table name".into()));
         }
-        let q = format!("SELECT 1 FROM {} WHERE id = {}", cfg.users_table, ls.ph(1));
-        if sqlx::query(&q).bind(tokenable_id).fetch_optional(pool).await?.is_none() {
-            return Ok(None); // Sanctum: a token whose tokenable is gone is invalid
+        if !user_live(ls, &cfg.users_table, tokenable_id).await? {
+            return Ok(None); // Sanctum: a token whose tokenable is gone (or soft-deleted) is invalid
         }
         user_id = Some(tokenable_id);
     }
@@ -142,6 +144,17 @@ pub async fn find_token(ls: &Laneshift, bearer: &str) -> Result<Option<AccessTok
         sqlx::query(&q).bind(now).bind(id).execute(pool).await?;
     }
     Ok(Some(token))
+}
+
+/// The user row exists and, on a soft-deleting table, `deleted_at` is null.
+async fn user_live(ls: &Laneshift, users: &str, id: i64) -> Result<bool> {
+    let pool = ls.db().ok_or_else(|| Error::Config("database.url (or DATABASE_URL) not set".into()))?;
+    let q = |cond: &str| format!("SELECT 1 FROM {users} WHERE id = {}{cond}", ls.ph(1));
+    match sqlx::query(&q(" AND deleted_at IS NULL")).bind(id).fetch_optional(pool).await {
+        // no such column: this table does not soft delete
+        Err(sqlx::Error::Database(e)) if e.message().contains("deleted_at") => Ok(sqlx::query(&q("")).bind(id).fetch_optional(pool).await?.is_some()),
+        r => Ok(r?.is_some()),
+    }
 }
 
 fn table(ls: &Laneshift) -> Result<&str> {
@@ -165,8 +178,8 @@ pub async fn create_token(
     let abilities: Vec<String> = abilities.unwrap_or(&["*"]).iter().map(|a| a.to_string()).collect();
     let entropy: String = rand::thread_rng().sample_iter(Alphanumeric).take(40).map(char::from).collect();
     let plain = format!("{}{entropy}{:08x}", cfg.token_prefix, crate::helpers::flags::crc32(entropy.as_bytes()));
-    let now = now_s();
-    let exp = expires_at.map(|e| e.format("%Y-%m-%d %H:%M:%S").to_string());
+    let now = stamp(ls, chrono::Utc::now())?;
+    let exp = expires_at.map(|e| stamp(ls, e)).transpose()?;
     let insert = format!(
         "INSERT INTO {table} (tokenable_type, tokenable_id, name, token, abilities, expires_at, created_at, updated_at) \
          VALUES ({}, {}, {}, {}, {}, {}, {}, {})",

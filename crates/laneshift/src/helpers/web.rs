@@ -3,20 +3,24 @@ use super::App;
 use crate::{
     axum_support::{maintenance_layer, trace_layer},
     ratelimit::named_key,
-    sanctum::{bearer_token, AccessToken},
+    sanctum::{bearer_token, find_token, AccessToken},
     session::verify_csrf,
     trace::{self, TraceContext},
-    Auth as RawAuth, Session,
+    Session,
 };
 use axum::{
-    extract::{FromRequestParts, Request, State},
+    extract::{ConnectInfo, FromRequestParts, Request, State},
     http::{request::Parts, Method, StatusCode},
     middleware::{from_fn, from_fn_with_state, Next},
     response::{IntoResponse, Response},
     Json, Router,
 };
 use serde_json::{json, Value as J};
-use std::{sync::Arc, time::Duration};
+use std::{
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+    time::Duration,
+};
 
 struct Inner {
     app: App,
@@ -97,6 +101,29 @@ fn msg(code: u16, m: &str) -> Response {
     (StatusCode::from_u16(code).unwrap(), Json(json!({"message": m}))).into_response()
 }
 
+/// Laravel's production 500: the cause goes to the log, never to the client.
+fn server_error(trace: &TraceContext, e: &crate::Error) -> Response {
+    trace::log("error", trace, &e.to_string(), json!({}));
+    msg(500, "Server Error")
+}
+
+/// Go's `ClientIP`: `X-Forwarded-For` counts only when the TCP peer is loopback (the laneshift proxy), and then
+/// the right-most non-loopback hop wins. Without `ConnectInfo` the peer is unknown and the header is not believed.
+fn client_ip(req: &Request) -> String {
+    let Some(peer) = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip().to_canonical()) else { return "local".into() };
+    if peer.is_loopback() {
+        let hops: Vec<&str> = req.headers().get_all("x-forwarded-for").iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(',')).collect();
+        for hop in hops.into_iter().rev().map(str::trim) {
+            match hop.parse::<IpAddr>() {
+                Ok(ip) if ip.to_canonical().is_loopback() => continue,
+                Ok(_) => return hop.to_string(),
+                Err(_) => break, // malformed entry: stop trusting the chain
+            }
+        }
+    }
+    peer.to_string()
+}
+
 fn misconfigured() -> Response {
     msg(500, "laneshift: apply router.web(&app) before using Ctx/Auth/Csrf")
 }
@@ -144,20 +171,21 @@ impl<S: Send + Sync> FromRequestParts<S> for Csrf {
 async fn session_layer(State((app, enforce)): State<(App, bool)>, mut req: Request, next: Next) -> Response {
     let h = req.headers();
     let trace = req.extensions().get::<TraceContext>().cloned().unwrap_or_else(|| TraceContext::from_headers(h));
-    let session = match Session::load(app.raw(), h).await {
+    let mut session = match Session::load(app.raw(), h).await {
         Ok(s) => s,
-        Err(e) => return msg(500, &e.to_string()),
-    };
-    let token = if session.user_id.is_none() && bearer_token(h).is_some() {
-        match app.raw().authenticate(h).await {
-            Ok(RawAuth::Token(t)) => Some(t),
-            _ => None,
-        }
-    } else {
-        None
+        Err(e) => return server_error(&trace, &e),
     };
     let unsafe_method = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
-    let csrf_ok = token.is_some() || !unsafe_method || verify_csrf(app.raw(), h, None, &session);
+    let csrf_passed = !unsafe_method || verify_csrf(app.raw(), h, None, &session);
+    // `web_api` lets the request through, but a cookie without CSRF proof does not log anyone in
+    if !enforce && !csrf_passed {
+        session.user_id = None;
+    }
+    let token = match bearer_token(h) {
+        Some(b) if session.user_id.is_none() => find_token(app.raw(), &b).await.ok().flatten(),
+        _ => None,
+    };
+    let csrf_ok = token.is_some() || csrf_passed;
     if enforce && !csrf_ok {
         return msg(419, "CSRF token mismatch.");
     }
@@ -175,16 +203,17 @@ struct Throttle {
 async fn throttle_layer(State(t): State<Arc<Throttle>>, req: Request, next: Next) -> Response {
     let by = match req.extensions().get::<Ctx>().and_then(Ctx::user_id) {
         Some(id) => id.to_string(),
-        None => req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).and_then(|v| v.rsplit(',').next()).map(str::trim).unwrap_or("local").to_string(),
+        None => client_ip(&req),
     };
     let key = named_key(&t.name, &by);
+    let trace = req.extensions().get::<TraceContext>().cloned().unwrap_or_else(|| TraceContext::from_headers(req.headers()));
     let r = match t.app.raw().rate_limiter() {
         Ok(rl) => rl.throttle(&key, t.max, Duration::from_secs(60)).await,
         Err(e) => Err(e),
     };
     let th = match r {
         Ok(th) => th,
-        Err(e) => return msg(500, &e.to_string()),
+        Err(e) => return server_error(&trace, &e),
     };
     let mut res = if th.allowed { next.run(req).await } else { msg(429, "Too Many Requests.") };
     for (k, v) in th.headers() {
@@ -214,7 +243,9 @@ pub trait RouterExt: Sized {
     fn web(self, app: &App) -> Self;
     /// Laravel's `api` group: same without CSRF (handlers can still take the `Csrf` extractor).
     fn web_api(self, app: &App) -> Self;
-    /// `throttle:name,max` per minute, by user id else client IP (right-most `X-Forwarded-For` hop, which the laneshift proxy sets; lanes bind 127.0.0.1 so clients cannot reach them directly), same Redis keys as `Illuminate\Cache\RateLimiter`.
+    /// `throttle:name,max` per minute, by user id else client IP, same Redis keys as `Illuminate\Cache\RateLimiter`.
+    /// The IP needs `axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())`: the peer, or
+    /// the `X-Forwarded-For` hop when the peer is loopback (the laneshift proxy). Without it all guests share one bucket.
     /// raw: `rate_limiter().throttle(&named_key(name, by), max, 60s)`
     fn throttle(self, app: &App, name: &str, per_minute: u32) -> Self;
     /// `auth:sanctum` + `abilities:..`: 401 `Unauthenticated.`, 403 `Invalid ability provided.`

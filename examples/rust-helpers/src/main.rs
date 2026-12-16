@@ -31,6 +31,7 @@ async fn main() -> laneshift::Result<()> {
         .throttle(&app, "api", 60)
         .web(&app); // trace + maintenance + session + CSRF
     let l = tokio::net::TcpListener::bind("127.0.0.1:7001").await?;
-    axum::serve(l, router).await?;
+    // connect info gives `throttle` the peer address
+    axum::serve(l, router.into_make_service_with_connect_info::<std::net::SocketAddr>()).await?;
     Ok(())
 }

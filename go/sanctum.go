@@ -61,8 +61,11 @@ type Sanctum struct {
 	Expiration time.Duration
 	// TokenPrefix mirrors config('sanctum.token_prefix'); only used when creating tokens.
 	TokenPrefix string
-	// TokenableType, when set, only accepts tokens issued to that model class (Sanctum's provider check).
+	// TokenableType is the only model class whose tokens are accepted (Sanctum's provider check), default
+	// App\Models\User. Its row must exist in UsersTable and not be soft-deleted.
 	TokenableType string
+	// UsersTable is TokenableType's table, default users.
+	UsersTable string
 	// TrackLastUsed updates last_used_at on every authenticated request, like Sanctum (default true via NewSanctum).
 	TrackLastUsed bool
 	// Sessions enables the stateful (SPA) fallback: a logged-in Laravel session counts as
@@ -185,14 +188,16 @@ func (s *Sanctum) scan(row rowScanner) (*AccessToken, string, error) {
 	return &t, hash, nil
 }
 
-var timeLayouts = []string{"2006-01-02 15:04:05", "2006-01-02T15:04:05Z07:00", "2006-01-02 15:04:05.999999999-07:00", "2006-01-02T15:04:05.999999999", "2006-01-02 15:04:05.999999", "2006-01-02"}
+var timeLayouts = []string{"2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02T15:04:05Z07:00", "2006-01-02 15:04:05.999999999-07:00", "2006-01-02T15:04:05.999999999", "2006-01-02 15:04:05.999999", "2006-01-02"}
 
 func (s *Sanctum) parseTime(n sql.NullString) *time.Time {
 	if !n.Valid || n.String == "" {
 		return nil
 	}
+	// Drivers that decode a zone-less column into a time.Time label the wall clock "Z"; it is loc()'s.
+	v := strings.TrimSuffix(n.String, "Z")
 	for _, l := range timeLayouts {
-		if t, err := time.ParseInLocation(l, n.String, s.loc()); err == nil {
+		if t, err := time.ParseInLocation(l, v, s.loc()); err == nil {
 			return &t
 		}
 	}
@@ -239,10 +244,44 @@ func (s *Sanctum) valid(t *AccessToken) bool {
 	if t.ExpiresAt != nil && !t.ExpiresAt.After(now) { // isPast()
 		return false
 	}
-	if s.TokenableType != "" && t.TokenableType != s.TokenableType {
-		return false
+	want := s.TokenableType
+	if want == "" {
+		want = `App\Models\User`
 	}
-	return true
+	return t.TokenableType == want
+}
+
+// userLive reports whether the token's owner still exists and is not soft-deleted.
+func (s *Sanctum) userLive(ctx context.Context, id string) (bool, error) {
+	table := s.UsersTable
+	if table == "" {
+		table = "users"
+	}
+	if !identOK(table) {
+		return false, errors.New("laneshift: bad users table name")
+	}
+	rows, err := s.DB.QueryContext(ctx, "SELECT * FROM "+table+" WHERE id = "+s.ph(1), id)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil || !rows.Next() {
+		return false, errors.Join(err, rows.Err())
+	}
+	vals, ptrs := make([]any, len(cols)), make([]any, len(cols))
+	for i := range vals {
+		ptrs[i] = &vals[i]
+	}
+	if err := rows.Scan(ptrs...); err != nil {
+		return false, err
+	}
+	for i, c := range cols {
+		if strings.EqualFold(c, "deleted_at") && vals[i] != nil {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // Authenticate resolves the caller: a logged-in Laravel session first (when Sessions is set),
@@ -260,6 +299,11 @@ func (s *Sanctum) Authenticate(r *http.Request) (*AccessToken, error) {
 		return nil, err
 	}
 	if !s.valid(t) {
+		return nil, ErrUnauthenticated
+	}
+	if live, err := s.userLive(r.Context(), t.TokenableID); err != nil {
+		return nil, err
+	} else if !live {
 		return nil, ErrUnauthenticated
 	}
 	if s.TrackLastUsed {

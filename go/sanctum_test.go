@@ -48,7 +48,7 @@ func bearer(tok string) *http.Request {
 func TestSanctumAuthenticatesTokenIssuedByLaravel(t *testing.T) {
 	db, path := sanctumDB(t)
 	tok := issue(t, path, map[string]any{"abilities": []string{"read", "export:csv"}})
-	s := NewSanctum(db)
+	s := sanctumFor(db)
 
 	at, err := s.Authenticate(bearer(tok))
 	if err != nil {
@@ -73,7 +73,7 @@ func TestSanctumAuthenticatesTokenIssuedByLaravel(t *testing.T) {
 func TestSanctumWildcardAbilityIsDefault(t *testing.T) {
 	db, path := sanctumDB(t)
 	tok := issue(t, path, nil) // createToken default ['*']
-	at, err := NewSanctum(db).Authenticate(bearer(tok))
+	at, err := sanctumFor(db).Authenticate(bearer(tok))
 	if err != nil || !at.Can("anything") {
 		t.Fatalf("%+v %v", at, err)
 	}
@@ -126,7 +126,7 @@ func TestSanctumRejects(t *testing.T) {
 	good := issue(t, path, nil)
 	expired := issue(t, path, map[string]any{"expires_in": -60})
 	future := issue(t, path, map[string]any{"expires_in": 3600})
-	s := NewSanctum(db)
+	s := sanctumFor(db)
 	id, plain, _ := strings.Cut(good, "|")
 
 	cases := map[string]struct {
@@ -162,7 +162,7 @@ func TestSanctumRejects(t *testing.T) {
 func TestSanctumExpirationConfig(t *testing.T) {
 	db, path := sanctumDB(t)
 	tok := issue(t, path, nil)
-	s := NewSanctum(db)
+	s := sanctumFor(db)
 	s.Expiration = 60 * time.Minute
 	if _, err := s.Authenticate(bearer(tok)); err != nil {
 		t.Fatal(err)
@@ -172,7 +172,7 @@ func TestSanctumExpirationConfig(t *testing.T) {
 		t.Fatalf("aged-out token accepted: %v", err)
 	}
 	// TokenableType acts as Sanctum's provider check.
-	s2 := NewSanctum(db)
+	s2 := sanctumFor(db)
 	s2.TokenableType = `App\Models\Admin`
 	if _, err := s2.Authenticate(bearer(tok)); err != ErrUnauthenticated {
 		t.Fatalf("wrong tokenable type accepted: %v", err)
@@ -182,7 +182,7 @@ func TestSanctumExpirationConfig(t *testing.T) {
 func TestSanctumMiddleware(t *testing.T) {
 	db, path := sanctumDB(t)
 	reader := issue(t, path, map[string]any{"abilities": []string{"read"}})
-	s := NewSanctum(db)
+	s := sanctumFor(db)
 	h := s.Middleware("read")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tk := TokenFromContext(r.Context())
 		w.Write([]byte(tk.TokenableID))
@@ -278,8 +278,58 @@ func TestSanctumAcceptsRustMintedToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	at, err := NewSanctum(db).Authenticate(bearer(tok))
+	s := NewSanctum(db)
+	s.TokenableType = `Fixture\User`
+	at, err := s.Authenticate(bearer(tok))
 	if err != nil || at.Name != "from-rust" || !at.Can("read") || at.Can("write") {
 		t.Fatalf("%+v %v", at, err)
+	}
+}
+
+// sanctumFor accepts the fixture's model.
+func sanctumFor(db *sql.DB) *Sanctum {
+	s := NewSanctum(db)
+	s.TokenableType = "SanctumUser"
+	return s
+}
+
+func TestSanctumNeedsUserModelAndLiveRow(t *testing.T) {
+	db, path := sanctumDB(t)
+	tok := issue(t, path, nil)
+	if _, err := NewSanctum(db).Authenticate(bearer(tok)); err != ErrUnauthenticated {
+		t.Fatalf("default accepted another model's token: %v", err)
+	}
+	s := sanctumFor(db)
+	for _, q := range []string{"ALTER TABLE users ADD COLUMN deleted_at datetime", "UPDATE users SET deleted_at = '2020-01-01 00:00:00'"} {
+		if _, err := s.Authenticate(bearer(tok)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Authenticate(bearer(tok)); err != ErrUnauthenticated {
+		t.Fatalf("soft-deleted user accepted: %v", err)
+	}
+	if _, err := db.Exec("DELETE FROM users"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Authenticate(bearer(tok)); err != ErrUnauthenticated {
+		t.Fatalf("deleted user accepted: %v", err)
+	}
+}
+
+func TestSanctumReadsExpiryInAppTimezone(t *testing.T) {
+	db, path := sanctumDB(t)
+	tok := issue(t, path, nil)
+	tokyo := time.FixedZone("JST", 9*3600)
+	// an hour ago on a Tokyo wall clock, which is in the future if read as UTC
+	if _, err := db.Exec("UPDATE personal_access_tokens SET expires_at = ?", time.Now().In(tokyo).Add(-time.Hour).Format("2006-01-02 15:04:05")); err != nil {
+		t.Fatal(err)
+	}
+	s := sanctumFor(db)
+	s.Location = tokyo
+	if _, err := s.Authenticate(bearer(tok)); err != ErrUnauthenticated {
+		t.Fatalf("expired token accepted: %v", err)
 	}
 }

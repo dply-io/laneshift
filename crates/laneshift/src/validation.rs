@@ -400,7 +400,7 @@ impl Validator {
         let (pool, pg) = self.db.as_ref()?;
         let table = r.args.first()?;
         let guess = key.rsplit('.').find(|s| *s != "*").unwrap_or(key);
-        let column = r.args.get(1).map(String::as_str).filter(|c| !c.is_empty()).unwrap_or(guess);
+        let column = r.args.get(1).map(String::as_str).filter(|c| !c.is_empty() && *c != "NULL").unwrap_or(guess);
         if !ident_ok(table) || !ident_ok(column) {
             return None;
         }
@@ -422,6 +422,29 @@ impl Validator {
             }
             sql += &format!(" AND {idc} != {}", ph(values.len() + 1));
         }
+        // extra `column,value` where clauses (Go's `extraConds`): after the column, or after unique's ignore pair
+        let mut binds: Vec<&str> = Vec::new();
+        let mut n = values.len() + ignore.is_some() as usize;
+        for c in r.args.get(if unique { 4 } else { 2 }..).unwrap_or(&[]).chunks_exact(2) {
+            let (col, val) = (c[0].as_str(), c[1].as_str());
+            if !ident_ok(col) {
+                return None;
+            }
+            let (op, val) = match val {
+                "NULL" => {
+                    sql += &format!(" AND {col} IS NULL");
+                    continue;
+                }
+                "NOT_NULL" => {
+                    sql += &format!(" AND {col} IS NOT NULL");
+                    continue;
+                }
+                v => v.strip_prefix('!').map_or(("=", v), |v| ("!=", v)),
+            };
+            n += 1;
+            sql += &format!(" AND {col} {op} {}", ph(n));
+            binds.push(val);
+        }
         let mut q = sqlx::query_scalar::<_, i64>(&sql);
         for x in &values {
             q = match x {
@@ -431,10 +454,10 @@ impl Validator {
                 other => q.bind(sval(other)),
             };
         }
-        if let Some(i) = ignore {
+        for i in ignore.map(String::as_str).into_iter().chain(binds) {
             q = match i.parse::<i64>() {
                 Ok(n) => q.bind(n),
-                Err(_) => q.bind(i.clone()),
+                Err(_) => q.bind(i.to_string()),
             };
         }
         q.fetch_one(pool).await.ok()

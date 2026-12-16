@@ -87,154 +87,154 @@
             "disk": "priv",
             "path": "a/b.txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/storage/a/b.txt?expires=1900000000&signature=664fe84e53148c4c87e0ae9429e7c063adbd04e07a0b568227c6ed70552685f6",
+            "temporary_url": "http://localhost:8080/storage/a/b.txt?expires=1900000000&signature=829188ad5dfb56b00a94fffc060eb98c57b4fdd0001b69e55e93e2b7cd5b86e9",
             "url": "/storage/a/b.txt"
         },
         {
             "disk": "priv",
             "path": "my file.txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/storage/my%20file.txt?expires=1900000000&signature=08508f479a5ce8b1e656cf8b5ac9f4137cb140fe278210d21e0c82ab6e6d19fd",
+            "temporary_url": "http://localhost:8080/storage/my%20file.txt?expires=1900000000&signature=d4859576041a5d9ce2994a2404395a0e2858694cedd024201b0cf23e76dc8762",
             "url": "/storage/my file.txt"
         },
         {
             "disk": "priv",
             "path": "ü/é & x+y.txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/storage/%C3%BC/%C3%A9%20&%20x+y.txt?expires=1900000000&signature=1d91eab3606c64437bbf9abc223e8ab67a552599ebc28d81b25965e7da93eaf2",
+            "temporary_url": "http://localhost:8080/storage/%C3%BC/%C3%A9%20&%20x+y.txt?expires=1900000000&signature=86a298024514b072ce5c2d7cc9a563a86319aeb6efd33a13a30350d51db9ef72",
             "url": "/storage/ü/é & x+y.txt"
         },
         {
             "disk": "priv",
             "path": "a/b@c:d;e,f=g!h*i|j.txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/storage/a/b@c:d;e,f=g!h*i|j.txt?expires=1900000000&signature=0a5270b4c6fc03e2c0d27f2734af49b4b6cdb6ff9516887b71ac569f3ee1e2a5",
+            "temporary_url": "http://localhost:8080/storage/a/b@c:d;e,f=g!h*i|j.txt?expires=1900000000&signature=0fc1a723747e7fd35c33f57b4e9d07253351bd3b10981d2b176c256798019041",
             "url": "/storage/a/b@c:d;e,f=g!h*i|j.txt"
         },
         {
             "disk": "priv",
             "path": "q'(x).txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/storage/q%27%28x%29.txt?expires=1900000000&signature=74f81cb58d5a3a4cc4b4539caca76c5b0f9b1a31c8cc0f71b24951e9d7a7cb3b",
+            "temporary_url": "http://localhost:8080/storage/q%27%28x%29.txt?expires=1900000000&signature=a6fdeded01cfb9c9590b09824c552392d74c954ba51d8ea32de0a8f384f330b6",
             "url": "/storage/q'(x).txt"
         },
         {
             "disk": "priv",
             "path": "deep/dir/x.tar.gz",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/storage/deep/dir/x.tar.gz?expires=1900000000&signature=df4d163f136371589f99c2ca9ac3a569cf5080ff8a172cba36c2f4dece48913e",
+            "temporary_url": "http://localhost:8080/storage/deep/dir/x.tar.gz?expires=1900000000&signature=efbf9cfe34acd47e71fd3c86d3f8c55017190aa4c07857f2bdd6c4a971ab0fe7",
             "url": "/storage/deep/dir/x.tar.gz"
         },
         {
             "disk": "priv",
             "path": "50%.txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/storage/50%25.txt?expires=1900000000&signature=00cc8c0d294ac1b9b8c8e87d4846f2a102a2f71090a85c128ca76301698b4316",
+            "temporary_url": "http://localhost:8080/storage/50%25.txt?expires=1900000000&signature=c5144131a3985e3393264953dccec13db57f2230c8740cc65c0a66d328c786c7",
             "url": "/storage/50%.txt"
         },
         {
             "disk": "priv",
             "path": "a?b#c.txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/storage/a%3Fb%23c.txt?expires=1900000000&signature=4684131eee6f54aed40c53111a62b06a77b5ab526c8f4a09d046fb42fe409924",
+            "temporary_url": "http://localhost:8080/storage/a%3Fb%23c.txt?expires=1900000000&signature=d2dcb039b4c65515c5dccdc4f8fbcf2603a1844d5c16e58c0b6c853bb26815c0",
             "url": "/storage/a?b#c.txt"
         },
         {
             "disk": "priv",
             "path": "100%25.txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/storage/100%2525.txt?expires=1900000000&signature=f6aefbbe323961249d8a7b04036ec1fa735308e4ec11f635f9820f4cc24043a6",
+            "temporary_url": "http://localhost:8080/storage/100%2525.txt?expires=1900000000&signature=cdf157efb12614fdabadb1b1a0f0fefc84942cffc538caaa03a2e2a9be1c6954",
             "url": "/storage/100%25.txt"
         },
         {
             "disk": "priv",
             "path": "a\"b<c>de.txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/storage/a%22b%3Cc%3Ede.txt?expires=1900000000&signature=10274b24b96cf65ebd7c19a1458620a7e4d299d50f4a062289a958cf34058429",
+            "temporary_url": "http://localhost:8080/storage/a%22b%3Cc%3Ede.txt?expires=1900000000&signature=45a2b183d63dd4fc1d5e12f4d1c3f20c72fe825c82cada4189d8d8b4dd18bf7c",
             "url": "/storage/a\"b<c>de.txt"
         },
         {
             "disk": "priv",
             "path": "tilde~x[1]$y^z`.txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/storage/tilde~x%5B1%5D%24y%5Ez%60.txt?expires=1900000000&signature=f4a128d3c04f845a81038c19429f8b86d869169c87fb5b849b810fe9d2b9c2cd",
+            "temporary_url": "http://localhost:8080/storage/tilde~x%5B1%5D%24y%5Ez%60.txt?expires=1900000000&signature=635a7dcb87889a2301eb02b416a1bc73a2187d8a344e937be6f7d49b23058e98",
             "url": "/storage/tilde~x[1]$y^z`.txt"
         },
         {
             "disk": "pub",
             "path": "a/b.txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/files/a/b.txt?expires=1900000000&signature=401443485dc7be1c0f475ba55834d9824764bbd980c337473c21311b4dcbb6ef",
+            "temporary_url": "http://localhost:8080/files/a/b.txt?expires=1900000000&signature=b1221f406ec52a7919fe76b418536586ebe7d6c5c7628b8ea9896941001c2726",
             "url": "http://localhost:8080/files/a/b.txt"
         },
         {
             "disk": "pub",
             "path": "my file.txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/files/my%20file.txt?expires=1900000000&signature=bd6cfe7bc815e774e0aa280543d7ecc10cff09504032e2514ed6de5f6dab023e",
+            "temporary_url": "http://localhost:8080/files/my%20file.txt?expires=1900000000&signature=c83d06433c42ef3c19b0ad0bf26a23de8870f21b4e4dc955902e7a450e77008c",
             "url": "http://localhost:8080/files/my file.txt"
         },
         {
             "disk": "pub",
             "path": "ü/é & x+y.txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/files/%C3%BC/%C3%A9%20&%20x+y.txt?expires=1900000000&signature=583724c36af228b101f9b310dd091564b68c2844964dfbaabe6bfa59d227929c",
+            "temporary_url": "http://localhost:8080/files/%C3%BC/%C3%A9%20&%20x+y.txt?expires=1900000000&signature=7c6c4bb3f8d1c450b17ba84c25376f3741e047bf395869cf7c05b018eea66248",
             "url": "http://localhost:8080/files/ü/é & x+y.txt"
         },
         {
             "disk": "pub",
             "path": "a/b@c:d;e,f=g!h*i|j.txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/files/a/b@c:d;e,f=g!h*i|j.txt?expires=1900000000&signature=8f9988103801f3c8825990f7b040450ba92682b1348749132678e74d0b948863",
+            "temporary_url": "http://localhost:8080/files/a/b@c:d;e,f=g!h*i|j.txt?expires=1900000000&signature=fa429d375407b810b7ecc9376e61be107f919d9c88c70d807d77c6e368495583",
             "url": "http://localhost:8080/files/a/b@c:d;e,f=g!h*i|j.txt"
         },
         {
             "disk": "pub",
             "path": "q'(x).txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/files/q%27%28x%29.txt?expires=1900000000&signature=ee6b80628d995ec9d1e97c2a0c974f848b10a95b643af01e496dc7eacb133e59",
+            "temporary_url": "http://localhost:8080/files/q%27%28x%29.txt?expires=1900000000&signature=9a827051d6b3ba5c72037ef87f9a5243e236f13de89b65f831b5af90e46053b8",
             "url": "http://localhost:8080/files/q'(x).txt"
         },
         {
             "disk": "pub",
             "path": "deep/dir/x.tar.gz",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/files/deep/dir/x.tar.gz?expires=1900000000&signature=f94936ade3122af9e1debf878666781ba7441818603d2787ae906ae3692f8827",
+            "temporary_url": "http://localhost:8080/files/deep/dir/x.tar.gz?expires=1900000000&signature=4c2f0197761ade4f922bbb01d8191d3d8b0f4fc430f27b19cb8c4c0d9d6b5a68",
             "url": "http://localhost:8080/files/deep/dir/x.tar.gz"
         },
         {
             "disk": "pub",
             "path": "50%.txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/files/50%25.txt?expires=1900000000&signature=9152f04ace0675e453ae43f0c011b563e596cd6ea1f7c23c9a6ddd837dd76aae",
+            "temporary_url": "http://localhost:8080/files/50%25.txt?expires=1900000000&signature=7660e652a3e12b9eb665520c6b940875ce196e5ef9b0221211fb4e39e8de2d60",
             "url": "http://localhost:8080/files/50%.txt"
         },
         {
             "disk": "pub",
             "path": "a?b#c.txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/files/a%3Fb%23c.txt?expires=1900000000&signature=c3a52b464710534b0af449b5016f563732d91063e06ffc08831acb9947fd7aa9",
+            "temporary_url": "http://localhost:8080/files/a%3Fb%23c.txt?expires=1900000000&signature=7e4b07b4d40a284c004999e4c1ba3f6291a093761f0a5c018825f4ea7a8f10d9",
             "url": "http://localhost:8080/files/a?b#c.txt"
         },
         {
             "disk": "pub",
             "path": "100%25.txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/files/100%2525.txt?expires=1900000000&signature=f6da75ee7cd6cef08156aae4cda4e8c84248d42c42a1192a01f42a8fa75463ef",
+            "temporary_url": "http://localhost:8080/files/100%2525.txt?expires=1900000000&signature=dce3dee53bcfd9704df21c91a8e5f1b0bd90e336140e36d0a8829d5a5c9b2eca",
             "url": "http://localhost:8080/files/100%25.txt"
         },
         {
             "disk": "pub",
             "path": "a\"b<c>de.txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/files/a%22b%3Cc%3Ede.txt?expires=1900000000&signature=836dcfc898ca59ce9a4ed75d1f1bd54b8864bfe012a2b9433b3a2799282048e8",
+            "temporary_url": "http://localhost:8080/files/a%22b%3Cc%3Ede.txt?expires=1900000000&signature=81a5d506e426ce2d8ed3e7b1e8f1635a77c34e086480b199f4ce9797ec59f33e",
             "url": "http://localhost:8080/files/a\"b<c>de.txt"
         },
         {
             "disk": "pub",
             "path": "tilde~x[1]$y^z`.txt",
             "expires": 1900000000,
-            "temporary_url": "http://localhost:8080/files/tilde~x%5B1%5D%24y%5Ez%60.txt?expires=1900000000&signature=d3478f09787b7d9f41fe3a2e7193b7f9ec101fc6b2549ab44569e6ad6c041092",
+            "temporary_url": "http://localhost:8080/files/tilde~x%5B1%5D%24y%5Ez%60.txt?expires=1900000000&signature=bc98c93df1be841ac8ef5326f21fc2bcdf2f2ecf5fa29d40724e5c8ae2d85347",
             "url": "http://localhost:8080/files/tilde~x[1]$y^z`.txt"
         },
         {
