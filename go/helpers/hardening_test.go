@@ -23,7 +23,6 @@ func TestApiGroupCookieNeedsCsrf(t *testing.T) {
 	t.Setenv("LANESHIFT_SESSION_FILES", files)
 	app := boot(t, nil)
 	app.Raw().Sessions.Cfg.Driver, app.Raw().Sessions.Cfg.Files = "file", files
-
 	id := strings.Repeat("a", 40)
 	data := &laneshift.Array{}
 	data.Set("_token", csrfToken)

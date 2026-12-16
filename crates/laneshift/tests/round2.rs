@@ -145,7 +145,7 @@ async fn sanctum_tokens_minted_by_php_authenticate_in_rust() {
         async move { sanctum::find_token(&l, &bearer).await.unwrap() }
     };
     let ro = found(plain(&t, 0)).await.expect("read-only token");
-    assert_eq!((ro.id, ro.tokenable_id, ro.name.as_str()), (1, 1, "read-only"));
+    assert_eq!((ro.id, ro.tokenable_id.as_str(), ro.name.as_str()), (1, "1", "read-only"));
     assert!(ro.tokenable_type.ends_with("User"));
     assert!(ro.can("read") && !ro.can("write"));
     let all = found(plain(&t, 1)).await.unwrap();
@@ -518,7 +518,7 @@ async fn sanctum_tokens_minted_by_rust_are_read_by_rust_php_and_go_and_revoked_o
     assert_eq!(id, tok.id.to_string());
     assert_eq!(secret.len(), 48, "40 random + 8 hex crc32b");
     assert!(secret[40..].bytes().all(|b| b.is_ascii_hexdigit()));
-    assert_eq!((tok.user_id, tok.abilities.clone()), (Some(1), vec!["read".to_string()]));
+    assert_eq!((tok.user_id.as_deref(), tok.abilities.clone()), (Some("1"), vec!["read".to_string()]));
 
     // Rust reader, real Sanctum, and the Go reader all accept it.
     let found = sanctum::find_token(&l, &plain).await.unwrap().expect("rust reads its own token");

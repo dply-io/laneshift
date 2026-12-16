@@ -121,11 +121,11 @@ fn column(n: &str) -> bool {
     !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.')
 }
 
-/// A placeholder for a user id compared with `table.column`. Ids are bound as text; SQLite and MySQL convert, and
+/// Placeholder `n` for a user id compared with `table.column`. Ids are bound as text; SQLite and MySQL convert, and
 /// Postgres is told the column's type (integer, uuid, ...). `None` when there is no such column.
-async fn id_placeholder(ls: &Laneshift, table: &str, column: &str) -> Result<Option<String>> {
+pub(crate) async fn id_placeholder(ls: &Laneshift, table: &str, column: &str, n: usize) -> Result<Option<String>> {
     let pool = ls.db().ok_or_else(|| Error::Config("database.url (or DATABASE_URL) not set".into()))?;
-    Ok(crate::validation::column_type(pool, ls.is_postgres(), table, column).await.map(|ty| if ty.is_empty() { ls.ph(1) } else { format!("CAST({} AS {ty})", ls.ph(1)) }))
+    Ok(crate::validation::column_type(pool, ls.is_postgres(), table, column).await.map(|ty| if ty.is_empty() { ls.ph(n) } else { format!("CAST({} AS {ty})", ls.ph(n)) }))
 }
 
 async fn user_exists(ls: &Laneshift, users: &crate::config::UsersTable, id: &str) -> Result<bool> {
@@ -134,7 +134,7 @@ async fn user_exists(ls: &Laneshift, users: &crate::config::UsersTable, id: &str
     if !column(&users.table) || !column(&users.id) || !deleted.is_empty() && !column(deleted) {
         return Err(Error::Config("bad users table or column name".into()));
     }
-    let Some(ph) = id_placeholder(ls, &users.table, &users.id).await? else { return Err(Error::Config("bad users table or column name".into())) };
+    let Some(ph) = id_placeholder(ls, &users.table, &users.id, 1).await? else { return Err(Error::Config("bad users table or column name".into())) };
     let mut sql = format!("SELECT 1 FROM {} WHERE {} = {ph}", users.table, users.id);
     if !deleted.is_empty() {
         sql += &format!(" AND {deleted} IS NULL");
@@ -160,29 +160,31 @@ async fn stored_password(ls: &Laneshift, user_id: &str) -> Result<Option<String>
     if ![&users.table, &users.id, &users.password].iter().all(|n| column(n)) {
         return Err(Error::Config("bad users table or column name".into()));
     }
-    let Some(ph) = id_placeholder(ls, &users.table, &users.id).await? else { return Err(Error::Config("bad users table or column name".into())) };
+    let Some(ph) = id_placeholder(ls, &users.table, &users.id, 1).await? else { return Err(Error::Config("bad users table or column name".into())) };
     let sql = format!("SELECT {} FROM {} WHERE {} = {ph}", users.password, users.table, users.id);
     let Some(row) = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(user_id.to_string()).fetch_optional(pool).await? else { return Ok(None) };
     Ok(Some(row.try_get::<Option<String>, _>(0)?.unwrap_or_default()))
 }
 
-/// What the session cookie is worth on an API request where Sanctum's password check is on.
+/// What the session cookie is worth on an API request.
 pub(crate) enum SanctumCookie {
     Counts,
-    /// Not from a stateful frontend: PHP starts no session, so the cookie logs nobody in. Else a stolen cookie would
-    /// skip the check by leaving out Origin and Referer.
+    /// Not from a stateful frontend: PHP starts no session, so the cookie logs nobody in.
     Ignored,
     /// The password has changed: the request ends here.
     Stale,
 }
 
-/// Sanctum's `AuthenticateSession`: only a session that holds a password hash can fail it (a user without a
-/// password is compared as the empty string, as PHP does).
+/// `EnsureFrontendRequestsAreStateful`, then Sanctum's `AuthenticateSession` where it is on: only a session that
+/// holds a password hash can fail that (a user without a password is compared as the empty string, as PHP does).
 pub(crate) async fn sanctum_cookie(ls: &Laneshift, headers: &HeaderMap, session: &Session) -> Result<SanctumCookie> {
-    let Some(stateful) = &ls.config().session.sanctum_authenticate_session else { return Ok(SanctumCookie::Counts) };
+    let cfg = &ls.config().session;
     let Some(user_id) = &session.user_id else { return Ok(SanctumCookie::Counts) };
-    if !from_stateful_frontend(stateful, headers) {
+    if cfg.sanctum_stateful.as_ref().is_some_and(|list| !from_stateful_frontend(list, headers)) {
         return Ok(SanctumCookie::Ignored);
+    }
+    if !cfg.sanctum_authenticate_session {
+        return Ok(SanctumCookie::Counts);
     }
     let stored = match session.data.get("password_hash_web") {
         None | Some(Value::Null) => return Ok(SanctumCookie::Counts),

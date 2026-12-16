@@ -96,7 +96,8 @@ class ExportExtras
      */
     private static function passwordCheck(): array
     {
-        [$check, $sanctum] = self::authenticatesSessions();
+        [$check, $stateful] = self::authenticatesSessions();
+        $sanctum = $stateful !== null && config('sanctum.middleware.authenticate_session');
         $users = null;
         $provider = config('auth.providers.'.config('auth.guards.web.provider'), []);
         if (($provider['driver'] ?? null) === 'database') {
@@ -104,13 +105,14 @@ class ExportExtras
         } elseif (($provider['driver'] ?? null) === 'eloquent' && class_exists($provider['model'] ?? '')) {
             $m = new $provider['model'];
             // a lane has one database: users on another connection cannot be looked up for existence alone
-            if ($check || $sanctum !== null || in_array($m->getConnectionName(), [null, config('database.default')], true)) {
+            if ($check || $sanctum || in_array($m->getConnectionName(), [null, config('database.default')], true)) {
                 $users = ['table' => $m->getConnection()->getTablePrefix().$m->getTable(), 'id' => $m->getAuthIdentifierName(), 'password' => $m->getAuthPasswordName()]
                     + (in_array(SoftDeletes::class, class_uses_recursive($m), true) ? ['deleted_at' => $m->getDeletedAtColumn()] : []);
             }
         }
 
-        return ['authenticate_session' => $check] + ($sanctum !== null ? ['sanctum_authenticate_session' => $sanctum] : [])
+        return ['authenticate_session' => $check] + ($stateful !== null ? ['sanctum_stateful' => $stateful] : [])
+            + ($sanctum ? ['sanctum_authenticate_session' => true] : [])
             + ($users ? ['users' => $users] : []);
     }
 
@@ -139,15 +141,16 @@ class ExportExtras
     }
 
     /**
-     * Whether a route runs AuthenticateSession, and the stateful frontends for which Sanctum runs its own. Sanctum's
-     * runs inside EnsureFrontendRequestsAreStateful, out of the router's sight and only for those requests.
+     * Whether a route runs AuthenticateSession, and the frontends Sanctum treats as stateful: only for those does
+     * EnsureFrontendRequestsAreStateful start a session on an API route (and run Sanctum's own password check,
+     * out of the router's sight).
      *
-     * @return array{bool, list<string>|null} null = Sanctum's check is off
+     * @return array{bool, list<string>|null} [] = no cookie counts on an API request; null = no Sanctum
      */
     private static function authenticatesSessions(): array
     {
-        $stateful = config('sanctum.middleware.authenticate_session') && in_array('web', Arr::wrap(config('sanctum.guard', 'web')), true)
-            ? array_values(array_filter((array) config('sanctum.stateful', []))) : null;
+        $stateful = config('sanctum.stateful') === null ? null : (in_array('web', Arr::wrap(config('sanctum.guard', 'web')), true)
+            ? array_values(array_filter((array) config('sanctum.stateful'))) : []);
         try {
             // Groups and aliases (`web`, `auth.session`) reach the router only once the HTTP kernel is built, which
             // artisan does not do by itself. Building it replaces the groups, so read what providers added first.
@@ -168,7 +171,7 @@ class ExportExtras
             $sanctum = $sanctum || str_ends_with($class, '\\EnsureFrontendRequestsAreStateful');
         }
 
-        return [$check, $sanctum ? $stateful : null];
+        return [$check, $stateful === null || $sanctum ? $stateful : []];
     }
 
     /** The cache prefix Laravel puts in front of session and cache keys (a store may name its own). */

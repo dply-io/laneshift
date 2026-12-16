@@ -137,12 +137,14 @@ err = s.Revoke(ctx, token.ID)                             // delete one token
 ```
 :::
 
+The owner id is an integer, UUID or ULID: Rust takes anything that implements `Display`, Go a string.
+
 Pass `None` (Go: `nil`) for abilities to get `["*"]`, and an expiry time as the last argument for `expires_at`. In Rust, `sanctum.token_prefix` in `config.json` is put in front of the token like `config('sanctum.token_prefix')`. Go has no delete-all call yet; run `DELETE` on the table yourself.
 
 ### Sessions and tokens together
 
-- **Rust**: `authenticate()` loads the session cookie first, then the bearer token, like Sanctum's guard order. `Auth::Session` can do everything; `Auth::Token` only its abilities. On anything but `GET`, `HEAD` and `OPTIONS` the session counts only with a matching `X-CSRF-TOKEN` or `X-XSRF-TOKEN` header (a `_token` form field is not read). Unlike Go and Sanctum, `Origin`/`Referer` is not checked. A token whose model is not `sanctum.user_model` is `Auth::Guest`.
-- **Go**: the session fallback is **off** until you set `s.Sessions` (a `*SessionManager`) and `s.StatefulDomains` (Sanctum's `stateful` list). Then a logged-in session counts only when `Origin`/`Referer` matches a stateful domain, and unsafe methods also need a valid CSRF token.
+- **Rust**: `authenticate()` loads the session cookie first, then the bearer token, like Sanctum's guard order. `Auth::Session` can do everything; `Auth::Token` only its abilities. On anything but `GET`, `HEAD` and `OPTIONS` the session counts only with a matching `X-CSRF-TOKEN` or `X-XSRF-TOKEN` header (a `_token` form field is not read). As on Laravel's `api` group, the cookie counts only when `Origin`/`Referer` is on the exported `session.sanctum_stateful` list (`config('sanctum.stateful')`; empty without `statefulApi()`); otherwise the bearer token decides. A config without the list, such as a hand-written one, skips this check. A token whose model is not `sanctum.user_model` is `Auth::Guest`.
+- **Go**: the session fallback is **off** until you set `s.Sessions` (a `*SessionManager`) and `s.StatefulDomains` (Sanctum's `stateful` list). Then a logged-in session counts only when `Origin`/`Referer` matches a stateful domain (and the exported `session.sanctum_stateful` list, when there is one), and unsafe methods also need a valid CSRF token.
 
 ::: warning Gotchas
 - `tokenable_type` is compared as a string. If your app uses `Relation::morphMap()`, set the alias (for example `user`) as the provider model, not the class name.

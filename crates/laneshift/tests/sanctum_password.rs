@@ -18,11 +18,15 @@ async fn sanctum_password_check_only_for_stateful_requests() {
     let l = ls(json!({
         "redis": {"url": redis_url(), "prefix": "shop-database-"},
         "session": {"driver": "redis", "users": {"table": "users", "id": "id", "password": "password"},
-            "sanctum_authenticate_session": ["app.test", "*.shop.test"]},
+            "sanctum_stateful": ["app.test", "*.shop.test"], "sanctum_authenticate_session": true},
         "database": {"url": format!("sqlite://{}", path.display())},
     }))
     .await;
-    for q in ["CREATE TABLE users (id INTEGER PRIMARY KEY, password TEXT)", "INSERT INTO users VALUES (7, '$2y$new')"] {
+    for q in [
+        "CREATE TABLE users (id INTEGER PRIMARY KEY, password TEXT)",
+        "INSERT INTO users VALUES (7, '$2y$new'), (8, 'x')",
+        "CREATE TABLE personal_access_tokens (id INTEGER PRIMARY KEY, tokenable_type TEXT, tokenable_id TEXT, name TEXT, token TEXT, abilities TEXT, last_used_at TEXT, expires_at TEXT, created_at TEXT, updated_at TEXT)",
+    ] {
         sqlx::query(q).execute(l.db().unwrap()).await.unwrap();
     }
     let prefix = l.config().cache.prefix.clone();
@@ -54,6 +58,21 @@ async fn sanctum_password_check_only_for_stateful_requests() {
         #[cfg(feature = "axum")]
         web_api(&l, &cookie, name).await;
     }
+    // the check off changes only the check: a cookie still counts for stateful frontends only, so a key decides
+    let (plain, _) = l.create_token(r"App\Models\User", 8, "k", None, None).await.unwrap();
+    let mut cfg = l.config().clone();
+    cfg.session.sanctum_authenticate_session = false;
+    let off = laneshift::Laneshift::connect(cfg).await.unwrap();
+    let cookie = session("off", Some("$2y$old"));
+    let bearer = format!("Bearer {plain}");
+    for from in [None, Some("https://elsewhere.test")] {
+        let mut pairs = vec![("cookie", cookie.as_str()), ("authorization", bearer.as_str())];
+        pairs.extend(from.map(|f| ("origin", f)));
+        let got = authenticate(&off, &Method::GET, &headers(&pairs)).await.unwrap();
+        assert!(matches!(got, Auth::Token(_)), "check off {from:?}: {got:?}");
+    }
+    let h = headers(&[("cookie", &cookie), ("origin", "https://app.test"), ("authorization", &bearer)]);
+    assert!(matches!(authenticate(&off, &Method::GET, &h).await.unwrap(), Auth::Session(_)));
     let _ = std::fs::remove_file(path);
 }
 
@@ -79,6 +98,28 @@ async fn web_api(l: &laneshift::Laneshift, cookie: &str, name: &str) {
         let body = axum::body::to_bytes(res.into_body(), 1 << 16).await.unwrap();
         assert_eq!((code, std::str::from_utf8(&body).unwrap()), want, "web_api {from:?}, {name}");
     }
+}
+
+#[tokio::test]
+async fn tokens_for_string_user_ids() {
+    let path = std::env::temp_dir().join(format!("laneshift-{}.sqlite", rid()));
+    std::fs::File::create(&path).unwrap();
+    let l = ls(json!({"database": {"url": format!("sqlite://{}", path.display())}})).await;
+    let (user, id) = (r"App\Models\User", "0f8b6c1e-2222-4f9a-9c3d-aaaaaaaaaaaa");
+    for q in [
+        format!("CREATE TABLE users (id TEXT PRIMARY KEY)"),
+        format!("INSERT INTO users VALUES ('{id}')"),
+        "CREATE TABLE personal_access_tokens (id INTEGER PRIMARY KEY, tokenable_type TEXT, tokenable_id TEXT, name TEXT, token TEXT, abilities TEXT, last_used_at TEXT, expires_at TEXT, created_at TEXT, updated_at TEXT)".into(),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(q)).execute(l.db().unwrap()).await.unwrap();
+    }
+    let (plain, token) = l.create_token(user, id, "cli", None, None).await.unwrap();
+    assert_eq!((token.tokenable_id.as_str(), token.user_id.as_deref()), (id, Some(id)));
+    let h = headers(&[("authorization", &format!("Bearer {plain}"))]);
+    assert_eq!(l.authenticate(&Method::GET, &h).await.unwrap().user_id().as_deref(), Some(id));
+    assert_eq!(l.revoke_all_tokens(user, id).await.unwrap(), 1);
+    assert!(matches!(l.authenticate(&Method::GET, &h).await.unwrap(), Auth::Guest));
+    let _ = std::fs::remove_file(path);
 }
 
 #[tokio::test]

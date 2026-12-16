@@ -30,7 +30,7 @@ func TestSanctumPasswordCheckOnlyForStatefulRequests(t *testing.T) {
 
 	c := exported(t, "", "shop-cache-")
 	c.Session.Users = &UserTable{Table: "users", ID: "id", Password: "password"}
-	c.Session.SanctumAuthenticateSession = []string{"app.test"}
+	c.Session.SanctumStateful, c.Session.SanctumAuthenticateSession = []string{"app.test"}, true
 	m, err := NewSessionManager(c, testRDB, db)
 	if err != nil {
 		t.Fatal(err)
@@ -88,8 +88,18 @@ func TestSanctumPasswordCheckOnlyForStatefulRequests(t *testing.T) {
 			t.Errorf("api %q: %d %q, want %d %q", tc.origin, code, body, tc.code, tc.user)
 		}
 	}
-	// Sanctum's check with no stateful domain at all: PHP starts a session for nobody
-	m.Cfg.SanctumAuthenticateSession = []string{}
+	// the check off changes only the check: the list still decides whether the cookie counts
+	m.Cfg.SanctumAuthenticateSession = false
+	for _, tc := range []struct{ origin, user string }{{"", "user="}, {"https://elsewhere.test", "user="}, {"https://app.test", "user=7"}} {
+		if code, body := apiGet(stale, tc.origin); code != 200 || body != tc.user {
+			t.Errorf("check off, api %q: %d %q", tc.origin, code, body)
+		}
+	}
+	if at, err := s.Authenticate(req(stale, "https://other.test", "")); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("check off, not stateful: %+v %v", at, err)
+	}
+	// no stateful domain, or no statefulApi() at all: PHP starts a session for nobody
+	m.Cfg.SanctumStateful = []string{}
 	if code, body := apiGet(current, "https://app.test"); code != 200 || body != "user=" {
 		t.Errorf("empty list: %d %q", code, body)
 	}

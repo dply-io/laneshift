@@ -97,10 +97,12 @@ type SessionConfig struct {
 	// Written by export-config when the app uses AuthenticateSession: a logged-in session then counts
 	// only while its password_hash_<guard> matches the user's password. No Users: nobody can be checked.
 	AuthenticateSession bool `json:"authenticate_session"`
-	// SanctumAuthenticateSession is config('sanctum.stateful'), written by export-config when Sanctum runs its
-	// password check: on the api group and Sanctum routes the session cookie then counts for requests from these
-	// frontends only, and is checked. Nil (absent) = the check is off; empty = it is on and no request counts.
-	SanctumAuthenticateSession []string   `json:"sanctum_authenticate_session"`
+	// SanctumStateful is written by export-config when Sanctum is installed: config('sanctum.stateful') with
+	// statefulApi(), else empty. On the api group and Sanctum routes the session cookie then counts for requests
+	// from these frontends only, as in Laravel. Nil (no Sanctum): no such limit.
+	SanctumStateful []string `json:"sanctum_stateful"`
+	// SanctumAuthenticateSession: Sanctum runs its password check for those requests.
+	SanctumAuthenticateSession bool       `json:"sanctum_authenticate_session"`
 	Users                      *UserTable `json:"users"`
 	// Written by export-config when the app runs Laravel 13's PreventRequestForgery: an unsafe request the
 	// browser marks Sec-Fetch-Site: same-origin then needs no token. Nil: tokens only.

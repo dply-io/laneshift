@@ -239,16 +239,15 @@ func (m *SessionManager) guard() string {
 }
 
 // sanctumCookie reports whether the session cookie may log anyone in on an API request. PHP starts no session for
-// one that is not from a stateful frontend, so where Sanctum's password check is on, neither do the lanes: else a
-// stolen cookie would skip the check by leaving out Origin and Referer.
+// one that is not from a stateful frontend, so neither do the lanes.
 func (m *SessionManager) sanctumCookie(r *http.Request) bool {
-	return m.Cfg.SanctumAuthenticateSession == nil || fromStatefulFrontend(m.Cfg.SanctumAuthenticateSession, r)
+	return m.Cfg.SanctumStateful == nil || fromStatefulFrontend(m.Cfg.SanctumStateful, r)
 }
 
 // sanctumCurrent is Sanctum's AuthenticateSession, for requests sanctumCookie accepted: only a session that holds a
 // password hash can fail it (a user without a password is compared as the empty string, as PHP does).
 func (m *SessionManager) sanctumCurrent(r *http.Request, s *Session) (bool, error) {
-	if m.Cfg.SanctumAuthenticateSession == nil {
+	if !m.Cfg.SanctumAuthenticateSession {
 		return true, nil
 	}
 	if v, ok := s.Data.Get("password_hash_" + m.guard()); !ok || v == nil {

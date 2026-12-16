@@ -64,21 +64,31 @@ it('names no table it cannot be sure of: lanes then treat logged-in users as gue
     expect(ExportExtras::all()['session'])->toHaveKey('authenticate_session', true)->not->toHaveKey('users');
 });
 
-// Sanctum runs its check for stateful requests only: lanes get the list of frontends, not the every-request switch
-it("exports Sanctum's password check apart from AuthenticateSession", function () {
+// Sanctum starts a session, and runs its check, for stateful requests only: lanes get the list of frontends
+it("exports Sanctum's stateful frontends, and its password check apart from AuthenticateSession", function () {
     $class = 'App\Fake\EnsureFrontendRequestsAreStateful';
     class_exists($class) || class_alias((new class {})::class, $class);
     config(['sanctum.middleware.authenticate_session' => 'x', 'sanctum.stateful' => ['app.test', '', 'localhost:3000'], 'sanctum.guard' => ['web']]);
     Route::get('/api/me', fn () => 1)->middleware($class);
     expect(ExportExtras::all()['session'])->toHaveKey('authenticate_session', false)
-        ->toHaveKey('sanctum_authenticate_session', ['app.test', 'localhost:3000'])->toHaveKey('users');
+        ->toHaveKey('sanctum_stateful', ['app.test', 'localhost:3000'])
+        ->toHaveKey('sanctum_authenticate_session', true)->toHaveKey('users');
 
-    // no stateful domain is still Sanctum's check: an empty list, so lanes take no cookie on API requests
+    // no stateful domain: an empty list, so lanes take no cookie on API requests
     config(['sanctum.stateful' => []]);
-    expect(ExportExtras::all()['session'])->toHaveKey('sanctum_authenticate_session', []);
+    expect(ExportExtras::all()['session'])->toHaveKey('sanctum_stateful', []);
 
-    config(['sanctum.middleware.authenticate_session' => null]);
-    expect(ExportExtras::all()['session'])->not->toHaveKey('sanctum_authenticate_session');
+    // the list does not depend on the password check
+    config(['sanctum.stateful' => ['app.test'], 'sanctum.middleware.authenticate_session' => null]);
+    expect(ExportExtras::all()['session'])->toHaveKey('sanctum_stateful', ['app.test'])
+        ->not->toHaveKey('sanctum_authenticate_session');
+});
+
+it('exports no stateful frontend without statefulApi(), and no list at all without Sanctum', function () {
+    expect(ExportExtras::all()['session'])->not->toHaveKey('sanctum_stateful');
+
+    config(['sanctum.stateful' => ['app.test'], 'sanctum.guard' => ['web']]);
+    expect(ExportExtras::all()['session'])->toHaveKey('sanctum_stateful', []);
 });
 
 it('keeps the password_hash_web vector the lanes test against in step with real Laravel', function () {

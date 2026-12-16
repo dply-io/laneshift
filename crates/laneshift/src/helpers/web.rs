@@ -40,7 +40,7 @@ impl Ctx {
     }
     /// raw: `session.user_id` (or the bearer token's user)
     pub fn user_id(&self) -> Option<String> {
-        self.0.session.user_id.clone().or_else(|| self.0.token.as_ref().and_then(|t| t.user_id).map(|i| i.to_string()))
+        self.0.session.user_id.clone().or_else(|| self.0.token.as_ref().and_then(|t| t.user_id.clone()))
     }
     pub fn check(&self) -> bool {
         self.user_id().is_some()
