@@ -2,14 +2,122 @@
 
 ## Unreleased
 
-**Behaviour changes. Read before upgrading.** Re-run `laneshift:export-config`, `laneshift:proxy` and
-`laneshift:compose` after upgrading.
+### Upgrade notes
 
-Tooling:
+Read these before upgrading; several are behaviour changes.
 
-- `export-config` now refuses what it ignored or crashed on: unknown keys in a route (`method`, `shadows`), `{param}`
-  in a config path or pin (use `*`), and wrong types (`routes`, `lanes`, `methods`, `lane`). A config that exported
-  before may need fixing.
+1. Re-run `laneshift:export-config`, `laneshift:proxy` and `laneshift:compose`. Upgrade the lanes and the export
+   together: Sanctum's password check is exported under a new key.
+2. **Rust:** the crate is on `sqlx` 0.9 and needs Rust 1.94 or newer. `ls.db()` returns a 0.9 `AnyPool`: move your app
+   to `sqlx` 0.9 and wrap built SQL strings in `sqlx::AssertSqlSafe`.
+3. **Rust:** user ids are strings, so UUIDs and ULIDs work. `Session.user_id`, `Auth::user_id()` and `Ctx::user_id()`
+   are `Option<String>`, the axum `Auth.id` is `String` (`id()` is `&str`), `on_for` takes a `UserId` and
+   `Flags::active_for` any `Display` value. JSON built from them now has a string id.
+4. If Sanctum's `authenticate_session` is on, the lanes' API surfaces (Go `Sanctum` and `Api()`, Rust
+   `authenticate()` and `web_api`) accept the session cookie only from a `sanctum.stateful` `Referer` or `Origin`,
+   as Laravel's `api` group does. A lane route that stands in for a `web` route with `auth:sanctum` must use the web
+   group.
+5. Cache `put` with a ttl of zero removes the key (Go `Put`/`Add` with `ttl <= 0` too); use `forever` (Go
+   `Cache.Forever`, new).
+6. Queue workers now honour tries, `backoff`, `retryUntil`, `queue:pause` and maintenance mode (below). To work a
+   paused queue: Go `queue.Force = true`, Rust `.force()`.
+7. A canary on a route with several methods uses a new Redis key: run `laneshift:canary set` again for such a route.
+8. The response cache is skipped for more requests (any cookie, or a credential-looking header). Expect a lower hit
+   rate where browsers send cookies.
+9. `export-config`, `make:lane`, `contracts:test` and `contracts:generate` now refuse input they used to ignore.
+10. Releasing: tag `go/` and publish the `laneshift` crate first, then the adapters. `go/laravelgo` needs its own tag
+    (`go/laravelgo/vX.Y.Z`) after its `go.mod` requires the new `go/` tag, and `laneshift-laravel` must depend on the
+    new crate version.
+
+### Security
+
+Proxy:
+
+- The console and `/__laneshift/fallback` are closed without a token, also to local requests. `--console-local` (or
+  `LANESHIFT_CONSOLE_LOCAL=1`) lets local requests in; `laneshift:dev` sets it. `/__laneshift/fallback` now needs the
+  same access as the console.
+- Request headers with `_` in the name are no longer forwarded to any lane (nginx's default).
+- The response cache is skipped for a `GET`/`HEAD` with a body, and for a request with any cookie (analytics cookies
+  too) or a header whose name contains `auth`, `token`, `key`, `secret`, `session`, `credential`, `cookie`,
+  `signature`, `jwt`, `assertion`, `client-cert`, `remote-user`, `remote-email`, `forwarded-user` or
+  `forwarded-email`, unless the route's `vary` lists that header.
+- A route or pin for `GET` also matches `HEAD`, and `*` also matches a newline, in the proxy and in the generated
+  nginx, Apache, Caddy and Traefik files. A `GET` lane route must answer `HEAD`.
+
+Go and Rust:
+
+- `LANESHIFT_TRUSTED_PROXIES` (comma separated addresses or CIDRs, or `*` for the direct peer) names the proxies whose
+  `X-Forwarded-For` is read; it replaces the loopback default. `laneshift:compose` sets `*` on the lane services.
+- A session whose user is deleted or soft-deleted is a guest (lanes with a database; needs the new export).
+- Go `Api()`: on an unsafe method a session cookie counts only with CSRF proof.
+- Go CSRF check: `_token` (body, then query) is compared before the headers, so a wrong one is refused even with a right
+  `X-CSRF-TOKEN`. A form or JSON body is now read (up to 8MiB) before the handler runs.
+- Go `BearerToken`: `bearer` in any case, cut at the first comma, as Laravel. A token with an unreadable `expires_at`
+  is expired.
+- Rust: a token whose model is not `sanctum.user_model` no longer authenticates (`authenticate`, `router.web`).
+- Rust maintenance mode: a path with dot segments or an encoded slash never matches an `except` entry, and an error
+  reading the maintenance state answers 503 without the error text.
+- Where Sanctum's `authenticate_session` is on, a session cookie on an API request counts only from a stateful
+  frontend, so a stolen session cannot outlive a password change by leaving out `Origin` and `Referer`.
+- Rust: a lock with a zero ttl has no expiry, as in Laravel (it expired after 1 ms).
+- Validation is as strict as Laravel where it was looser (blank and required, including Unicode-only whitespace,
+  numeric, integer, regex, email including Go's, URL, UUID, dates). `validated()` no longer returns unlisted keys of
+  an array that has child rules.
+- Decryption and signed URLs accept only what Laravel accepts; odd `expires` values no longer mean "never expires".
+
+### Added
+
+- Lanes can be Laravel Rust or Laravel Go apps (tested with 0.4.0 of both): session adapters in the new
+  `laneshift-laravel` crate and `go/laravelgo` module. A lane sees PHP's login, and login, logout and session changes
+  made on the lane are written in PHP's format. A session write by name cannot change who is logged in.
+  [Docs](docs/features/laravel-frameworks.md).
+- A write API for the `redis` and `database` session drivers. Go: `SessionManager.Write`, `Destroy`, `DestroyOthers`,
+  `Session.Raw` and `ParseErrors`. Rust: `session_write`, `Session::raw` and `SessionCfg::serialization`.
+- A lane marked `'read_only_session' => true` cannot set the session or `XSRF-TOKEN` cookie through the proxy. The
+  generated nginx, Apache, Caddy and Traefik rules drop all of that lane's cookies.
+- Rust: `Session::load_by_id`, `Session::data` and `session::LOGIN_KEY`.
+- CI runs the Laravel lanes against SQLite, MySQL, MariaDB and PostgreSQL.
+
+### Fixed: matching Laravel
+
+Most were found by differential tests against Laravel 13 (`tests/parity`).
+
+- Sanctum's `authenticate_session` no longer turns the password check on for every request. It applies to stateful
+  API requests only, as in Laravel, so a password change no longer signs web sessions out of lanes while PHP keeps
+  them.
+- Of two uploaded files with the same field name, Go and Rust keep the last, as PHP does.
+- On Laravel 13 an unsafe request with `Sec-Fetch-Site: same-origin` needs no CSRF token, as in PHP; `allowSameSite`
+  and `originOnly` are honoured. This trusts the browser's header: any page or script on the same origin (and, with
+  `allowSameSite`, any sibling subdomain) can send writes without the token.
+- Cache numbers are stored and read as Laravel does; only numeric values are stored unserialized.
+- A feature flag that is neither a bool nor an array (a bare number or string) is off.
+- Go rate limiter: a decay of zero or less is kept as zero.
+- Signed URLs are built with a trimmed trailing slash and a re-encoded path and query.
+- Pagination: the path's trailing slash is trimmed, a `page`/`cursor` key in the query is not carried over (the page
+  comes last), and cursors are encoded and decoded as Laravel does.
+- Rust: using a Sanctum token also sets `updated_at`.
+
+Queue workers (Go and Rust) follow `queue:work`:
+
+- The job's `backoff` (or `delay`) and `retryUntil` are honoured, and `maxTries: 0` means unlimited.
+- A job already past its tries or its `retryUntil` is failed without running (Go used to run it, for example after a
+  worker crash with the default of one try).
+- A paused queue (`queue:pause`) is not worked, and no job is taken during maintenance. New Go fields: `Queue.Cache`,
+  `Queue.Maintenance` (set by `NewQueue`).
+- Pushed payloads carry `argsJson`, so empty arrays and big integers survive Redis; Rust also pushes `:notify`.
+
+Proxy and PHP:
+
+- The proxy does not serve or store response cache entries during maintenance.
+- A canary on a route with several methods uses the proxy's Redis key (methods sorted).
+- `Laneshift\Bridge\RunLaneJob` properties are `mixed`: a lane's job data may be a scalar or null. An app with its own
+  copy of the class should widen it too.
+- The proxy health check sends the host of `app.url`, so a lane that checks the host accepts it.
+
+### Fixed: developer tooling
+
+- `export-config` refuses what it ignored or crashed on: unknown keys in a route (`method`, `shadows`), `{param}` in a
+  config path or pin (use `*`), and wrong types (`routes`, `lanes`, `methods`, `lane`).
 - `laneshift:proxy caddy` writes `path_regexp` instead of `path`: matching is case-sensitive and `*` crosses `/`, as
   everywhere else. Run `php artisan laneshift:proxy caddy --write` again.
 - `export-config --path=` refuses a directory (it used to `chmod 0600` it) and says when the file cannot be written.
@@ -23,91 +131,21 @@ Tooling:
 - `models` names an unknown class or a missing table instead of crashing. `suggest` refuses a `--limit` below 1, a
   missing `--file` and a broken `suggest.ignore` regex; `flags --lanes=` refuses unknown lanes; `canary` takes the
   short key `list` prints; `LANESHIFT_HTTPS_HOSTS` may have spaces; `compose` prints the `LANESHIFT_PORT` URL.
-
-Proxy:
-
-- The console and `/__laneshift/fallback` are closed without a token, also to local requests. `--console-local` (or
-  `LANESHIFT_CONSOLE_LOCAL=1`) lets local requests in; `laneshift:dev` sets it. `/__laneshift/fallback` now needs the
-  same access as the console.
-- Request headers with `_` in the name are no longer forwarded to any lane (nginx's default).
-- The response cache is skipped for a `GET`/`HEAD` with a body, and for a request with any cookie (analytics cookies
-  too) or a header whose name contains `auth`, `token`, `key`, `secret`, `session`, `credential`, `cookie`,
-  `signature`, `jwt`, `assertion`, `client-cert`, `remote-user`, `remote-email`, `forwarded-user` or
-  `forwarded-email`, unless the route's `vary` lists that header. Expect a lower hit rate where browsers send cookies.
-- A route or pin for `GET` also matches `HEAD`, and `*` also matches a newline, in the proxy and in the generated
-  nginx, Apache, Caddy and Traefik files. A `GET` lane route must answer `HEAD`.
-
-Go and Rust:
-
-- `LANESHIFT_TRUSTED_PROXIES` (comma separated addresses or CIDRs, or `*` for the direct peer) names the proxies whose
-  `X-Forwarded-For` is read; it replaces the loopback default. `laneshift:compose` sets `*` on the lane services.
-- A session whose user is deleted or soft-deleted is a guest (lanes with a database; needs the new export).
-- On Laravel 13 an unsafe request with `Sec-Fetch-Site: same-origin` needs no CSRF token, as in PHP;
-  `allowSameSite` and `originOnly` are honoured. This trusts the browser's header: any page or script on the same
-  origin (and, with `allowSameSite`, any sibling subdomain) can send writes without the token.
-- Go `Api()`: on an unsafe method a session cookie counts only with CSRF proof.
-- Go CSRF check: `_token` (body, then query) is compared before the headers, so a wrong one is refused even with a right
-  `X-CSRF-TOKEN`. A form or JSON body is now read (up to 8MiB) before the handler runs.
-- Go `BearerToken`: `bearer` in any case, cut at the first comma, as Laravel. A token with an unreadable `expires_at`
-  is expired.
-- Rust: a token whose model is not `sanctum.user_model` no longer authenticates (`authenticate`, `router.web`).
-- Rust maintenance mode: a path with dot segments or an encoded slash never matches an `except` entry, and an error
-  reading the maintenance state answers 503 without the error text.
-
-Queue workers (Go and Rust) follow `queue:work`:
-
-- The job's `backoff` (or `delay`) and `retryUntil` are honoured, and `maxTries: 0` means unlimited.
-- A job already past its tries or its `retryUntil` is failed without running (Go used to run it, for example after a
-  worker crash with the default of one try).
-- A paused queue (`queue:pause`) is not worked, and no job is taken during maintenance. To work anyway: Go
-  `queue.Force = true`, Rust `.force()`. New Go fields: `Queue.Cache`, `Queue.Maintenance` (set by `NewQueue`).
-- Pushed payloads carry `argsJson`, so empty arrays and big integers survive Redis; Rust also pushes `:notify`.
-
-Proxy and PHP:
-
-- The proxy does not serve or store response cache entries during maintenance.
-- A canary on a route with several methods uses the proxy's Redis key (methods sorted). Run `laneshift:canary set`
-  again for such a route: state written under the old key is not read.
-- `Laneshift\Bridge\RunLaneJob` properties are `mixed`: a lane's job data may be a scalar or null. An app with its own
-  copy of the class should widen it too.
-
-Matching Laravel (found by differential tests against Laravel 13; `tests/parity`):
-
-- **Breaking (Rust):** user ids are strings, so UUIDs and ULIDs work: `Session.user_id`, `Auth::user_id()` and
-  `Ctx::user_id()` are `Option<String>`, the axum `Auth.id` is `String` (`id()` is `&str`). `on_for` takes a `UserId`
-  and `Flags::active_for` any `Display` value. JSON built from them now has a string id.
-- **Breaking:** cache `put` with a ttl of zero removes the key (Go `Put`/`Add` with `ttl <= 0` too); use `forever`
-  (Go `Cache.Forever`, new).
-- Cache numbers are stored and read as Laravel does; only numeric values are stored unserialized.
-- A feature flag that is neither a bool nor an array (a bare number or string) is off.
-- Security: a Rust lock with a zero ttl has no expiry, as in Laravel (it expired after 1 ms).
-- Go rate limiter: a decay of zero or less is kept as zero.
-- Security: validation is as strict as Laravel where it was looser (blank and required, including Unicode-only
-  whitespace, numeric, integer, regex, email including Go's, URL, UUID, dates).
-- Security: `validated()` no longer returns unlisted keys of an array that has child rules.
-- Security: decryption and signed URLs accept only what Laravel accepts; odd `expires` values no longer mean "never
-  expires". Signed URLs are built with a trimmed trailing slash and re-encoded path and query.
-- Pagination: the path's trailing slash is trimmed, a `page`/`cursor` key in the query is not carried over (the page
-  comes last), and cursors are encoded and decoded as Laravel does.
-- Rust: using a Sanctum token also sets `updated_at`.
-
-Laravel Rust and Go lanes:
-
-- **Breaking (Rust):** the crate is on `sqlx` 0.9, so it needs Rust 1.94 or newer. `ls.db()` returns a 0.9
-  `AnyPool`: move your app to `sqlx` 0.9, and wrap built SQL strings in `sqlx::AssertSqlSafe`. A crate that shares a
-  build with laneshift can now use SQLite through laravel-rust, and two dependency advisories are gone.
-- Lanes can be Laravel Rust or Laravel Go apps (tested with 0.4.0 of both): session adapters in the new
-  `laneshift-laravel` crate and `go/laravelgo` module. A lane sees PHP's login, and login, logout and session changes
-  made on the lane are written in PHP's format. [Docs](docs/features/laravel-frameworks.md).
-- New write API for the `redis` and `database` session drivers. Go: `SessionManager.Write`, `Destroy`,
-  `DestroyOthers`, `Session.Raw` and `ParseErrors`. Rust: `session_write`, `Session::raw` and
-  `SessionCfg::serialization`.
-- A lane marked `'read_only_session' => true` cannot set the session or `XSRF-TOKEN` cookie through the proxy. The
-  generated nginx, Apache, Caddy and Traefik rules drop all of that lane's cookies.
-- The proxy health check sends the host of `app.url`, so a lane that checks the host accepts it. Re-run
-  `laneshift:export-config`.
 - `laneshift:dev` also gives lanes `SERVER_HOST` and `SERVER_PORT`.
-- Rust: `Session::load_by_id`, `Session::data` and `session::LOGIN_KEY`.
+
+### Performance
+
+Figures were measured on the speed work before it was merged with the fixes above (Mac mini), not against 0.5.0 on the
+final tree.
+
+- Proxy: route and pin matching no longer allocates (12 allocations a request to 0), the `Server-Timing` header and
+  Redis replies are not copied (cache hit of 4 KiB: 38.4 to 12.5 KiB allocated; of 256 KiB: 1669 to 609 KiB).
+- Go: PHP serialization without `fmt` (a session payload: 54% faster), no value copy on a cache read, and cheaper
+  plain rate limit keys.
+- Rust: PHP serialization without a `String` per item (38% faster).
+- Go and Rust: `RateLimiter::hit` takes one Redis round trip instead of three (a throttled request on loopback Redis:
+  Go 37% faster, Rust 43% faster).
+- Request-path benchmarks for the proxy, Go and Rust.
 
 ## 0.5.0 - 2026-12-16
 
