@@ -51,6 +51,20 @@ impl Cache {
         Ok(r.is_some())
     }
 
+    /// The first three commands of Laravel's `RateLimiter::increment` (add timer, add counter, INCRBY), sent in one
+    /// round trip. Not MULTI: the same commands in the same order. Returns (counter was added, hits).
+    pub(crate) async fn add_add_increment(&self, timer: &str, until: i64, key: &str, ttl: Duration, by: i64) -> Result<(bool, i64)> {
+        let secs = ttl.as_secs_f64().ceil().max(1.0) as u64;
+        let key = self.key(key);
+        let (_, added, hits): (Option<String>, Option<String>, i64) = redis::pipe()
+            .cmd("SET").arg(self.key(timer)).arg(until).arg("EX").arg(secs).arg("NX")
+            .cmd("SET").arg(&key).arg(0).arg("EX").arg(secs).arg("NX")
+            .cmd("INCRBY").arg(&key).arg(by)
+            .query_async(&mut self.conn.clone())
+            .await?;
+        Ok((added.is_some(), hits))
+    }
+
     /// Laravel `Cache::increment` on the Redis store (`INCRBY`, creates the key without TTL if absent).
     pub async fn increment(&self, key: &str, by: i64) -> Result<i64> {
         Ok(redis::cmd("INCRBY").arg(self.key(key)).arg(by).query_async(&mut self.conn.clone()).await?)

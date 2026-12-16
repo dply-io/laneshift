@@ -100,9 +100,7 @@ impl RateLimiter {
     pub async fn increment(&self, key: &str, decay: Duration, amount: i64) -> Result<i64> {
         let key = clean_key(key);
         let timer = format!("{key}:timer");
-        self.cache.add(&timer, &Value::Int(now() + decay.as_secs() as i64), decay).await?;
-        let added = self.cache.add(&key, &Value::Int(0), decay).await?;
-        let hits = self.cache.increment(&key, amount).await?;
+        let (added, hits) = self.cache.add_add_increment(&timer, now() + decay.as_secs() as i64, &key, decay, amount).await?;
         if !added && hits == amount {
             self.cache.put(&key, &Value::Int(amount), decay).await?;
         }

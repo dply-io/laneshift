@@ -75,3 +75,21 @@ func TestPinKeepsRateLimitOfHiddenRule(t *testing.T) {
 		t.Errorf("got %+v", rt)
 	}
 }
+
+// The literal-prefix and front-controller shortcuts must answer exactly what the regexps would.
+func TestPinShortcutsAgreeWithRegexp(t *testing.T) {
+	globs := []string{"/livewire*/update", "/LiveWire*/preview-file/*", "/sign-in", "/kasse/*", "/café/*", "/a", "*/x"}
+	paths := []string{"", "/", "/a", "/A", "/livewire/update", "/LIVEWIRE-9/update", "/livewir", "/livewire-x/preview-file/1",
+		"/ſign-in", "/Kasse/1", "/CAFÉ/1", "/index.php", "/INDEX.PHP/x", "/index.phpx", "/index.ph", "/q/x"}
+	for _, path := range paths {
+		for _, g := range globs {
+			p := Pin{re: pinRegexp(g), lit: literalPrefix(g)}
+			if got, want := p.matches(path), p.re.MatchString(path); got != want {
+				t.Errorf("glob %q path %q: matches=%v regexp=%v", g, path, got, want)
+			}
+		}
+		if got, want := stripFrontController(path), frontController.ReplaceAllString(path, "/"); got != want {
+			t.Errorf("stripFrontController(%q) = %q, want %q", path, got, want)
+		}
+	}
+}

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha1"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -17,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unsafe"
 )
 
 // CacheCfg is the route option from ARCHITECTURE.md §22:
@@ -53,7 +53,7 @@ const (
 type cacheEntry struct {
 	Status     int         `json:"status"`
 	Headers    http.Header `json:"headers"`
-	BodyB64    string      `json:"body_b64"`
+	Body       []byte      `json:"body_b64"` // base64 in the JSON: encoding/json does both directions
 	FreshUntil int64       `json:"fresh_until,omitempty"`
 }
 
@@ -201,7 +201,7 @@ func (lm *Limiter) cacheLoad(ctx context.Context, key string) (*cacheEntry, erro
 	}
 	s, _ := v.(string)
 	var e cacheEntry
-	if err := json.Unmarshal([]byte(s), &e); err != nil || e.Status == 0 {
+	if err := json.Unmarshal(unsafe.Slice(unsafe.StringData(s), len(s)), &e); err != nil || e.Status == 0 {
 		return nil, nil // unreadable entry = miss
 	}
 	return &e, nil
@@ -226,11 +226,6 @@ var skipOnHit = map[string]bool{"Connection": true, "Keep-Alive": true, "Transfe
 	"Content-Length": true, "X-Laneshift-Request-Id": true, "X-Laneshift-Trace-Id": true, "X-Laneshift-Cache": true,
 	"X-Laneshift-Canary": true, "X-Accel-Buffering": true, "Date": true}
 
-func (e *cacheEntry) body() []byte {
-	b, _ := base64.StdEncoding.DecodeString(e.BodyB64)
-	return b
-}
-
 // serve writes the stored response. state is HIT or STALE.
 func (e *cacheEntry) serve(w http.ResponseWriter, r *http.Request, state string) {
 	h := w.Header()
@@ -240,7 +235,7 @@ func (e *cacheEntry) serve(w http.ResponseWriter, r *http.Request, state string)
 		}
 		h[http.CanonicalHeaderKey(k)] = append([]string(nil), vs...)
 	}
-	body := e.body()
+	body := e.Body
 	h.Set("Content-Length", strconv.Itoa(len(body)))
 	h.Set(cacheStateHdr, state)
 	w.WriteHeader(e.Status)
@@ -335,7 +330,7 @@ func (p *Proxy) down(ctx context.Context, cfg *Config) bool {
 func (p *Proxy) cacheOnResponse(c *cacheCall, rk string, resp *http.Response, tags []string) {
 	count := func(state string) { p.metrics.cache(rk, state) }
 	if c.stale != nil && resp.StatusCode >= 500 { // lane failed: serve what we kept
-		body := c.stale.body()
+		body := c.stale.Body
 		resp.StatusCode, resp.Status = c.stale.Status, strconv.Itoa(c.stale.Status)+" "+http.StatusText(c.stale.Status)
 		resp.Header = http.Header{}
 		for k, vs := range c.stale.Headers {
@@ -378,7 +373,10 @@ func (p *Proxy) cacheOnResponse(c *cacheCall, rk string, resp *http.Response, ta
 		return // a HEAD has no body to store
 	}
 	resp.Body = &teeBody{rc: resp.Body, onFinish: func(body []byte) {
-		e := &cacheEntry{Status: status, Headers: hdr, BodyB64: base64.StdEncoding.EncodeToString(body)}
+		if body == nil {
+			body = []byte{} // nil would be stored as null, not ""
+		}
+		e := &cacheEntry{Status: status, Headers: hdr, Body: body}
 		ttl := c.cfg.TTL
 		if c.cfg.Stale > 0 {
 			e.FreshUntil = time.Now().Unix() + int64(ttl)

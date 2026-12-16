@@ -1,5 +1,6 @@
 //! Minimal PHP `serialize` / `unserialize` — enough for Laravel sessions, cache values and queued commands.
 use crate::Error;
+use std::io::Write;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
@@ -94,22 +95,18 @@ pub fn serialize(v: &Value) -> Vec<u8> {
     o
 }
 
+// `write!` into the output, not through a `String` per item. Writing to a Vec cannot fail.
 fn ser(v: &Value, o: &mut Vec<u8>) {
-    let w = |o: &mut Vec<u8>, s: String| o.extend_from_slice(s.as_bytes());
     match v {
-        Value::Null => w(o, "N;".into()),
-        Value::Bool(b) => w(o, format!("b:{};", *b as u8)),
-        Value::Int(i) => w(o, format!("i:{i};")),
-        Value::Float(f) if f.is_nan() => w(o, "d:NAN;".into()),
-        Value::Float(f) if f.is_infinite() => w(o, format!("d:{}INF;", if *f < 0.0 { "-" } else { "" })),
-        Value::Float(f) => w(o, format!("d:{f};")),
-        Value::Str(b) => {
-            w(o, format!("s:{}:\"", b.len()));
-            o.extend_from_slice(b);
-            o.extend_from_slice(b"\";");
-        }
+        Value::Null => o.extend_from_slice(b"N;"),
+        Value::Bool(b) => _ = write!(o, "b:{};", *b as u8),
+        Value::Int(i) => _ = write!(o, "i:{i};"),
+        Value::Float(f) if f.is_nan() => o.extend_from_slice(b"d:NAN;"),
+        Value::Float(f) if f.is_infinite() => _ = write!(o, "d:{}INF;", if *f < 0.0 { "-" } else { "" }),
+        Value::Float(f) => _ = write!(o, "d:{f};"),
+        Value::Str(b) => ser_str(b, o),
         Value::Array(kv) => {
-            w(o, format!("a:{}:{{", kv.len()));
+            _ = write!(o, "a:{}:{{", kv.len());
             for (k, v) in kv {
                 ser(k, o);
                 ser(v, o);
@@ -117,14 +114,20 @@ fn ser(v: &Value, o: &mut Vec<u8>) {
             o.push(b'}');
         }
         Value::Object { class, props } => {
-            w(o, format!("O:{}:\"{}\":{}:{{", class.len(), class, props.len()));
+            _ = write!(o, "O:{}:\"{}\":{}:{{", class.len(), class, props.len());
             for (k, v) in props {
-                ser(&Value::str(k), o);
+                ser_str(k.as_bytes(), o);
                 ser(v, o);
             }
             o.push(b'}');
         }
     }
+}
+
+fn ser_str(b: &[u8], o: &mut Vec<u8>) {
+    _ = write!(o, "s:{}:\"", b.len());
+    o.extend_from_slice(b);
+    o.extend_from_slice(b"\";");
 }
 
 pub fn unserialize(data: &[u8]) -> Result<Value, Error> {
@@ -314,4 +317,23 @@ pub(crate) fn base64_strict(s: &str) -> Option<Vec<u8>> {
         return None;
     }
     b64_body(body)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn serialize_bytes() {
+        let v = Value::Array(vec![
+            (Value::Int(-5), Value::Null),
+            (Value::str("a\0"), Value::Bool(true)),
+            (Value::Int(1), Value::Float(1.5)),
+            (Value::Int(2), Value::Float(f64::NEG_INFINITY)),
+            (Value::Int(3), Value::Float(f64::NAN)),
+            (Value::Int(4), Value::Object { class: "Foo".into(), props: vec![("p".into(), Value::Int(i64::MIN))] }),
+        ]);
+        let want = "a:6:{i:-5;N;s:2:\"a\0\";b:1;i:1;d:1.5;i:2;d:-INF;i:3;d:NAN;i:4;O:3:\"Foo\":1:{s:1:\"p\";i:-9223372036854775808;}}";
+        assert_eq!(serialize(&v), want.as_bytes());
+    }
 }

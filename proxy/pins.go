@@ -15,8 +15,25 @@ import (
 type Pin struct {
 	Pattern string
 	re      *regexp.Regexp
+	lit     string          // the glob's literal start, checked before the regexp
 	Methods map[string]bool // empty = any
 	Reason  string
+}
+
+// matches is re.MatchString, skipping the regexp when the path cannot start the way the glob does.
+func (p *Pin) matches(path string) bool {
+	return len(path) >= len(p.lit) && strings.EqualFold(path[:len(p.lit)], p.lit) && p.re.MatchString(path)
+}
+
+// literalPrefix is the part of a glob before its first `*`, cut at the first byte whose case folding a byte-wise
+// compare could get wrong (non-ASCII, and k and s, which (?i) also matches as U+212A and U+017F).
+func literalPrefix(glob string) string {
+	for i := 0; i < len(glob); i++ {
+		if c := glob[i]; c == '*' || c >= 0x80 || strings.IndexByte("kKsS", c) >= 0 {
+			return glob[:i]
+		}
+	}
+	return glob
 }
 
 // authPattern: login, logout, registration and password routes of Laravel apps. No lane may log anyone
@@ -38,7 +55,7 @@ var builtinPins = []string{
 func builtinPinList() []Pin {
 	out := []Pin{{Pattern: "auth", re: regexp.MustCompile(authPattern), Reason: "auth"}}
 	for _, g := range builtinPins {
-		out = append(out, Pin{Pattern: g, re: pinRegexp(g), Reason: "livewire"})
+		out = append(out, Pin{Pattern: g, re: pinRegexp(g), lit: literalPrefix(g), Reason: "livewire"})
 	}
 	return out
 }
@@ -66,7 +83,7 @@ func parsePins(data []byte) ([]Pin, error) {
 		if !strings.HasPrefix(p.Path, "/") {
 			return nil, errors.New("pins: every path must start with /")
 		}
-		pin := Pin{Pattern: p.Path, re: pinRegexp(p.Path), Methods: map[string]bool{}, Reason: p.Reason}
+		pin := Pin{Pattern: p.Path, re: pinRegexp(p.Path), lit: literalPrefix(p.Path), Methods: map[string]bool{}, Reason: p.Reason}
 		if pin.Reason == "" {
 			pin.Reason = "livewire"
 		}
@@ -80,13 +97,29 @@ func parsePins(data []byte) ([]Pin, error) {
 
 var frontController = regexp.MustCompile(`(?i)^/index\.php(/|$)`)
 
+// stripFrontController is frontController.ReplaceAllString(p, "/") without running the regexp on every request.
+func stripFrontController(p string) string {
+	if len(p) < len("/index.php") || !strings.EqualFold(p[:len("/index.php")], "/index.php") {
+		return p
+	}
+	return frontController.ReplaceAllString(p, "/")
+}
+
+// cleanRooted is path.Clean("/"+p); a path that already starts with `/` is cleaned as is, which does not allocate.
+func cleanRooted(p string) string {
+	if strings.HasPrefix(p, "/") {
+		return path.Clean(p)
+	}
+	return path.Clean("/" + p)
+}
+
 // match is Match, plus the rate limit of the route PHP would resolve a dirty path to (`//export/x`,
 // `/index.php/export/x`): spelling the path differently must not drop or loosen a limit. Limits that count in the
 // same bucket merge into the stricter one; differently named ones are both enforced (Limit and Also). Sets them even
 // when ok is false.
 func (c *Config) match(method, urlPath string) (Route, bool) {
 	rt, ok := c.Match(method, urlPath)
-	clean := path.Clean(frontController.ReplaceAllString(path.Clean("/"+urlPath), "/"))
+	clean := path.Clean(stripFrontController(cleanRooted(urlPath)))
 	if clean == urlPath {
 		return rt, ok
 	}
@@ -116,12 +149,12 @@ func (c *Config) match(method, urlPath string) (Route, bool) {
 // path as sent, as cleaned (`//login`, `/x/../login`) and without `/index.php` or a `.format`, since PHP's router
 // may resolve any of them.
 func (c *Config) MatchPinned(method, urlPath string) (Route, bool) {
-	clean := path.Clean("/" + urlPath)
-	bare := frontController.ReplaceAllString(clean, "/")
+	clean := cleanRooted(urlPath)
+	bare := stripFrontController(clean)
 	bare = path.Clean(strings.TrimSuffix(bare, path.Ext(bare)))
 	for _, p := range c.Pins {
 		if allowsMethod(p.Methods, method) &&
-			(p.re.MatchString(urlPath) || (clean != urlPath && p.re.MatchString(clean)) || (bare != clean && p.re.MatchString(bare))) {
+			(p.matches(urlPath) || (clean != urlPath && p.matches(clean)) || (bare != clean && p.matches(bare))) {
 			pinned := Route{Pattern: p.Pattern, Lane: "php", Pinned: p.Reason, Guarded: true}
 			rt, _ := c.match(method, urlPath) // the hidden rule's rate limit still applies (§30)
 			pinned.Limit, pinned.Also = rt.Limit, rt.Also

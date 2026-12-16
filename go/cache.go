@@ -41,7 +41,9 @@ func NewCacheFromConfig(rdb redis.Cmdable, cfg *Config) *Cache {
 
 // isNumeric is PHP's is_numeric && is_finite on a string: what Laravel stores unserialized.
 func isNumeric(s string) bool {
-	if !phpNumericRe.MatchString(s) {
+	// A serialized value (`s:1:..`, `N;`) is no number: say so without the regexp, every one read from the cache
+	// gets here.
+	if len(s) > 1 && (s[1] == ':' || s[1] == ';') || !phpNumericRe.MatchString(s) {
 		return false
 	}
 	f, err := strconv.ParseFloat(strings.Trim(s, " \t\n\r\x0B\x0C"), 64)

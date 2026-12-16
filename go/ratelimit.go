@@ -5,6 +5,7 @@ import (
 	"crypto/md5"
 	"crypto/sha1"
 	"encoding/hex"
+	"math"
 	"net"
 	"net/http"
 	"regexp"
@@ -39,6 +40,9 @@ var entityName = regexp.MustCompile(`(?i)&([a-z])[a-z]+;`)
 // CleanKey is RateLimiter::cleanRateLimiterKey:
 // preg_replace('/&([a-z])[a-z]+;/i', '$1', htmlentities($key)).
 func CleanKey(key string) string {
+	if plainKey(key) { // md5 and sha1 signatures: nothing to encode, so nothing to strip
+		return key
+	}
 	var sb strings.Builder
 	for i := 0; i < len(key); {
 		r, n := utf8.DecodeRuneInString(key[i:])
@@ -55,6 +59,16 @@ func CleanKey(key string) string {
 		i += n
 	}
 	return entityName.ReplaceAllString(sb.String(), "$1")
+}
+
+// plainKey reports a key that htmlentities leaves as it is and that holds no `&`: ASCII without &<>"'.
+func plainKey(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c >= utf8.RuneSelf || c == '&' || c == '<' || c == '>' || c == '"' || c == '\'' {
+			return false
+		}
+	}
+	return true
 }
 
 // decaySecs keeps decay to whole seconds as Laravel has them: <= 0 stays 0 (nothing is kept).
@@ -78,17 +92,18 @@ func (l *RateLimiter) Hit(ctx context.Context, key string, decay time.Duration) 
 func (l *RateLimiter) Increment(ctx context.Context, key string, decay time.Duration, amount int64) (int64, error) {
 	key = CleanKey(key)
 	decay = decaySecs(decay)
-	if _, err := l.Cache.Add(ctx, key+":timer", l.now().Add(decay).Unix(), decay); err != nil {
+	// One round trip for the three commands Laravel sends one after another. Not MULTI: the same commands,
+	// in the same order, with nothing made atomic that was not.
+	ttl := time.Duration(math.Floor(decay.Seconds())) * time.Second // as Add and Put round it
+	name := l.Cache.Prefix + key
+	pipe := l.Cache.rdb.Pipeline()
+	pipe.SetNX(ctx, name+":timer", strconv.FormatInt(l.now().Add(decay).Unix(), 10), ttl)
+	add := pipe.SetNX(ctx, name, "0", ttl)
+	incr := pipe.IncrBy(ctx, name, amount)
+	if _, err := pipe.Exec(ctx); err != nil {
 		return 0, err
 	}
-	added, err := l.Cache.Add(ctx, key, 0, decay)
-	if err != nil {
-		return 0, err
-	}
-	hits, err := l.Cache.Increment(ctx, key, amount)
-	if err != nil {
-		return 0, err
-	}
+	added, hits := add.Val(), incr.Val()
 	if !added && hits == amount {
 		if err := l.Cache.Put(ctx, key, amount, decay); err != nil {
 			return 0, err
