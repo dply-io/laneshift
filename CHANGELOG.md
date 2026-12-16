@@ -9,7 +9,8 @@ Read these before upgrading; several are behaviour changes.
 1. Re-run `laneshift:export-config`, `laneshift:proxy` and `laneshift:compose`. Upgrade the lanes and the export
    together: Sanctum's password check is exported under a new key.
 2. **Rust:** the crate is on `sqlx` 0.9 and needs Rust 1.94 or newer. `ls.db()` returns a 0.9 `AnyPool`: move your app
-   to `sqlx` 0.9 and wrap built SQL strings in `sqlx::AssertSqlSafe`.
+   to `sqlx` 0.9 and wrap built SQL strings in `sqlx::AssertSqlSafe`. The
+   `laneshift-laravel` adapter needs what `laravel-rust` 0.4 needs, currently Rust 1.99.
 3. **Rust:** user ids are strings, so UUIDs and ULIDs work. `Session.user_id`, `Auth::user_id()` and `Ctx::user_id()`
    are `Option<String>`, the axum `Auth.id` is `String` (`id()` is `&str`), `on_for` takes a `UserId` and
    `Flags::active_for` any `Display` value. JSON built from them now has a string id.
