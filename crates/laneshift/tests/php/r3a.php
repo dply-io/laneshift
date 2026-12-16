@@ -82,12 +82,13 @@ case 'validate': // cases: [{input, rules}] against the real validator (+ sqlite
 case 'paginate':
     $r = Request::create('/api/products?page=3');
     $items = $a['items'];
-    $o = ['path' => $a['path'], 'query' => $a['query'] ?? []];
+    $o = ['path' => $a['path']];
     $p = match ($a['kind']) {
         'length' => new LengthAwarePaginator($items, $a['total'], $a['per_page'], $a['page'], $o),
         'simple' => new Paginator($items, $a['per_page'], $a['page'], $o),
         'cursor' => new CursorPaginator($items, $a['per_page'], isset($a['cursor']) ? Cursor::fromEncoded($a['cursor']) : null, $o + ['parameters' => $a['columns']]),
     };
+    $p->appends($a['query'] ?? []); // as withQueryString(): the page/cursor key itself is never carried
     out(JsonResource::collection($p)->toResponse($r)->getData(true));
     echo "\n", JsonResource::collection($p)->toResponse($r)->getContent();
     break;

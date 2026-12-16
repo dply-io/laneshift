@@ -269,7 +269,7 @@ func TestCacheSharedWithLaravel(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Put(ctx, "n_from_go", 99, time.Minute)
-	c.Put(ctx, "list_from_go", []any{"a", int64(2)}, 0)
+	c.Forever(ctx, "list_from_go", []any{"a", int64(2)})
 	if got := php(t, with(map[string]any{"op": "cache_get", "key": "from_go"}))["value"]; got != "bonjour" {
 		t.Fatalf("laravel read: %v", got)
 	}

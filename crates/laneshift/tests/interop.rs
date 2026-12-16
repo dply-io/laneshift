@@ -43,7 +43,7 @@ async fn redis_session_user_and_csrf() {
 
     let s = Session::load(&l, &h).await.unwrap();
     assert!(s.exists);
-    assert_eq!((s.id.as_str(), s.user_id, s.csrf_token.as_deref()), (SID, Some(42), Some("csrf-123")));
+    assert_eq!((s.id.as_str(), s.user_id.as_deref(), s.csrf_token.as_deref()), (SID, Some("42"), Some("csrf-123")));
     assert_eq!(s.get("flash").unwrap().to_json(), json!({"a": 1, "b": [true, null, 1.5]}));
 
     assert!(verify_csrf(&l, &headers(&[("x-csrf-token", "csrf-123")]), None, &s));
@@ -86,7 +86,7 @@ async fn database_session() {
     let h = headers(&[("cookie", &format!("laravel_session={}", cookie.as_str().unwrap()))]);
     let s = Session::load(&l, &h).await.unwrap();
     assert!(s.exists);
-    assert_eq!((s.user_id, s.csrf_token.as_deref()), (Some(9), Some("db-csrf")));
+    assert_eq!((s.user_id.as_deref(), s.csrf_token.as_deref()), (Some("9"), Some("db-csrf")));
     // expired
     sqlx::query("UPDATE sessions SET last_activity = 1").execute(l.db().unwrap()).await.unwrap();
     assert!(!Session::load(&l, &h).await.unwrap().exists);
@@ -100,7 +100,7 @@ async fn json_serialized_sessions() {
     let id = "jsonjsonjs9876543210jsonjsonjs9876543210";
     let cookie = php("session_redis", json!({"key": KEY, "cache_prefix": l.config().cache.prefix, "id": id, "csrf": "j", "user": 42, "serialization": "json"}));
     let s = Session::load(&l, &headers(&[("cookie", &format!("laravel_session={}", cookie.as_str().unwrap()))])).await.unwrap();
-    assert_eq!((s.user_id, s.csrf_token.as_deref()), (Some(42), Some("j")));
+    assert_eq!((s.user_id.as_deref(), s.csrf_token.as_deref()), (Some("42"), Some("j")));
     assert_eq!(s.get("flash").unwrap().to_json(), json!({"a": 1, "b": [true, null, 1.5]}));
     l.cache().unwrap().forget(id).await.unwrap();
 
@@ -111,7 +111,7 @@ async fn json_serialized_sessions() {
         .execute(l.db().unwrap()).await.unwrap();
     let cookie = php("session_db", json!({"key": KEY, "db": path, "id": SID, "csrf": "j-db", "user": 9, "serialization": "json"}));
     let s = Session::load(&l, &headers(&[("cookie", &format!("laravel_session={}", cookie.as_str().unwrap()))])).await.unwrap();
-    assert_eq!((s.user_id, s.csrf_token.as_deref()), (Some(9), Some("j-db")));
+    assert_eq!((s.user_id.as_deref(), s.csrf_token.as_deref()), (Some("9"), Some("j-db")));
     let _ = std::fs::remove_file(path);
 }
 
@@ -124,7 +124,7 @@ async fn exported_databases_split_sessions_cache_and_locks() {
     let id = "splitsplit9876543210splitsplit9876543210";
     let cookie = php("session_redis", json!({"redis": db(12), "key": KEY, "cache_prefix": prefix, "id": id, "csrf": "t", "user": 3}));
     let s = Session::load(&l, &headers(&[("cookie", &format!("laravel_session={}", cookie.as_str().unwrap()))])).await.unwrap();
-    assert_eq!(s.user_id, Some(3));
+    assert_eq!(s.user_id.as_deref(), Some("3"));
 
     php("cache_put", json!({"redis": db(14), "cache_prefix": prefix, "k": "from-php", "v": "hi"}));
     let c = l.cache().unwrap();

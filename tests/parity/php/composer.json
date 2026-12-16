@@ -1,0 +1,9 @@
+{
+    "name": "laneshift/parity-oracle",
+    "description": "Real Laravel 13.48: the oracle for the Go and Rust parity tests.",
+    "require": {
+        "laravel/framework": "13.48.*",
+        "laravel/pennant": "^1.0"
+    },
+    "config": { "allow-plugins": false, "sort-packages": true }
+}

@@ -56,6 +56,7 @@ it('validates and exports canary and cache options', function () {
 
 it('keeps the canary route key stable: md5 of METHODS|path', function () {
     expect(Canary::routeKey(['path' => '/api/v2/*', 'methods' => ['get', 'POST']]))->toBe(md5('GET,POST|/api/v2/*'))
+        ->and(Canary::routeKey(['path' => '/a', 'methods' => ['post', 'GET', 'get']]))->toBe(md5('GET,POST|/a')) // as the proxy
         ->and(Canary::routeKey(['path' => '/a']))->toBe(md5('|/a'));
 });
 

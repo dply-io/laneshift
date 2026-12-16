@@ -45,7 +45,7 @@ async fn read_age_and_write_like_laravel() {
             let c = case(driver, serialization, encrypt, cipher).await;
             let h = headers(&[("cookie", &c.cookies)]);
             let s = Session::load(&c.ls, &h).await.unwrap();
-            assert_eq!((s.exists, s.user_id, s.csrf_token.as_deref()), (true, Some(7), Some("tok")), "{what}");
+            assert_eq!((s.exists, s.user_id.as_deref(), s.csrf_token.as_deref()), (true, Some("7"), Some("tok")), "{what}");
             assert_eq!(s.get("status").and_then(|v| v.as_str()), Some("saved"), "{what}");
 
             // the lane's request: age the flash data, then flash its own for the next one

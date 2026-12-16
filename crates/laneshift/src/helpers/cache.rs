@@ -94,9 +94,9 @@ impl Store {
         }
         Ok(v)
     }
-    /// No expiry (10 years; Laravel's Redis `forever` is a plain SET, ours stays inside `SETEX`).
+    /// No expiry, like `Cache::forever`.
     pub async fn forever<T: Serialize>(&self, key: &str, value: &T) -> Result<()> {
-        self.put(key, value, 10 * 365 * 86400).await
+        self.raw()?.forever(key, &pack(value)?).await
     }
     /// raw: `remember` with a huge TTL
     pub async fn remember_forever<T, F, Fut>(&self, key: &str, f: F) -> Result<T>

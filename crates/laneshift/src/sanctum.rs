@@ -39,10 +39,10 @@ pub enum Auth {
 }
 
 impl Auth {
-    pub fn user_id(&self) -> Option<i64> {
+    pub fn user_id(&self) -> Option<String> {
         match self {
-            Auth::Session(s) => s.user_id,
-            Auth::Token(t) => t.user_id,
+            Auth::Session(s) => s.user_id.clone(),
+            Auth::Token(t) => t.user_id.map(|i| i.to_string()),
             Auth::Guest => None,
         }
     }
@@ -140,8 +140,9 @@ pub async fn find_token(ls: &Laneshift, bearer: &str) -> Result<Option<AccessTok
     }
     let token = AccessToken { id, tokenable_type, tokenable_id, user_id, name: row.try_get(3)?, abilities };
     if cfg.track_last_used_at {
-        let q = format!("UPDATE {} SET last_used_at = {} WHERE id = {}", cfg.table, ts(ls, 1), ls.ph(2));
-        sqlx::query(&q).bind(now).bind(id).execute(pool).await?;
+        // `forceFill(['last_used_at' => now()])->save()` bumps updated_at too
+        let q = format!("UPDATE {} SET last_used_at = {}, updated_at = {} WHERE id = {}", cfg.table, ts(ls, 1), ts(ls, 2), ls.ph(3));
+        sqlx::query(&q).bind(now.clone()).bind(now).bind(id).execute(pool).await?;
     }
     Ok(Some(token))
 }

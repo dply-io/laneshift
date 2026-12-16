@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -108,11 +109,75 @@ func (s *Signed) make(rawURL string, expiresAt time.Time, relative bool) string 
 		params = append(params, qparam{"expires", strconv.FormatInt(expiresAt.Unix(), 10)})
 	}
 	sort.SliceStable(params, func(i, j int) bool { return params[i].k < params[j].k })
+	base = encodeRoutePath(base)
 	if relative {
 		base = pathOf(base)
+		if base != "/" {
+			base = strings.TrimRight(base, "/")
+		}
+	} else {
+		base = strings.TrimRight(base, "/") // route() trims it, and verification does too
 	}
 	sig := signHex(s.keys[0], joinQuery(base, params))
 	return joinQuery(base, append(params, qparam{"signature", sig}))
+}
+
+// encodeRoutePath escapes a path as Laravel's RouteUrlGenerator does: rawurlencode, then the
+// reserved characters in its dontEncode list are put back.
+func encodeRoutePath(u string) string {
+	start := 0
+	if i := strings.Index(u, "://"); i >= 0 {
+		j := strings.IndexByte(u[i+3:], '/')
+		if j < 0 {
+			return u
+		}
+		start = i + 3 + j
+	}
+	const keep = "-_.~/@:;,=+!*|?&#%"
+	var b strings.Builder
+	b.WriteString(u[:start])
+	for _, c := range []byte(u[start:]) {
+		if isBase64Char(c) && c != '+' || strings.IndexByte(keep, c) >= 0 {
+			b.WriteByte(c)
+		} else {
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+	}
+	return b.String()
+}
+
+// requestRoot lowercases scheme and host and drops the scheme's default port, as Symfony's
+// getSchemeAndHttpHost does.
+func requestRoot(base string) string {
+	scheme, rest, ok := strings.Cut(base, "://")
+	if !ok {
+		return base
+	}
+	host, path := rest, ""
+	if i := strings.IndexByte(rest, '/'); i >= 0 {
+		host, path = rest[:i], rest[i:]
+	}
+	scheme, host = strings.ToLower(scheme), strings.ToLower(host)
+	switch scheme {
+	case "http":
+		host = strings.TrimSuffix(host, ":80")
+	case "https":
+		host = strings.TrimSuffix(host, ":443")
+	}
+	return scheme + "://" + host + path
+}
+
+// phpExpired is Laravel's `$expires && now > $expires`: PHP compares a numeric string as a
+// number and any other string as text.
+func phpExpired(expires string, now int64) bool {
+	if expires == "" || expires == "0" {
+		return false
+	}
+	if phpNumericRe.MatchString(expires) {
+		n, _ := strconv.ParseFloat(strings.Trim(expires, " \t\n\r\x0B\x0C"), 64)
+		return float64(now) > n
+	}
+	return strconv.FormatInt(now, 10) > expires
 }
 
 // pathOf drops scheme and host from an absolute URL.
@@ -179,19 +244,24 @@ func (s *Signed) verify(requestURL string, ignore []string, relative bool) error
 	base, query, _ := strings.Cut(requestURL, "?")
 	var kept []string
 	signature, hasSig := "", false
-	expires := ""
+	expires, expiresArray := "", false
 	for _, part := range strings.Split(query, "&") {
 		name, val, _ := strings.Cut(part, "=")
 		uname, _ := url.QueryUnescape(name)
-		if uname == "signature" {
-			signature, _ = url.QueryUnescape(val) // PHP: the last duplicate wins
+		// PHP reads the value by its decoded name (the last duplicate wins), but leaves only the
+		// literally spelled "signature" out of the signed text.
+		switch {
+		case uname == "signature":
+			signature, _ = url.QueryUnescape(val)
 			hasSig = true
-			continue
-		}
-		if uname == "expires" {
+		case strings.HasPrefix(uname, "signature["):
+			hasSig = false // an array is not a signature
+		case uname == "expires":
 			expires, _ = url.QueryUnescape(val)
+		case strings.HasPrefix(uname, "expires["):
+			expiresArray = true
 		}
-		if containsStr(ignore, name) {
+		if name == "signature" || containsStr(ignore, name) {
 			continue
 		}
 		kept = append(kept, part)
@@ -202,7 +272,7 @@ func (s *Signed) verify(requestURL string, ignore []string, relative bool) error
 	if relative {
 		base = pathOf(base)
 	} else {
-		base = strings.TrimRight(base, "/")
+		base = strings.TrimRight(requestRoot(base), "/")
 		if !strings.Contains(base, "://") {
 			return SignedInvalid
 		}
@@ -217,11 +287,11 @@ func (s *Signed) verify(requestURL string, ignore []string, relative bool) error
 	if !ok {
 		return SignedInvalid
 	}
-	if expires != "" && expires != "0" {
-		// PHP: `time() > $expires`; a non-numeric value never counts as expired.
-		if n, err := strconv.ParseInt(expires, 10, 64); err == nil && s.now().Unix() > n {
-			return SignedExpired
-		}
+	if expiresArray {
+		return SignedInvalid
+	}
+	if phpExpired(expires, s.now().Unix()) {
+		return SignedExpired
 	}
 	return nil
 }

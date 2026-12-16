@@ -244,6 +244,7 @@ func TestQueueReservedJobReappearsAfterRetryAfter(t *testing.T) {
 	ctx := context.Background()
 	q := newTestQueue(nil)
 	q.RetryAfter = time.Second
+	q.Tries = 2 // as in Laravel, a job past its tries is failed, not run again
 	q.Push(ctx, "lanes", "Crash", "crash", 1, 0)
 	// simulate a worker that reserved the job then died: reserve via a handler that never acks
 	k := "app-database-queues:lanes"

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -88,6 +89,9 @@ func main() {
 		p.RedisPrefix = &v
 	}
 	p.Force = *force
+	if p.DownFile = os.Getenv("LANESHIFT_DOWN_FILE"); p.DownFile == "" { // storage/laneshift/config.json -> storage/framework/down
+		p.DownFile = filepath.Join(filepath.Dir(filepath.Dir(*cfgPath)), "framework", "down")
+	}
 	if err := p.checkFallback(cfg, fallbackStartupWait); err != nil {
 		log.Fatalf("%v", err)
 	}

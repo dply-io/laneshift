@@ -35,6 +35,7 @@ type Proxy struct {
 	RedisPrefix  *string // overrides the exported redis.prefix
 	ConsoleToken string  // overrides console.token in the config
 	ConsoleLocal bool    // without a token, let local requests into the console (laneshift:dev)
+	DownFile     string  // storage/framework/down: while it exists the response cache is left alone
 
 	metrics  *Metrics
 	canaries sync.Map // route key -> *canaryTracker
@@ -228,7 +229,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var cc *cacheCall
-	if matched && route.Cache != nil {
+	if matched && route.Cache != nil && !p.down(r.Context(), cfg) {
 		var hit *cacheEntry
 		cc, hit = p.cacheLookup(cfg, route, r, laneName)
 		if hit != nil {

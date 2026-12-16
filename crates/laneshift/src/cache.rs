@@ -23,14 +23,28 @@ impl Cache {
         raw.map(|r| decode(&r)).transpose()
     }
 
+    /// Store for `ttl`. As in Laravel, a zero `ttl` removes the key; use [`Cache::forever`] to keep it.
     pub async fn put(&self, key: &str, value: &Value, ttl: Duration) -> Result<()> {
+        if ttl.is_zero() {
+            self.forget(key).await?;
+            return Ok(());
+        }
         let secs = ttl.as_secs_f64().ceil().max(1.0) as u64;
         redis::cmd("SETEX").arg(self.key(key)).arg(secs).arg(encode(value)).query_async::<()>(&mut self.conn.clone()).await?;
         Ok(())
     }
 
-    /// Laravel `Cache::add`: store only if the key is absent. True if stored.
+    /// Laravel `Cache::forever`: a plain `SET`, no expiry.
+    pub async fn forever(&self, key: &str, value: &Value) -> Result<()> {
+        redis::cmd("SET").arg(self.key(key)).arg(encode(value)).query_async::<()>(&mut self.conn.clone()).await?;
+        Ok(())
+    }
+
+    /// Laravel `Cache::add`: store only if the key is absent. True if stored. A zero `ttl` stores nothing.
     pub async fn add(&self, key: &str, value: &Value, ttl: Duration) -> Result<bool> {
+        if ttl.is_zero() {
+            return Ok(false);
+        }
         let secs = ttl.as_secs_f64().ceil().max(1.0) as u64;
         let r: Option<String> =
             redis::cmd("SET").arg(self.key(key)).arg(encode(value)).arg("EX").arg(secs).arg("NX").query_async(&mut self.conn.clone()).await?;
@@ -61,25 +75,26 @@ impl Cache {
     }
 }
 
-/// Laravel stores finite numbers raw and everything else serialized.
+/// Laravel stores finite numbers, numeric strings included, raw and everything else serialized.
 fn encode(v: &Value) -> Vec<u8> {
     match v {
         Value::Int(i) => i.to_string().into_bytes(),
-        Value::Float(f) if f.is_finite() => f.to_string().into_bytes(),
+        Value::Float(f) if f.is_finite() => php::float_string(*f).into_bytes(),
+        Value::Str(b) if std::str::from_utf8(b).is_ok_and(php::is_numeric) => b.clone(),
         _ => php::serialize(v),
     }
 }
 
+/// PHP reads a raw number back as the string; give a number only when it says the same thing.
 fn decode(raw: &[u8]) -> Result<Value> {
-    if let Some(s) = std::str::from_utf8(raw).ok().filter(|s| !s.is_empty()) {
-        if let Ok(i) = s.parse::<i64>() {
+    if let Some(s) = std::str::from_utf8(raw).ok().filter(|s| php::is_numeric(s)) {
+        if let Some(i) = s.parse::<i64>().ok().filter(|i| i.to_string() == s) {
             return Ok(Value::Int(i));
         }
-        if !s.contains(|c: char| c.is_alphabetic() && c != 'e' && c != 'E') {
-            if let Ok(f) = s.parse::<f64>() {
-                return Ok(Value::Float(f));
-            }
+        if let Some(f) = s.parse::<f64>().ok().filter(|f| s.contains('.') && !s.contains('E') && php::float_string(*f) == s) {
+            return Ok(Value::Float(f));
         }
+        return Ok(Value::str(s));
     }
     php::unserialize(raw)
 }
@@ -102,14 +117,13 @@ impl Lock {
         let key = cache.key(name);
         // Laravel's `lock_connection`, which a stock app sets to `default` rather than the cache's
         let mut conn = cache.ls.lock_redis()?;
-        let ok: Option<String> = redis::cmd("SET")
-            .arg(&key)
-            .arg(&owner)
-            .arg("NX")
-            .arg("PX")
-            .arg(ttl.as_millis().max(1) as u64)
-            .query_async(&mut conn)
-            .await?;
+        let mut set = redis::cmd("SET");
+        set.arg(&key).arg(&owner).arg("NX");
+        // a zero ttl is a lock that does not expire, as `Cache::lock($name)` is
+        if !ttl.is_zero() {
+            set.arg("PX").arg(ttl.as_millis().max(1) as u64);
+        }
+        let ok: Option<String> = set.query_async(&mut conn).await?;
         Ok(ok.map(|_| Guard { conn, key, owner }))
     }
 }

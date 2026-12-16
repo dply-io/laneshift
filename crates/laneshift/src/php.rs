@@ -223,3 +223,95 @@ impl P<'_> {
         }
     }
 }
+
+// ---- PHP semantics the lanes must share with Laravel ----
+
+/// PHP's `trim()`: ASCII blanks and NUL only, so a no-break space is content.
+pub(crate) fn trim(s: &str) -> &str {
+    s.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0B'])
+}
+
+/// PHP's `is_numeric && is_finite` on a string.
+pub(crate) fn is_numeric(s: &str) -> bool {
+    static NUMERIC: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"^[ \t\n\r\x0B\x0C]*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?[ \t\n\r\x0B\x0C]*$").unwrap()
+    });
+    NUMERIC.is_match(s) && s.trim().parse::<f64>().is_ok_and(f64::is_finite)
+}
+
+/// PHP's `(string)` of a float (precision 14).
+pub(crate) fn float_string(f: f64) -> String {
+    if f.is_nan() {
+        return "NAN".into();
+    }
+    if f.is_infinite() {
+        return if f < 0.0 { "-INF" } else { "INF" }.into();
+    }
+    if f == 0.0 {
+        return if f.is_sign_negative() { "-0" } else { "0" }.into();
+    }
+    let sci = format!("{f:.13e}");
+    let (mant, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
+    let exp: i32 = exp.parse().unwrap_or(0);
+    let zeros = |s: String| if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s };
+    if !(-4..14).contains(&exp) {
+        let mut m = zeros(mant.to_string());
+        if !m.contains('.') {
+            m.push_str(".0");
+        }
+        return format!("{m}E{exp:+}");
+    }
+    zeros(format!("{f:.*}", (13 - exp).max(0) as usize))
+}
+
+fn b64_char(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || c == b'+' || c == b'/'
+}
+
+fn b64_body(body: &[u8]) -> Option<Vec<u8>> {
+    use base64::{alphabet, engine, Engine};
+    const LAX: engine::GeneralPurpose = engine::GeneralPurpose::new(
+        &alphabet::STANDARD,
+        engine::GeneralPurposeConfig::new().with_decode_padding_mode(engine::DecodePaddingMode::Indifferent).with_decode_allow_trailing_bits(true),
+    );
+    LAX.decode(body).ok()
+}
+
+/// PHP `json_encode` default flags: `/` -> `\/`, non-ASCII -> `\uXXXX`.
+pub(crate) fn json_encode(v: &serde_json::Value) -> String {
+    let s = serde_json::to_string(v).expect("json value");
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '/' => out.push_str("\\/"),
+            c if c.is_ascii() => out.push(c),
+            c => {
+                let mut b = [0u16; 2];
+                for u in c.encode_utf16(&mut b) {
+                    out.push_str(&format!("\\u{:04x}", u));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `base64_decode($s)`: anything outside the alphabet (padding too) is skipped.
+pub(crate) fn base64(s: &str) -> Vec<u8> {
+    let mut b: Vec<u8> = s.bytes().filter(|c| b64_char(*c)).collect();
+    if b.len() % 4 == 1 {
+        b.pop();
+    }
+    b64_body(&b).unwrap_or_default()
+}
+
+/// `base64_decode($s, true)`: blanks are skipped, padding is optional but must be right when present.
+pub(crate) fn base64_strict(s: &str) -> Option<Vec<u8>> {
+    let b: Vec<u8> = s.bytes().filter(|c| !matches!(c, b' ' | b'\t' | b'\r' | b'\n')).collect();
+    let n = b.iter().rposition(|c| *c != b'=').map_or(0, |i| i + 1);
+    let (body, pad) = (&b[..n], b.len() - n);
+    if body.len() % 4 == 1 || pad > 2 || (pad > 0 && (body.len() + pad) % 4 != 0) || !body.iter().all(|c| b64_char(*c)) {
+        return None;
+    }
+    b64_body(body)
+}

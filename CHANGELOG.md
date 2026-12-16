@@ -54,6 +54,43 @@ Go and Rust:
 - Rust maintenance mode: a path with dot segments or an encoded slash never matches an `except` entry, and an error
   reading the maintenance state answers 503 without the error text.
 
+Queue workers (Go and Rust) follow `queue:work`:
+
+- The job's `backoff` (or `delay`) and `retryUntil` are honoured, and `maxTries: 0` means unlimited.
+- A job already past its tries or its `retryUntil` is failed without running (Go used to run it, for example after a
+  worker crash with the default of one try).
+- A paused queue (`queue:pause`) is not worked, and no job is taken during maintenance. To work anyway: Go
+  `queue.Force = true`, Rust `.force()`. New Go fields: `Queue.Cache`, `Queue.Maintenance` (set by `NewQueue`).
+- Pushed payloads carry `argsJson`, so empty arrays and big integers survive Redis; Rust also pushes `:notify`.
+
+Proxy and PHP:
+
+- The proxy does not serve or store response cache entries during maintenance.
+- A canary on a route with several methods uses the proxy's Redis key (methods sorted). Run `laneshift:canary set`
+  again for such a route: state written under the old key is not read.
+- `Laneshift\Bridge\RunLaneJob` properties are `mixed`: a lane's job data may be a scalar or null. An app with its own
+  copy of the class should widen it too.
+
+Matching Laravel (found by differential tests against Laravel 13; `tests/parity`):
+
+- **Breaking (Rust):** user ids are strings, so UUIDs and ULIDs work: `Session.user_id`, `Auth::user_id()` and
+  `Ctx::user_id()` are `Option<String>`, the axum `Auth.id` is `String` (`id()` is `&str`). `on_for` takes a `UserId`
+  and `Flags::active_for` any `Display` value. JSON built from them now has a string id.
+- **Breaking:** cache `put` with a ttl of zero removes the key (Go `Put`/`Add` with `ttl <= 0` too); use `forever`
+  (Go `Cache.Forever`, new).
+- Cache numbers are stored and read as Laravel does; only numeric values are stored unserialized.
+- A feature flag that is neither a bool nor an array (a bare number or string) is off.
+- Security: a Rust lock with a zero ttl has no expiry, as in Laravel (it expired after 1 ms).
+- Go rate limiter: a decay of zero or less is kept as zero.
+- Security: validation is as strict as Laravel where it was looser (blank and required, including Unicode-only
+  whitespace, numeric, integer, regex, email including Go's, URL, UUID, dates).
+- Security: `validated()` no longer returns unlisted keys of an array that has child rules.
+- Security: decryption and signed URLs accept only what Laravel accepts; odd `expires` values no longer mean "never
+  expires". Signed URLs are built with a trimmed trailing slash and re-encoded path and query.
+- Pagination: the path's trailing slash is trimmed, a `page`/`cursor` key in the query is not carried over (the page
+  comes last), and cursors are encoded and decoded as Laravel does.
+- Rust: using a Sanctum token also sets `updated_at`.
+
 ## 0.5.0 - 2026-12-16
 
 - **Breaking, security (Rust):** `authenticate` now takes the request method: `ls.authenticate(&method, &headers)`.

@@ -188,7 +188,7 @@ async fn sanctum_expiration_minutes_and_last_used_tracking() {
 async fn sanctum_user_id_needs_the_user_model_and_an_existing_user() {
     let (l, _db, t) = sanctum_fixture(json!({})).await;
     let mine = headers(&[("authorization", &format!("Bearer {}", plain(&t, 1)))]);
-    assert_eq!(l.authenticate(&http::Method::GET, &mine).await.unwrap().user_id(), Some(2));
+    assert_eq!(l.authenticate(&http::Method::GET, &mine).await.unwrap().user_id().as_deref(), Some("2"));
     // Same token, but this lane only trusts a different model as "the user": the id must not be confused.
     let (other, _db, t) = sanctum_fixture(json!({"user_model": "App\\Models\\Team"})).await;
     let h = headers(&[("authorization", &format!("Bearer {}", plain(&t, 1)))]);
@@ -213,7 +213,7 @@ async fn sanctum_session_wins_over_bearer_and_guests_stay_guests() {
     let cookie = php("session_redis", with(base(&l), json!({"id": SID_R2, "csrf": "t", "user": 7})));
     let h = headers(&[("authorization", &bearer), ("cookie", &format!("laravel_session={}", cookie.as_str().unwrap()))]);
     let a = l.authenticate(&http::Method::GET, &h).await.unwrap();
-    assert!(matches!(a, Auth::Session(_)) && a.user_id() == Some(7) && a.can("anything"));
+    assert!(matches!(a, Auth::Session(_)) && a.user_id().as_deref() == Some("7") && a.can("anything"));
     assert!(matches!(l.authenticate(&http::Method::GET, &headers(&[("authorization", "Bearer 1|nope")])).await.unwrap(), Auth::Guest));
     assert!(matches!(l.authenticate(&http::Method::GET, &headers(&[])).await.unwrap(), Auth::Guest));
 }
@@ -330,7 +330,8 @@ async fn feature_flags_read_the_shared_cache_entries() {
         "half": {"enabled": true, "percentage": 50, "users": [], "lanes": []},
         "php_only": {"enabled": true, "percentage": 100, "users": [], "lanes": ["php"]}}}));
     let f = l.flags().unwrap();
-    for (name, want) in [("on", true), ("off", false), ("pct", true), ("zero", false), ("beta", true), ("empty", false), ("obj", false), ("nul", false), ("missing", false),
+    // a bare number or string is not a flag to Laneshift\Flags::get(), so it is off (only a bool or an array counts)
+    for (name, want) in [("on", true), ("off", false), ("pct", false), ("zero", false), ("beta", false), ("empty", false), ("obj", false), ("nul", false), ("missing", false),
         ("set_on", true), ("set_off", false), ("half", false), ("php_only", false)] {
         assert_eq!(f.active(name).await.unwrap(), want, "{name}");
     }

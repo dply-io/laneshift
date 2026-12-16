@@ -124,11 +124,9 @@ fn sval(v: &Value) -> String {
         Value::Null => String::new(),
         Value::Bool(b) => if *b { "1".into() } else { String::new() },
         Value::String(s) => s.clone(),
-        // PHP writes an integral float without the ".0"
-        Value::Number(n) => match n.as_f64() {
-            Some(f) if n.is_f64() && f.fract() == 0.0 && f.abs() < 1e15 => format!("{f:.0}"),
-            _ => n.to_string(),
-        },
+        // json_decode reads an integer past PHP_INT_MAX as a float
+        Value::Number(n) if n.is_i64() => n.to_string(),
+        Value::Number(n) => crate::php::float_string(n.as_f64().unwrap_or(0.0)),
         other => other.to_string(),
     }
 }
@@ -141,7 +139,7 @@ fn bind_str(v: &Value) -> String {
     }
 }
 
-static NUMERIC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[ \t\n\r\x0B\x0C]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\x0B\x0C]*$").unwrap());
+static NUMERIC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[ \t\n\r\x0B\x0C]*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?[ \t\n\r\x0B\x0C]*$").unwrap());
 fn is_numeric(v: &Value) -> bool {
     match v {
         Value::Number(_) => true,
@@ -174,16 +172,35 @@ static DASH: LazyLock<Regex> = LazyLock::new(|| re(r"^[\pL\pM\pN_-]+$"));
 static UUID: LazyLock<Regex> = LazyLock::new(|| re(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"));
 static URL: LazyLock<Regex> = LazyLock::new(|| {
     let p = format!(
-        r"^(?:{SCHEMES})://(?:(?:(?:[_.\pL\pN-]|%[0-9A-Fa-f]{{2}})+:)?(?:[_.\pL\pN-]|%[0-9A-Fa-f]{{2}})+@)?(?:(?:(?:(?:[\pL\pN\pS\pM\-_]+\.)+(?:xn--[a-z0-9-]+|[\pL\pN\pM]+))|[a-z0-9\-_]+)\.?|\d{{1,3}}\.\d{{1,3}}\.\d{{1,3}}\.\d{{1,3}}|\[[0-9a-f:.]+\])(?::[0-9]+)?(?:/(?:[\pL\pN\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{{2}})*)*(?:\?(?:[\pL\pN\-._~!$&'\[\]()*+,;=:@/?]|%[0-9A-Fa-f]{{2}})*)?(?:\#(?:[\pL\pN\-._~!$&'()*+,;=:@/?]|%[0-9A-Fa-f]{{2}})*)?$"
+        r"^(?:{SCHEMES})://(?:(?:(?:[_.\pL\pN-]|%[0-9A-Fa-f]{{2}})+:)?(?:[_.\pL\pN-]|%[0-9A-Fa-f]{{2}})+@)?(?:(?:(?:(?:[\pL\pN\pS\pM\-_]+\.)+(?:xn--[a-z0-9-]+|[\pL\pN\pM]+))|[a-z0-9\-_]+)\.?|\d{{1,3}}\.\d{{1,3}}\.\d{{1,3}}\.\d{{1,3}}|\[[0-9a-f:.]+\])(?::[0-9]+)?(?:/(?:[\pL\pN\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{{2}})*)*(?:\?(?:[\pL\pN\-._~!$&'\[\]()*+,;=:@/?]|%[0-9A-Fa-f]{{2}})*)?(?:\#(?:[\pL\pN\-._~!$&'()*+,;=:@/?]|%[0-9A-Fa-f]{{2}})*)?\n?$"
     );
     RegexBuilder::new(&p).case_insensitive(true).build().unwrap()
 });
+
+/// `Str::isUuid`: with a version, ramsey's parser drops `urn:`, braces and dashes first.
+fn valid_uuid(s: &str, version: Option<&str>) -> bool {
+    let Some(version) = version else { return UUID.is_match(s) };
+    let h = ["urn:", "uuid:", "URN:", "UUID:", "{", "}", "-"].iter().fold(s.to_string(), |s, x| s.replace(x, "")).to_ascii_lowercase();
+    if h.len() != 32 || !h.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return false;
+    }
+    match version {
+        "nil" | "0" => h.bytes().all(|c| c == b'0'),
+        "max" => h.bytes().all(|c| c == b'f'),
+        v => v.parse::<u8>().is_ok_and(|v| v <= 9 && h.as_bytes()[12] == b'0' + v && b"89ab".contains(&h.as_bytes()[16])),
+    }
+}
 
 fn valid_email(s: &str) -> bool {
     if s.len() > 254 || s.contains(['\r', '\n']) {
         return false;
     }
-    let Some((local, domain)) = s.rsplit_once('@') else { return false };
+    let Some((mut local, domain)) = s.rsplit_once('@') else { return false };
+    while local.starts_with('(') {
+        // RFC comments before the local part
+        let Some(end) = local.find(')') else { return false };
+        local = &local[end + 1..];
+    }
     let atext = |c: char| c.is_ascii_alphanumeric() || "!#$%&'*+/=?^_`{|}~-".contains(c);
     let quoted = local.len() > 2 && local.starts_with('"') && local.ends_with('"') && !local[1..local.len() - 1].contains(['"', '\\']);
     let local_ok = !local.is_empty()
@@ -203,7 +220,15 @@ fn valid_email(s: &str) -> bool {
 /// `strtotime` + `checkdate` for the shapes forms actually send.
 fn valid_date(s: &str) -> bool {
     use chrono::{NaiveDate, NaiveDateTime};
+    static PARTIAL: LazyLock<Regex> = LazyLock::new(|| re(r"^(@-?[0-9]+|[0-9]{4}-(0?[1-9]|1[0-2])|[0-9]{4}-?W(0[1-9]|[1-4][0-9]|5[0-3])(-?[1-7])?|[0-9]{4}-(00[1-9]|0[1-9][0-9]|[12][0-9][0-9]|3[0-5][0-9]|36[0-6]))$"));
+    static ZONE: LazyLock<Regex> = LazyLock::new(|| re(r"\s+[A-Z][A-Za-z_]+/[A-Z][A-Za-z_]+$"));
     let s = s.trim();
+    if PARTIAL.is_match(s) {
+        return true;
+    }
+    // PHP rolls 24:00 over to the next day; the date itself is what has to exist
+    let s = ZONE.replace(s, "").replace(" 24:00", " 00:00").replace("T24:00", "T00:00");
+    let s = s.as_str();
     if chrono::DateTime::parse_from_rfc3339(s).is_ok() || chrono::DateTime::parse_from_rfc2822(s).is_ok() {
         return true;
     }
@@ -217,7 +242,36 @@ fn php_regex(spec: &str) -> Option<Regex> {
     let delim = spec.chars().next()?;
     let end = spec.rfind(delim).filter(|e| *e > 0)?;
     let (pat, flags) = (&spec[1..end], &spec[end + 1..]);
-    let mut b = RegexBuilder::new(pat);
+    // Without `u` PCRE's \d \w \s are ASCII; without `m`/`D` its `$` also matches before a final newline.
+    let (unicode, dollar) = (flags.contains('u'), !flags.contains(['m', 'D']));
+    let mut out = String::new();
+    let (mut chars, mut class) = (pat.chars(), false);
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                let n = chars.next()?;
+                match n {
+                    'd' if !unicode => out.push_str("[0-9]"),
+                    'D' if !unicode => out.push_str("[^0-9]"),
+                    'w' if !unicode => out.push_str("[0-9A-Za-z_]"),
+                    'W' if !unicode => out.push_str("[^0-9A-Za-z_]"),
+                    's' if !unicode => out.push_str(r"[\t\n\x0B\x0C\r ]"),
+                    'S' if !unicode => out.push_str(r"[^\t\n\x0B\x0C\r ]"),
+                    n => out.extend(['\\', n]),
+                }
+                continue;
+            }
+            '[' => class = true,
+            ']' => class = false,
+            '$' if dollar && !class => {
+                out.push_str(r"(?:\n?\z)");
+                continue;
+            }
+            _ => {}
+        }
+        out.push(c);
+    }
+    let mut b = RegexBuilder::new(&out);
     for f in flags.chars() {
         match f {
             'i' => b.case_insensitive(true),
@@ -295,8 +349,7 @@ impl Validator {
                 set_path(&mut out, attr, v.clone());
             }
         }
-        // an empty PHP array encodes as `[]`
-        Ok(Validated(match listify(out) { Value::Object(o) if o.is_empty() => json!([]), v => v }))
+        Ok(Validated(listify(out)))
     }
 
     async fn check_attribute(&self, attr: &str, key: &str, rules: &[Rule]) -> Vec<String> {
@@ -316,7 +369,7 @@ impl Validator {
             }
             let implicit = matches!(r.name.as_str(), "required" | "accepted" | "declined" | "filled" | "present");
             if !implicit {
-                let blank = matches!(value, Some(Value::String(s)) if s.trim().is_empty());
+                let blank = matches!(value, Some(Value::String(s)) if crate::php::trim(s).is_empty());
                 if value.is_none() || blank || (nullable && value == Some(&Value::Null)) {
                     continue;
                 }
@@ -344,7 +397,7 @@ impl Validator {
     async fn passes(&self, attr: &str, key: &str, r: &Rule, v: &Value, present: bool, numeric: bool) -> bool {
         let arg = |i: usize| r.args.get(i).map(String::as_str).unwrap_or("");
         let other = |i: usize| get(&self.input, arg(i));
-        let text = || match v { Value::String(s) => Some(s.clone()), Value::Number(n) => Some(n.to_string()), _ => None };
+        let text = || match v { Value::String(_) | Value::Number(_) => Some(sval(v)), _ => None };
         let param_num = |i: usize| arg(i).trim().parse::<f64>().ok();
         match r.name.as_str() {
             "required" => present && required(v),
@@ -354,10 +407,11 @@ impl Validator {
             "array" => v.is_array() || v.is_object(),
             "boolean" => matches!(v, Value::Bool(_)) || matches!(v, Value::Number(n) if n.as_i64().is_some_and(|i| i == 0 || i == 1)) || matches!(v, Value::String(s) if s == "0" || s == "1"),
             "integer" => match v {
-                Value::Number(n) => n.is_i64() || n.is_u64() || n.as_f64().is_some_and(|f| f.fract() == 0.0 && f.abs() < 9.2e18),
                 Value::Bool(b) => *b,
-                Value::String(s) => {
-                    let t = s.trim_matches([' ', '\t', '\n', '\r', '\x0B', '\x0C']);
+                // filter_var casts to string first
+                Value::Number(_) | Value::String(_) => {
+                    let s = sval(v);
+                    let t = s.trim_matches([' ', '\t', '\n', '\r', '\x0B']);
                     let d = t.strip_prefix(['+', '-']).unwrap_or(t);
                     t.parse::<i64>().is_ok() && (d == "0" || !d.starts_with('0'))
                 }
@@ -366,12 +420,7 @@ impl Validator {
             "numeric" => is_numeric(v),
             "email" => v.as_str().is_some_and(valid_email),
             "url" => v.as_str().is_some_and(|s| URL.is_match(s)),
-            "uuid" => v.as_str().is_some_and(|s| {
-                UUID.is_match(s) && match arg(0).parse::<u8>() {
-                    Ok(ver) if r.args.len() == 1 => s.as_bytes()[14] == b'0' + ver && "89abAB".contains(s.as_bytes()[19] as char),
-                    _ => true,
-                }
-            }),
+            "uuid" => v.as_str().is_some_and(|s| valid_uuid(s, (r.args.len() == 1).then(|| arg(0)))),
             "alpha" => v.as_str().is_some_and(|s| if arg(0) == "ascii" { !s.is_empty() && s.chars().all(|c| c.is_ascii_alphabetic()) } else { ALPHA.is_match(s) }),
             "alpha_num" => text().is_some_and(|s| ALNUM.is_match(&s)),
             "alpha_dash" => text().is_some_and(|s| DASH.is_match(&s)),
@@ -536,7 +585,7 @@ impl Validator {
 
 /// The Postgres type of `table.column`, without a length: `CAST(x AS varchar(5))` would cut a long value to fit
 /// and match it. Empty on other databases, which need no cast. `None` when there is no such column.
-async fn column_type(pool: &sqlx::AnyPool, pg: bool, table: &str, column: &str) -> Option<String> {
+pub(crate) async fn column_type(pool: &sqlx::AnyPool, pg: bool, table: &str, column: &str) -> Option<String> {
     if !pg {
         return Some(String::new());
     }
@@ -554,7 +603,7 @@ async fn column_type(pool: &sqlx::AnyPool, pg: bool, table: &str, column: &str) 
 fn required(v: &Value) -> bool {
     match v {
         Value::Null => false,
-        Value::String(s) => !s.trim().is_empty(),
+        Value::String(s) => !crate::php::trim(s).is_empty(),
         Value::Array(a) => !a.is_empty(),
         Value::Object(o) => !o.is_empty(),
         _ => true,
@@ -587,12 +636,12 @@ fn set_path(root: &mut Value, path: &str, v: Value) {
     }
 }
 
-/// Objects keyed "0","1",.. in order become arrays (what `json_encode` does to a PHP list).
+/// Objects keyed "0","1",.. in order (and empty ones) become arrays (what `json_encode` does to a PHP list).
 fn listify(v: Value) -> Value {
     match v {
         Value::Object(o) => {
             let o: Map<String, Value> = o.into_iter().map(|(k, v)| (k, listify(v))).collect();
-            if !o.is_empty() && o.keys().enumerate().all(|(i, k)| *k == i.to_string()) { Value::Array(o.into_values().collect()) } else { Value::Object(o) }
+            if o.keys().enumerate().all(|(i, k)| *k == i.to_string()) { Value::Array(o.into_values().collect()) } else { Value::Object(o) }
         }
         Value::Array(a) => Value::Array(a.into_iter().map(listify).collect()),
         v => v,

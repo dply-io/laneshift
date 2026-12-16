@@ -57,8 +57,12 @@ func CleanKey(key string) string {
 	return entityName.ReplaceAllString(sb.String(), "$1")
 }
 
+// decaySecs keeps decay to whole seconds as Laravel has them: <= 0 stays 0 (nothing is kept).
 func decaySecs(d time.Duration) time.Duration {
-	if d < time.Second {
+	switch {
+	case d <= 0:
+		return 0
+	case d < time.Second:
 		return time.Second
 	}
 	return d

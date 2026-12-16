@@ -36,7 +36,7 @@ async fn cookie_auth_on_unsafe_methods_needs_the_csrf_token() {
     let bare = headers(&[("cookie", &cookie)]);
     let user = |m: http::Method, h: http::HeaderMap| {
         let l = l.clone();
-        async move { l.authenticate(&m, &h).await.unwrap().user_id() }
+        async move { l.authenticate(&m, &h).await.unwrap().user_id().and_then(|u| u.parse::<i32>().ok()) }
     };
     assert_eq!(user(http::Method::GET, bare.clone()).await, Some(7));
     assert_eq!(user(http::Method::POST, bare).await, None, "cross-site POST must not be logged in");

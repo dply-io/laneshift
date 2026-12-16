@@ -39,8 +39,8 @@ impl Ctx {
         &self.0.app
     }
     /// raw: `session.user_id` (or the bearer token's user)
-    pub fn user_id(&self) -> Option<i64> {
-        self.0.session.user_id.or_else(|| self.0.token.as_ref().and_then(|t| t.user_id))
+    pub fn user_id(&self) -> Option<String> {
+        self.0.session.user_id.clone().or_else(|| self.0.token.as_ref().and_then(|t| t.user_id).map(|i| i.to_string()))
     }
     pub fn check(&self) -> bool {
         self.user_id().is_some()
@@ -138,11 +138,11 @@ impl<S: Send + Sync> FromRequestParts<S> for Ctx {
 /// Requires a logged-in user (session or bearer token); 401 `{"message":"Unauthenticated."}` otherwise.
 pub struct Auth {
     pub ctx: Ctx,
-    pub id: i64,
+    pub id: String,
 }
 impl Auth {
-    pub fn id(&self) -> i64 {
-        self.id
+    pub fn id(&self) -> &str {
+        &self.id
     }
     pub fn can(&self, ability: &str) -> bool {
         self.ctx.can(ability)
@@ -202,7 +202,7 @@ struct Throttle {
 
 async fn throttle_layer(State(t): State<Arc<Throttle>>, req: Request, next: Next) -> Response {
     let by = match req.extensions().get::<Ctx>().and_then(Ctx::user_id) {
-        Some(id) => id.to_string(),
+        Some(id) => id,
         None => client_ip(&req, &t.app.raw().config().trusted_proxies),
     };
     let key = named_key(&t.name, &by);

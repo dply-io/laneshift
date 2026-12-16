@@ -169,6 +169,7 @@ func New(cfg *laneshift.Config, rdb *redis.Client, db *sql.DB, opts ...Option) (
 	}
 	except := append([]string{laneshift.HealthPath}, o.except...)
 	r.Maint = &laneshift.Maintenance{File: down, Cache: r.Cache, Except: except}
+	r.Queue.Maintenance = r.Maint // so WithDownFile reaches the worker too
 
 	logs := o.logs
 	if logs == nil {

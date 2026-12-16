@@ -72,20 +72,47 @@ func hmacSHA256(key []byte, data string) []byte {
 	return m.Sum(nil)
 }
 
+// parsePayload is Encrypter::getJsonPayload + validPayload, then the decoding decrypt() does.
+// Keys are case-sensitive and base64 is read as PHP reads it.
+func parsePayload(payload string) (p encPayload, iv, val, tag []byte, ok bool) {
+	var m map[string]any
+	if json.Unmarshal(phpBase64(payload), &m) != nil {
+		return
+	}
+	var isStr [3]bool
+	p.IV, isStr[0] = m["iv"].(string)
+	p.Value, isStr[1] = m["value"].(string)
+	p.MAC, isStr[2] = m["mac"].(string)
+	if isStr != [3]bool{true, true, true} {
+		return
+	}
+	if t := m["tag"]; t != nil {
+		if p.Tag, ok = t.(string); !ok {
+			return
+		}
+	}
+	if p.Tag == "0" { // empty("0")
+		p.Tag = ""
+	}
+	want := aes.BlockSize
+	if p.Tag != "" {
+		want, tag = 12, phpBase64(p.Tag)
+		if len(tag) != 16 {
+			return p, nil, nil, nil, false
+		}
+	}
+	strict, good := phpBase64Strict(p.IV)
+	if !good || len(strict) != want {
+		return p, nil, nil, nil, false
+	}
+	return p, strict, phpBase64(p.Value), tag, true
+}
+
 // Decrypt returns the raw plaintext (which is serialize()d if the producer
 // used serialization; see DecryptString/Unserialize helpers).
 func (e *Encrypter) Decrypt(payload string) ([]byte, error) {
-	raw, err := base64.StdEncoding.DecodeString(payload)
-	if err != nil {
-		return nil, ErrDecrypt
-	}
-	var p encPayload
-	if err := json.Unmarshal(raw, &p); err != nil || p.IV == "" || p.Value == "" {
-		return nil, ErrDecrypt
-	}
-	iv, err1 := base64.StdEncoding.DecodeString(p.IV)
-	val, err2 := base64.StdEncoding.DecodeString(p.Value)
-	if err1 != nil || err2 != nil {
+	p, iv, val, tag, ok := parsePayload(payload)
+	if !ok {
 		return nil, ErrDecrypt
 	}
 	for _, key := range e.keys {
@@ -94,31 +121,26 @@ func (e *Encrypter) Decrypt(payload string) ([]byte, error) {
 			continue
 		}
 		if p.Tag != "" { // GCM
-			tag, err := base64.StdEncoding.DecodeString(p.Tag)
+			g, err := cipher.NewGCM(blk)
 			if err != nil {
 				continue
 			}
-			g, err := cipher.NewGCMWithNonceSize(blk, len(iv))
-			if err != nil {
-				continue
-			}
-			if pt, err := g.Open(nil, iv, append(append([]byte{}, val...), tag...), nil); err == nil {
+			if pt, err := g.Open([]byte{}, iv, append(append([]byte{}, val...), tag...), nil); err == nil {
 				return pt, nil
 			}
 			continue
 		}
-		want := hmacSHA256(key, p.IV+p.Value)
-		got, err := hex.DecodeString(p.MAC)
-		if err != nil || subtle.ConstantTimeCompare(want, got) != 1 {
+		// hash_equals on the hex text: an upper-cased MAC is not the MAC
+		if subtle.ConstantTimeCompare([]byte(hex.EncodeToString(hmacSHA256(key, p.IV+p.Value))), []byte(p.MAC)) != 1 {
 			continue
 		}
-		if len(iv) != aes.BlockSize || len(val) == 0 || len(val)%aes.BlockSize != 0 {
+		if len(val) == 0 || len(val)%aes.BlockSize != 0 {
 			continue
 		}
 		pt := make([]byte, len(val))
 		cipher.NewCBCDecrypter(blk, iv).CryptBlocks(pt, val)
 		pad := int(pt[len(pt)-1])
-		if pad == 0 || pad > aes.BlockSize || pad > len(pt) {
+		if pad == 0 || pad > aes.BlockSize || !bytes.HasSuffix(pt, bytes.Repeat([]byte{byte(pad)}, pad)) {
 			continue
 		}
 		return pt[:len(pt)-pad], nil

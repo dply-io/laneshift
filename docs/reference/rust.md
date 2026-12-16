@@ -31,7 +31,7 @@ let ls = laneshift::Laneshift::connect(cfg).await?;              // Redis and th
 | Item | Signature |
 |---|---|
 | `Session::load` | `async (&Laneshift, &HeaderMap) -> Result<Session>`; a missing or invalid cookie is a guest, not an error. |
-| `Session` | `id`, `exists`, `user_id: Option<i64>`, `csrf_token: Option<String>`, `get(key) -> Option<&Value>`. |
+| `Session` | `id`, `exists`, `user_id: Option<String>`, `csrf_token: Option<String>`, `get(key) -> Option<&Value>`. |
 | `verify_csrf` | `(&Laneshift, &HeaderMap, form_token: Option<&str>, &Session) -> bool`. |
 
 ## Cache, locks, queue

@@ -94,21 +94,27 @@ impl Encrypter {
     /// Decrypt a Laravel payload, trying every configured key.
     pub fn decrypt(&self, payload: &str) -> Result<Vec<u8>> {
         let bad = |m: &str| Error::Crypt(m.into());
-        let j: serde_json::Value = serde_json::from_slice(&B64.decode(payload.trim()).map_err(|_| bad("payload not base64"))?)?;
+        // validated and base64-decoded as `Encrypter::getJsonPayload` / `decrypt` do
+        let j: serde_json::Value = serde_json::from_slice(&php::base64(payload))?;
         let f = |n: &str| j.get(n).and_then(|v| v.as_str()).ok_or_else(|| bad("payload missing field"));
-        let (iv_s, val_s) = (f("iv")?, f("value")?);
-        let (iv, ct) = (B64.decode(iv_s).map_err(|_| bad("iv"))?, B64.decode(val_s).map_err(|_| bad("value"))?);
-        let tag = j.get("tag").and_then(|v| v.as_str()).unwrap_or("");
+        let (iv_s, val_s, mac_s) = (f("iv")?, f("value")?, f("mac")?);
+        let tag = match j.get("tag") {
+            None | Some(serde_json::Value::Null) => None,
+            // PHP's empty(): "" and "0" mean no tag
+            Some(serde_json::Value::String(t)) => (!t.is_empty() && t != "0").then(|| php::base64(t)),
+            Some(_) => return Err(bad("tag")),
+        };
+        if tag.as_ref().is_some_and(|t| t.len() != 16) {
+            return Err(bad("tag"));
+        }
+        let iv = php::base64_strict(iv_s).filter(|iv| iv.len() == if tag.is_some() { 12 } else { 16 }).ok_or_else(|| bad("iv"))?;
+        let ct = php::base64(val_s);
         for key in &self.keys {
-            if !tag.is_empty() {
-                let mut buf = ct.clone();
-                buf.extend(B64.decode(tag).map_err(|_| bad("tag"))?);
-                if iv.len() == 12 {
-                    if let Some(p) = gcm(key, &iv, &buf, false) {
-                        return Ok(p);
-                    }
+            if let Some(tag) = &tag {
+                if let Some(p) = gcm(key, &iv, &[ct.as_slice(), tag].concat(), false) {
+                    return Ok(p);
                 }
-            } else if bool::from(mac(key, iv_s, val_s).as_bytes().ct_eq(f("mac")?.as_bytes())) && iv.len() == 16 {
+            } else if bool::from(mac(key, iv_s, val_s).as_bytes().ct_eq(mac_s.as_bytes())) {
                 if let Some(p) = cbc_decrypt(key, &iv, &ct) {
                     return Ok(p);
                 }

@@ -76,6 +76,12 @@ Lanes answer the way `PreventRequestsDuringMaintenance` does:
 3. Otherwise: `redirect`, the pre-rendered `template`, or `503` with `Retry-After` and `Refresh` from `--retry` and `--refresh`.
 4. An unreadable payload **fails closed** (503). The Rust `decide`, the Go middleware and the scaffolded lanes always let `/__laneshift/health` through, with no `Except` entry needed; the Rust and scaffolded answers carry `"maintenance": true|false`.
 
+While the app is down the proxy neither serves nor stores response cache entries. It looks for
+`storage/framework/down` beside the exported config (`LANESHIFT_DOWN_FILE` overrides it) and for the cache-driver key.
+
+Lane queue workers take no jobs while the app is down, as `queue:work` does, and stop for `queue:pause`. To work
+anyway (`--force`), set `queue.Force = true` in Go or call `.force()` on the Rust queue.
+
 ### Maintenance in your own server
 
 The reference implementation of the rules is `Laneshift\Maintenance::decide()`. `php artisan down` also takes `--refresh=15` and `--secret=letmein`.

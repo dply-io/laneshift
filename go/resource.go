@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 )
 
 // Feature 27: JsonResource wrapping and Laravel's paginator JSON, byte-compatible with what
@@ -373,8 +375,26 @@ func (c *Cursor) Encode() string {
 	} else {
 		b.WriteString(`"_pointsToNextItems":false}`)
 	}
-	s := base64.StdEncoding.EncodeToString(b.Bytes())
+	s := base64.StdEncoding.EncodeToString([]byte(phpEscapeJSON(b.String())))
 	return strings.NewReplacer("+", "-", "/", "_", "=", "").Replace(s)
+}
+
+// phpEscapeJSON applies json_encode's default escapes ("/" and non-ASCII) to JSON text; both only occur inside strings.
+func phpEscapeJSON(s string) string {
+	var b strings.Builder
+	for _, c := range s {
+		switch {
+		case c == '/':
+			b.WriteString(`\/`)
+		case c < 0x80:
+			b.WriteRune(c)
+		default:
+			for _, u := range utf16.Encode([]rune{c}) {
+				fmt.Fprintf(&b, `\u%04x`, u)
+			}
+		}
+	}
+	return b.String()
 }
 
 func sortStrings(s []string) {
@@ -397,9 +417,8 @@ func marshalNoEscape(v any) ([]byte, error) {
 
 // DecodeCursor is Cursor::fromEncoded; it returns nil for anything that is not a cursor.
 func DecodeCursor(s string) *Cursor {
-	s = strings.NewReplacer("-", "+", "_", "/").Replace(s)
-	raw, err := base64.RawStdEncoding.DecodeString(strings.TrimRight(s, "="))
-	if err != nil {
+	raw := phpBase64(strings.NewReplacer("-", "+", "_", "/").Replace(s))
+	if !json.Valid(raw) {
 		return nil
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -408,9 +427,19 @@ func DecodeCursor(s string) *Cursor {
 	if dec.Decode(&m) != nil {
 		return nil
 	}
-	pn, ok := m["_pointsToNextItems"].(bool)
+	v, ok := m["_pointsToNextItems"]
 	if !ok {
 		return nil
+	}
+	pn := phpToBool(v) // Laravel only tests its truthiness
+	switch x := v.(type) {
+	case json.Number:
+		f, _ := x.Float64()
+		pn = f != 0
+	case []any:
+		pn = len(x) > 0
+	case map[string]any:
+		pn = len(x) > 0
 	}
 	delete(m, "_pointsToNextItems")
 	return &Cursor{Params: m, PointsToNext: pn}

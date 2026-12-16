@@ -53,7 +53,7 @@ async fn login_key_is_matched_exactly() {
         let body = format!(r#"{{"login_{guard}_{GUARD}":5,"_token":"t"}}"#);
         let _: () = redis::cmd("SET").arg(l.config().cache_key(id)).arg(body).arg("EX").arg(60).query_async(&mut c).await.unwrap();
         let s = Session::load(&l, &h).await.unwrap();
-        assert_eq!((s.exists, s.user_id), (true, user), "{guard}");
+        assert_eq!((s.exists, s.user_id), (true, user.map(|u: i32| u.to_string())), "{guard}");
     }
 }
 

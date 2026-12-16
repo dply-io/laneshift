@@ -56,7 +56,7 @@ async fn password_change_ends_lane_sessions() {
     ] {
         let s = Session::load(&l, &h).await.unwrap();
         assert!(s.exists, "{name}: the session itself is found");
-        assert_eq!(s.user_id, want, "{name}");
+        assert_eq!(s.user_id, want.map(|w: i32| w.to_string()), "{name}");
     }
     sqlx::query("UPDATE users SET password = '$2y$new' WHERE id = 7").execute(l.db().unwrap()).await.unwrap();
     assert_eq!(Session::load(&l, &current).await.unwrap().user_id, None, "log out other devices");

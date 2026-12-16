@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -36,16 +38,106 @@ type Queue struct {
 	RetryAfter time.Duration
 	// Tries is the max attempts when the payload has no maxTries (default 1).
 	Tries int
-	// Backoff before retrying a failed job (default 0).
+	// Backoff before retrying a failed job when the payload has none (default 0).
 	Backoff time.Duration
 	// Poll is the idle sleep between empty pops (default 500ms).
 	Poll time.Duration
+	// Cache is Laravel's default cache store, read for queue:pause. Nil: pause is not seen.
+	Cache *Cache
+	// Maintenance stops the worker while the app is down, as queue:work does. Nil: never down.
+	Maintenance *Maintenance
+	// Force works even in maintenance mode (queue:work --force).
+	Force bool
 }
 
 // NewQueue builds a lane queue from config.
 func NewQueue(cfg *Config, rdb redis.Cmdable, db *sql.DB, lane string) *Queue {
+	cache := NewCacheFromConfig(rdb, cfg)
 	return &Queue{rdb: redisFor(rdb, cfg.Redis.DefaultDB), Prefix: cfg.Redis.Prefix, Lane: lane, DB: db,
-		Connection: cfg.Queue.Connection, FailedTable: cfg.Queue.FailedTable}
+		Connection: cfg.Queue.Connection, FailedTable: cfg.Queue.FailedTable,
+		Cache: cache, Maintenance: &Maintenance{File: downFile(), Cache: cache}}
+}
+
+// downFile is LANESHIFT_DOWN_FILE, else storage/framework/down beside the exported config.
+func downFile() string {
+	if f := os.Getenv("LANESHIFT_DOWN_FILE"); f != "" {
+		return f
+	}
+	p := os.Getenv("LANESHIFT_CONFIG")
+	if p == "" {
+		p = DefaultConfigPath
+	}
+	return filepath.Join(filepath.Dir(filepath.Dir(p)), "framework", "down")
+}
+
+// idle reports that no job may be taken: the app is down or the queue is paused (Worker::daemonShouldRun and
+// getPausedQueues).
+func (q *Queue) idle(ctx context.Context, queue string) (bool, error) {
+	if q.Maintenance != nil && !q.Force {
+		if down, err := q.Maintenance.exists(ctx); down || err != nil {
+			return down, err
+		}
+	}
+	if q.Cache == nil {
+		return false, nil
+	}
+	conn := q.Connection
+	if conn == "" {
+		conn = "redis"
+	}
+	if queue == "" {
+		queue = "default"
+	}
+	for _, key := range []string{"illuminate:queues:paused", "illuminate:queue:paused:" + conn + ":" + queue} {
+		v, _, err := q.Cache.Get(ctx, key)
+		if err != nil || phpToBool(v) {
+			return err == nil, err
+		}
+	}
+	return false, nil
+}
+
+// attemptsLeft is how Laravel decides between trying a job and failing it: retryUntil when set, else maxTries
+// (0: unlimited). after is the check made once an attempt has failed.
+func (q *Queue) attemptsLeft(p *rawPayload, after bool) bool {
+	if p.RetryUntil != nil && *p.RetryUntil != 0 {
+		if after {
+			return time.Now().Unix() < int64(*p.RetryUntil)
+		}
+		return time.Now().Unix() <= int64(*p.RetryUntil)
+	}
+	max := q.Tries
+	if max == 0 {
+		max = 1
+	}
+	if p.MaxTries != nil {
+		max = *p.MaxTries
+	}
+	if after {
+		return max <= 0 || p.Attempts < max
+	}
+	return max == 0 || p.Attempts <= max
+}
+
+// backoff is Worker::calculateBackoff: the payload's "10,20,30" (or else its delay) by attempt, the last repeating.
+func (q *Queue) backoff(p *rawPayload) time.Duration {
+	v := p.Backoff
+	if v == nil {
+		v = p.Delay
+	}
+	if v == nil {
+		return q.Backoff
+	}
+	s, ok := v.(string)
+	if !ok {
+		return time.Duration(phpToInt(v)) * time.Second
+	}
+	steps := strings.Split(s, ",")
+	i := p.Attempts - 1
+	if i < 0 || i >= len(steps) {
+		i = len(steps) - 1
+	}
+	return time.Duration(phpToInt(steps[i])) * time.Second
 }
 
 func (q *Queue) key(name string) string {
@@ -116,13 +208,7 @@ func (q *Queue) PushTo(ctx context.Context, queue, lane, displayName, handler st
 	if err != nil {
 		return "", err
 	}
-	var generic any
-	dec := json.NewDecoder(bytesReader(args))
-	dec.UseNumber()
-	if err := dec.Decode(&generic); err != nil {
-		return "", err
-	}
-	php, err := phpFromJSON(generic)
+	php, err := phpFromJSONBytes(args)
 	if err != nil {
 		return "", err
 	}
@@ -151,6 +237,9 @@ func (q *Queue) PushTo(ctx context.Context, queue, lane, displayName, handler st
 			"lane":        lane,
 			"handler":     handler,
 			"args":        json.RawMessage(args),
+			// The pop script re-encodes the payload with cjson ([] becomes {}, big integers lose
+			// digits); a string comes through byte for byte.
+			"argsJson": string(args),
 		},
 		"createdAt": time.Now().Unix(),
 		"id":        randomString(32),
@@ -209,17 +298,25 @@ type rawPayload struct {
 	DisplayName string `json:"displayName"`
 	MaxTries    *int   `json:"maxTries"`
 	Attempts    int    `json:"attempts"`
-	Data        struct {
-		Lane    string          `json:"lane"`
-		Handler string          `json:"handler"`
-		Args    json.RawMessage `json:"args"`
-		Command string          `json:"command"`
+	Backoff     any    `json:"backoff"` // "30" or "10,20" from PHP
+	Delay       any    `json:"delay"`
+	// cjson may write a timestamp back as 1.8e+09
+	RetryUntil *float64 `json:"retryUntil"`
+	Data       struct {
+		Lane     string          `json:"lane"`
+		Handler  string          `json:"handler"`
+		Args     json.RawMessage `json:"args"`
+		ArgsJSON string          `json:"argsJson"`
+		Command  string          `json:"command"`
 	} `json:"data"`
 }
 
 // resolve fills lane/handler/args from the serialized RunLaneJob command when
 // the payload was dispatched by PHP (which only carries them inside `command`).
 func (p *rawPayload) resolve() {
+	if p.Data.ArgsJSON != "" {
+		p.Data.Args = json.RawMessage(p.Data.ArgsJSON)
+	}
 	if p.Data.Lane != "" || !strings.HasPrefix(p.Data.Command, "O:") {
 		return
 	}
@@ -275,6 +372,9 @@ func phpToJSON(v any) any {
 // had nothing for this lane. Jobs addressed to other lanes (PHP jobs, other
 // lanes) are put back untouched (at the tail).
 func (q *Queue) WorkOnce(ctx context.Context, queue string, fn HandlerFunc) (bool, error) {
+	if idle, err := q.idle(ctx, queue); idle || err != nil {
+		return false, err
+	}
 	k := q.key(queue)
 	if err := q.migrate(ctx, k); err != nil {
 		return false, err
@@ -315,20 +415,19 @@ func (q *Queue) WorkOnce(ctx context.Context, queue string, fn HandlerFunc) (boo
 	if p.MaxTries != nil {
 		job.MaxTries = *p.MaxTries
 	}
-	runErr := runSafely(ctx, fn, job)
+	var runErr error
+	ran := q.attemptsLeft(&p, false)
+	if ran {
+		runErr = runSafely(ctx, fn, job)
+	} else {
+		runErr = errors.New("MaxAttemptsExceededException: job has been attempted too many times")
+	}
 	if runErr == nil {
 		return true, q.rdb.ZRem(ctx, k+":reserved", reserved).Err()
 	}
-	max := job.MaxTries
-	if max == 0 {
-		max = q.Tries
-	}
-	if max == 0 {
-		max = 1
-	}
-	if job.Attempts < max {
+	if ran && q.attemptsLeft(&p, true) {
 		err := q.rdb.Eval(ctx, releaseQueueLua, []string{k + ":delayed", k + ":reserved"},
-			reserved, time.Now().Add(q.Backoff).Unix()).Err()
+			reserved, time.Now().Add(q.backoff(&p)).Unix()).Err()
 		if err != nil && !errors.Is(err, redis.Nil) {
 			return true, err
 		}
@@ -421,34 +520,53 @@ func (q *Queue) Size(ctx context.Context, queue string) (int64, error) {
 	return a + b + c, nil
 }
 
-// phpFromJSON turns decoded JSON (UseNumber) into values PHPSerialize accepts.
-func phpFromJSON(v any) (any, error) {
-	switch x := v.(type) {
+// phpFromJSONBytes is json_decode($s, true) as values PHPSerialize accepts: objects become arrays
+// that keep their key order, with canonical integer keys turned into ints.
+func phpFromJSONBytes(b []byte) (any, error) {
+	dec := json.NewDecoder(bytesReader(b))
+	dec.UseNumber()
+	return phpFromTokens(dec)
+}
+
+func phpFromTokens(dec *json.Decoder) (any, error) {
+	t, err := dec.Token()
+	if err != nil {
+		return nil, err
+	}
+	switch x := t.(type) {
 	case json.Number:
 		if i, err := strconv.ParseInt(x.String(), 10, 64); err == nil {
 			return i, nil
 		}
 		return strconv.ParseFloat(x.String(), 64)
-	case []any:
-		out := make([]any, len(x))
-		for i, e := range x {
-			r, err := phpFromJSON(e)
+	case json.Delim:
+		a, at := &Array{}, map[any]int{}
+		for dec.More() {
+			var key any = int64(len(a.Keys))
+			if x == '{' {
+				k, err := dec.Token()
+				if err != nil {
+					return nil, err
+				}
+				s, _ := k.(string)
+				key = s
+				if i, err := strconv.ParseInt(s, 10, 64); err == nil && strconv.FormatInt(i, 10) == s {
+					key = i
+				}
+			}
+			v, err := phpFromTokens(dec)
 			if err != nil {
 				return nil, err
 			}
-			out[i] = r
-		}
-		return out, nil
-	case map[string]any:
-		out := make(map[string]any, len(x))
-		for k, e := range x {
-			r, err := phpFromJSON(e)
-			if err != nil {
-				return nil, err
+			if i, dup := at[key]; dup { // the last value wins, in the first one's place
+				a.Values[i] = v
+				continue
 			}
-			out[k] = r
+			at[key] = len(a.Keys)
+			a.Keys, a.Values = append(a.Keys, key), append(a.Values, v)
 		}
-		return out, nil
+		_, err := dec.Token() // the closing delimiter
+		return a, err
 	}
-	return v, nil
+	return t, nil
 }

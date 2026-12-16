@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"sort"
 	"strconv"
@@ -310,6 +311,24 @@ func (p *Proxy) cacheLookup(cfg *Config, rt Route, r *http.Request, lane string)
 		return c, nil
 	}
 	return c, e
+}
+
+// down reports maintenance mode (either driver). The app then decides every answer (except paths, the secret
+// cookie, redirect, status), so the cache is neither read nor written.
+func (p *Proxy) down(ctx context.Context, cfg *Config) bool {
+	if p.DownFile != "" {
+		if _, err := os.Stat(p.DownFile); err == nil {
+			return true
+		}
+	}
+	lm := p.limiter(cfg)
+	if lm == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 400*time.Millisecond)
+	defer cancel()
+	v, err := lm.rdb.Do(ctx, "EXISTS", lm.Prefix+"illuminate:foundation:down")
+	return err == nil && v == int64(1) // Redis unreachable: the lookup itself fails open to the lane
 }
 
 // onResponse is the ModifyResponse hook. It sets X-Laneshift-Cache and arranges the store.

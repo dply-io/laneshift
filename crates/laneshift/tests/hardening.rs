@@ -32,7 +32,7 @@ async fn session_of_deleted_user_is_guest() {
         std::fs::write(dir.join(&id), format!(r#"{{"login_web_{GUARD}":{user},"_token":"t"}}"#)).unwrap();
         let cookie = l.encrypter().encrypt_cookie("laravel_session", &id).unwrap();
         let h = headers(&[("cookie", &format!("laravel_session={cookie}"))]);
-        assert_eq!(Session::load(&l, &h).await.unwrap().user_id, want, "user {user}");
+        assert_eq!(Session::load(&l, &h).await.unwrap().user_id, want.map(|w: i32| w.to_string()), "user {user}");
     }
 }
 

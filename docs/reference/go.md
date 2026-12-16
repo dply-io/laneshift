@@ -30,7 +30,7 @@ cache := laneshift.NewCacheFromConfig(rdb, cfg)
 
 | Item | Description |
 |---|---|
-| `NewCache(rdb, prefix)`, `NewCacheFromConfig(rdb, cfg)` | `Get`, `Put`, `Add`, `Has`, `Forget`, `Increment`, `Remember`, `WithLock`; `ttl <= 0` stores forever. |
+| `NewCache(rdb, prefix)`, `NewCacheFromConfig(rdb, cfg)` | `Get`, `Put`, `Add`, `Has`, `Forget`, `Increment`, `Remember`, `Forever`, `WithLock`; `Put` with `ttl <= 0` removes the key, as Laravel does. |
 | `cache.Lock(name, ttl, owner...)` | `Acquire`, `Block(ctx, wait)`, `Release`, `Refresh`, `ForceRelease`, `Owner`. |
 | `NewQueue(cfg, rdb, db, lane)` | `Push`, `PushTo`, `Work`, `WorkOnce`, `Size`. Handlers are `func(ctx, *Job) error`; `job.Decode(&v)`. |
 

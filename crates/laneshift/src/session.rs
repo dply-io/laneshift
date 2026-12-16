@@ -22,7 +22,8 @@ pub struct Session {
     pub id: String,
     /// False for guests: no/invalid cookie, or the session is missing/expired in the store.
     pub exists: bool,
-    pub user_id: Option<i64>,
+    /// The auth identifier as stored in the session: an integer, UUID or ULID.
+    pub user_id: Option<String>,
     pub csrf_token: Option<String>,
     pub(crate) data: Value,
     /// `cookie` store only: the data as this request has changed it so far, which the next `Set-Cookie` carries.
@@ -65,15 +66,19 @@ impl Session {
         };
         let Some(raw) = payload else { return Ok(Self::guest()) };
         let Some((data, _, json)) = open(ls, &raw)? else { return Ok(Self::guest()) };
-        let mut user_id = data.get(LOGIN_KEY).and_then(|v| v.as_i64());
-        if let Some(id) = user_id {
+        let mut user_id = match data.get(LOGIN_KEY) {
+            Some(Value::Int(i)) => Some(i.to_string()),
+            Some(v) => v.as_str().filter(|s| !s.is_empty()).map(String::from),
+            None => None,
+        };
+        if let Some(id) = &user_id {
             let stored = data.get("password_hash_web").and_then(|v| v.as_str()).unwrap_or("");
             if cfg.session.authenticate_session && !password_current(ls, id, stored).await? {
                 user_id = None; // a guest here; the session itself is Laravel's to end
             }
         }
         // SessionGuard::user() looks the id up: a deleted (or soft-deleted) user is a guest
-        if let (Some(id), Some(users), Some(_)) = (user_id, &cfg.session.users, ls.db()) {
+        if let (Some(id), Some(users), Some(_)) = (&user_id, &cfg.session.users, ls.db()) {
             if !user_exists(ls, users, id).await? {
                 user_id = None;
             }
@@ -88,29 +93,38 @@ fn column(n: &str) -> bool {
     !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.')
 }
 
-async fn user_exists(ls: &Laneshift, users: &crate::config::UsersTable, id: i64) -> Result<bool> {
+/// A placeholder for a user id compared with `table.column`. Ids are bound as text; SQLite and MySQL convert, and
+/// Postgres is told the column's type (integer, uuid, ...). `None` when there is no such column.
+async fn id_placeholder(ls: &Laneshift, table: &str, column: &str) -> Result<Option<String>> {
+    let pool = ls.db().ok_or_else(|| Error::Config("database.url (or DATABASE_URL) not set".into()))?;
+    Ok(crate::validation::column_type(pool, ls.is_postgres(), table, column).await.map(|ty| if ty.is_empty() { ls.ph(1) } else { format!("CAST({} AS {ty})", ls.ph(1)) }))
+}
+
+async fn user_exists(ls: &Laneshift, users: &crate::config::UsersTable, id: &str) -> Result<bool> {
     let pool = ls.db().ok_or_else(|| Error::Config("database.url (or DATABASE_URL) not set".into()))?;
     let deleted = &users.deleted_at;
     if !column(&users.table) || !column(&users.id) || !deleted.is_empty() && !column(deleted) {
         return Err(Error::Config("bad users table or column name".into()));
     }
-    let mut sql = format!("SELECT 1 FROM {} WHERE {} = {}", users.table, users.id, ls.ph(1));
+    let Some(ph) = id_placeholder(ls, &users.table, &users.id).await? else { return Err(Error::Config("bad users table or column name".into())) };
+    let mut sql = format!("SELECT 1 FROM {} WHERE {} = {ph}", users.table, users.id);
     if !deleted.is_empty() {
         sql += &format!(" AND {deleted} IS NULL");
     }
-    Ok(sqlx::query(&sql).bind(id).fetch_optional(pool).await?.is_some())
+    Ok(sqlx::query(&sql).bind(id.to_string()).fetch_optional(pool).await?.is_some())
 }
 
 /// `AuthenticateSession`'s check against the stored password, made read-only.
-async fn password_current(ls: &Laneshift, user_id: i64, stored: &str) -> Result<bool> {
+async fn password_current(ls: &Laneshift, user_id: &str, stored: &str) -> Result<bool> {
     let cfg = ls.config();
     let Some(users) = &cfg.session.users else { return Ok(false) };
     let pool = ls.db().ok_or_else(|| Error::Config("this app uses AuthenticateSession: checking password_hash_web needs database.url (or DATABASE_URL)".into()))?;
     if ![&users.table, &users.id, &users.password].iter().all(|n| column(n)) {
         return Err(Error::Config("bad users table or column name".into()));
     }
-    let sql = format!("SELECT {} FROM {} WHERE {} = {}", users.password, users.table, users.id, ls.ph(1));
-    let Some(row) = sqlx::query(&sql).bind(user_id).fetch_optional(pool).await? else { return Ok(false) };
+    let Some(ph) = id_placeholder(ls, &users.table, &users.id).await? else { return Err(Error::Config("bad users table or column name".into())) };
+    let sql = format!("SELECT {} FROM {} WHERE {} = {ph}", users.password, users.table, users.id);
+    let Some(row) = sqlx::query(&sql).bind(user_id.to_string()).fetch_optional(pool).await? else { return Ok(false) };
     let hash = row.try_get::<Option<String>, _>(0)?.unwrap_or_default();
     Ok(if hash.is_empty() {
         stored.is_empty() // no password: Laravel skips the check, and login() stored no hash

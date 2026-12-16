@@ -25,7 +25,7 @@ use laneshift::{verify_csrf, Laneshift, Session};
 use serde_json::json;
 
 async fn update(State(ls): State<Laneshift>, headers: HeaderMap) -> Response {
-    let session = match Session::load(&ls, &headers).await {   // id, user_id: Option<i64>, csrf_token, get(key)
+    let session = match Session::load(&ls, &headers).await {   // id, user_id: Option<String>, csrf_token, get(key)
         Ok(s) => s,
         Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
     };
