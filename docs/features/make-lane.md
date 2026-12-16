@@ -198,7 +198,7 @@ http.ListenAndServe(listenAddr(cfg), maintenance(cfg, mux))
 
 The scaffolds depend only on the standard library (and `serde_json` for Rust), with a hand-rolled HTTP loop. They are a starting point: when you need sessions, queues or an async server, switch to the `laneshift` crate (with `axum`) or the Go module and keep the same routes. Existing files are skipped unless `--force`.
 
-Rules the command enforces: `kind` is `rust` or `go`; `name` is lowercase letters, digits, `-` or `_`; `--route` is a prefix ending in `/*` (default `/<name>/*`). The command edits `config/laneshift.php` (adds the route, points `dev.lanes.<kind>.cwd` at the new project) only while the file still has the published `'routes' => [` shape and the route text is not already in it, comments included. Otherwise it prints the line to add by hand.
+Rules the command enforces: `kind` is `rust` or `go`; `name` is lowercase letters, digits, `-` or `_`; `--route` is a prefix ending in `/*` (default `/<name>/*`), without quotes, spaces, backslashes, `$` or braces. The command edits `config/laneshift.php` (adds the route, points `dev.lanes.<kind>.cwd` at the new project) only while the file still has the published `'routes' => [` shape and no uncommented line already has the route. Otherwise it prints the line to add by hand.
 
 ### `laneshift:suggest`
 

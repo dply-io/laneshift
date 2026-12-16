@@ -49,7 +49,7 @@ Everything else is below, one section per feature.
 
 ## Proxy rules
 
-- The Caddy, Nginx and Traefik snippets cannot do shadow requests, and non-prefix globs are approximated. [Proxy rules](/features/proxy#caddy-nginx-traefik)
+- The Caddy, Nginx and Traefik snippets cannot do shadow requests. [Proxy rules](/features/proxy#caddy-nginx-traefik)
 - Glob `*` crosses `/`: `/api*` also matches `/apiary`. Use `/api/*`. [Compatibility](/compatibility#other)
 - The proxy sets `X-Forwarded-*`. Configure Laravel's trusted proxies so URL generation uses the public host. [Compatibility](/compatibility#other)
 

@@ -6,6 +6,7 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Model;
 use Laneshift\Models\Generator;
 use ReflectionClass;
+use RuntimeException;
 
 class ModelsCommand extends Command
 {
@@ -21,9 +22,27 @@ class ModelsCommand extends Command
 
             return self::FAILURE;
         }
+        foreach ($classes as $class) {
+            $why = match (true) {
+                ! class_exists($class) => "Model class $class not found; pass the full class name, such as App\\Models\\User.",
+                ! is_subclass_of($class, Model::class) || (new ReflectionClass($class))->isAbstract() => "$class is not an Eloquent model that can be created.",
+                default => null,
+            };
+            if ($why) {
+                $this->error($why);
+
+                return self::FAILURE;
+            }
+        }
         $gen = new Generator($classes);
-        $rust = $gen->rust();
-        $go = $gen->go(config('laneshift.models.go_package', 'models'));
+        try {
+            $rust = $gen->rust();
+            $go = $gen->go(config('laneshift.models.go_package', 'models'));
+        } catch (RuntimeException $e) {
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
+        }
         if ($this->option('stdout')) {
             $this->line($rust);
             $this->line($go);

@@ -255,6 +255,9 @@ final class Reader
         ];
         if ($input) {
             $field['rules'] = Rules::own($field + ['in' => $in ?? 'body'], $f?->rules);
+            foreach (Rules::unknown($field['rules']) as $rule) {
+                $this->problems[] = "$ctx: unknown validation rule '$rule' (the Rust and Go lanes do not know it)";
+            }
         } elseif ($f?->rules !== null) {
             $this->problems[] = "$ctx: rules only apply to request fields";
         }

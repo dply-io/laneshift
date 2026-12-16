@@ -95,7 +95,7 @@ return [
 | `shadow` | Optional. See [Shadow requests](/features/shadow#shadow-requests). |
 | `rate_limit` | Optional `['max' => 60, 'window' => 60, 'name' => 'api']`, enforced by the proxy. A top-level `rate_limit` (`redis`, `prefix`, `default`) sets the Redis connection and a default. See [Shared rate limiting](/features/rate-limit#at-the-edge-in-the-proxy). |
 
-First match wins, PHP is the fallback. Put narrow rules above broad ones.
+First match wins, PHP is the fallback. Put narrow rules above broad ones. Any other key, or Laravel's `{id}` syntax in a path, is refused by `export-config`.
 
 ### Export for the lanes
 
@@ -106,7 +106,7 @@ php artisan laneshift:export-config   # writes storage/laneshift/config.json
 ```php
 use Laneshift\RouteMap;
 
-$map = RouteMap::load(config('laneshift'));   // validates, throws on bad config
+$map = RouteMap::fromConfig(config('laneshift'))->assertValid();   // throws on a bad config
 ```
 
 ::::

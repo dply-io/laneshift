@@ -38,7 +38,10 @@ class Generator
             $hidden = $m->getHidden();
             $fields = [];
             $driver = $m->getConnection()->getDriverName();
-            foreach ($m->getConnection()->getSchemaBuilder()->getColumns($m->getTable()) as $c) {
+            if (! $columns = $m->getConnection()->getSchemaBuilder()->getColumns($m->getTable())) {
+                throw new \RuntimeException("Model $class: table '{$m->getTable()}' not found (run `php artisan migrate`, or leave the model out with --model).");
+            }
+            foreach ($columns as $c) {
                 $name = $c['name'];
                 $type = strtolower($c['type_name'] ?? '');
                 $cast = $casts[$name] ?? (in_array($name, $m->getDates(), true) ? 'datetime' : null);

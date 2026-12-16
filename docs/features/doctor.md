@@ -56,13 +56,13 @@ You should see:
 ✔ session driver 'redis' supported
 ✔ table failed_jobs
 ✔ table migrations
-✔ contracts generated files in sync
 ✔ lane rust health (http://127.0.0.1:7001)
 ✔ lane go health (http://127.0.0.1:7002)
-✔ Livewire routes stay on php (5 pinned)
 ✔ exported config.json in sync
 All good
 ```
+
+An app with contracts or Livewire prints one more line for each.
 
 Health:
 

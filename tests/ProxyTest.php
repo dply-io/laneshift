@@ -5,7 +5,7 @@ use Laneshift\RouteMap;
 
 it('generates caddy rules', function () {
     $o = Generator::caddy(app(RouteMap::class), '127.0.0.1:8080');
-    expect($o)->toContain('path /search*')->toContain('method GET POST')->toContain('reverse_proxy 127.0.0.1:7002')
+    expect($o)->toContain('path_regexp `(?s)^/search.*$`')->toContain('method GET POST')->toContain('reverse_proxy 127.0.0.1:7002')
         ->toContain('header_down X-Laneshift-Lane rust')->toContain('header_up X-Laneshift-Lane php')
         ->toContain('header_up -X-Laneshift-Force-Lane')->toContain("handle {\n\t\t\treverse_proxy 127.0.0.1:8000");
 });

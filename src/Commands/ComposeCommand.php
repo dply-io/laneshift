@@ -65,7 +65,8 @@ class ComposeCommand extends Command
             file_put_contents(base_path($path), $src);
             $this->info("wrote $path");
         }
-        $this->option('stdout') || $this->line('Next: `docker compose -f '.Generator::COMPOSE.' up --build` then open http://localhost:8080');
+        // the port the compose file maps: ${LANESHIFT_PORT:-8080}
+        $this->option('stdout') || $this->line('Next: `docker compose -f '.Generator::COMPOSE.' up --build` then open http://localhost:'.(env('LANESHIFT_PORT') ?: 8080));
 
         return self::SUCCESS;
     }

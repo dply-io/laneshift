@@ -17,6 +17,17 @@ class SuggestCommand extends Command
 
     public function handle(RouteMap $map): int
     {
+        if (! ctype_digit($limit = (string) $this->option('limit')) || $limit < 1) {
+            return $this->bad("--limit must be a whole number of 1 or more, not '$limit'.");
+        }
+        if ($this->option('file') && ! is_file($this->option('file'))) {
+            return $this->bad("No shadow report at {$this->option('file')}.");
+        }
+        foreach ((array) config('laneshift.suggest.ignore', []) as $re) {
+            if (! is_string($re) || @preg_match($re, '') === false) {
+                return $this->bad('laneshift.suggest.ignore: invalid regex '.json_encode($re)." (it needs delimiters, such as '#^admin#').");
+            }
+        }
         $this->getApplication()->find('route:list')->run(new ArrayInput(['--json' => true]), $buffer = new BufferedOutput);
         $routes = json_decode($buffer->fetch(), true);
         if (! is_array($routes)) {
@@ -39,6 +50,13 @@ class SuggestCommand extends Command
         $this->line('Next: add a route to config/laneshift.php with `shadow => true`, then re-run after traffic.');
 
         return self::SUCCESS;
+    }
+
+    private function bad(string $message): int
+    {
+        $this->error($message);
+
+        return self::FAILURE;
     }
 
     /** Where a suggested route's controller lives, and the line to paste above it. */

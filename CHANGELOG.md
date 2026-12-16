@@ -5,6 +5,25 @@
 **Behaviour changes. Read before upgrading.** Re-run `laneshift:export-config`, `laneshift:proxy` and
 `laneshift:compose` after upgrading.
 
+Tooling:
+
+- `export-config` now refuses what it ignored or crashed on: unknown keys in a route (`method`, `shadows`), `{param}`
+  in a config path or pin (use `*`), and wrong types (`routes`, `lanes`, `methods`, `lane`). A config that exported
+  before may need fixing.
+- `laneshift:proxy caddy` writes `path_regexp` instead of `path`: matching is case-sensitive and `*` crosses `/`, as
+  everywhere else. Run `php artisan laneshift:proxy caddy --write` again.
+- `export-config --path=` refuses a directory (it used to `chmod 0600` it) and says when the file cannot be written.
+- `contracts:test` fails on an unknown `--op` and when no case runs. `contracts:generate` refuses a validation rule
+  the Rust and Go lanes do not know (they panicked on it).
+- `make:lane`: `--route` takes letters, digits, `. _ ~ % ! & ( ) + , ; = : @ - /` only; new Go lanes are module
+  `laneshift.local/lane-<name>`, so names such as `go` or `log` build (`--force` over an old lane changes its import
+  path). It now wires a route whose example is commented out in the config.
+- The `install` hello lanes answer 503 during `php artisan down` (file driver; no `except` or secret). Existing lanes
+  are not rewritten.
+- `models` names an unknown class or a missing table instead of crashing. `suggest` refuses a `--limit` below 1, a
+  missing `--file` and a broken `suggest.ignore` regex; `flags --lanes=` refuses unknown lanes; `canary` takes the
+  short key `list` prints; `LANESHIFT_HTTPS_HOSTS` may have spaces; `compose` prints the `LANESHIFT_PORT` URL.
+
 Proxy:
 
 - The console and `/__laneshift/fallback` are closed without a token, also to local requests. `--console-local` (or
@@ -48,6 +67,8 @@ Go and Rust:
 - Rust signs a local disk link over its path and query, as Laravel and Go do; with an absolute disk `url` Go refused
   Rust's links. Rust links already issued for such a disk, and URLs signed over the full URL (Laravel's
   `temporarySignedRoute` default), no longer verify with `verify_signed_url`.
+- Upgrading: nothing to re-export on the PHP side (no PHP, config or scaffold changes). Rust lanes run
+  `cargo update -p laneshift` and pass the method to `authenticate`; Go lanes `go get` the new module version.
 
 ## 0.4.1 - 2026-12-16
 

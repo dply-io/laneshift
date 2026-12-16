@@ -11,7 +11,7 @@ final class Merge
     public static function app(): RouteMap
     {
         $config = (array) config('laneshift');
-        $lanes = $config['lanes'] ?? [];
+        $lanes = is_array($config['lanes'] ?? null) ? $config['lanes'] : [];
         $warnings = [];
         $extra = [];
         if ($config['attributes'] ?? true) {
@@ -30,12 +30,15 @@ final class Merge
 
     public static function merge(array $config, array $extra, array $warnings = []): RouteMap
     {
+        if (RouteMap::shapeErrors($config)) {
+            return new RouteMap($config, [], $warnings); // untouched, so validate() can say what is wrong
+        }
         $kept = array_map(fn ($r) => $r + ['source' => ['kind' => 'config']], $config['routes'] ?? []);
         $over = [];
         foreach ($extra as $r) {
             $by = null;
             foreach ($kept as $k) {
-                if (Routes::overlap($k['methods'] ?? [], $r['methods'] ?? []) && preg_match(RouteMap::regex($k['path']), str_replace('*', 'x', $r['path']))) {
+                if (is_string($k['path'] ?? null) && Routes::overlap($k['methods'] ?? [], $r['methods'] ?? []) &&preg_match(RouteMap::regex($k['path']), str_replace('*', 'x', $r['path']))) {
                     $by = $k;
                     break;
                 }

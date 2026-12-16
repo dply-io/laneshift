@@ -5,26 +5,14 @@
 ## Artisan
 
 Verified against `php artisan list laneshift` and each command's `--help`.
-| Command | Purpose |
-|---|---|
-| `laneshift:install` | Publish `config/laneshift.php`, scaffold `lanes/rust` and `lanes/go`, export config. |
-| `laneshift:export-config` | Write `storage/laneshift/config.json` from the route map. |
-| `laneshift:proxy` | Generate Caddy, Nginx or Traefik rules from the route map. |
-| `laneshift:models` | Generate Rust and Go structs from Eloquent models and the schema. |
-| `laneshift:shadow:report` | Summarize the shadow JSONL report. |
-| `laneshift:doctor` | Run checks; non-zero exit on failure. |
-| `laneshift:middleware` | List the middleware of moved routes and what covers it on a lane. |
-| `laneshift:fallback` | `[php\|rust\|go\|status] [--clear]`: show or set the lane that serves every unmatched request (live, Redis override). |
-| `laneshift:canary` | `list`, `set <route> <percent>`, `promote`, `rollback` the live canary of a route. |
-| `laneshift:cache:forget` | Drop cached responses by `--tag=` or `--all`. |
-| `laneshift:top` | Terminal table of the proxy's `/__laneshift/stats`. |
 
 | Command | Purpose | Page |
 |---|---|---|
 | `laneshift:install` | Publish `config/laneshift.php` and scaffold `lanes/rust` and `lanes/go`. | [Scaffolding](/features/make-lane) |
 | `laneshift:export-config` | Write `storage/laneshift/config.json`: the route map, plus the session settings and Redis database numbers the lanes need. | [Route map](/features/route-map) |
 | `laneshift:dev` | Run `artisan serve`, the lane services and the proxy with one multiplexed log. | [below](#laneshift-dev) |
-| `laneshift:proxy` | Generate Caddy, Nginx or Traefik rules from the route map. | [Proxy rules](/features/proxy) |
+| `laneshift:routes` | Show the merged route map and where each rule comes from. | [Route map](/features/route-map) |
+| `laneshift:proxy` | Generate Caddy, Nginx, Traefik or Apache rules from the route map. | [Proxy rules](/features/proxy) |
 | `laneshift:models` | Generate Rust and Go structs from Eloquent models and the schema. | [Model import](/features/models) |
 | `laneshift:shadow:report` | Summarize the shadow JSONL report. | [Shadow](/features/shadow#shadow-requests) |
 | `laneshift:doctor` | Run checks; non-zero exit on failure. | [Doctor](/features/doctor) |
@@ -33,6 +21,13 @@ Verified against `php artisan list laneshift` and each command's `--help`.
 | `laneshift:suggest` | Rank routes by how safe and valuable they are to move. | [suggest](/features/make-lane#laneshift-suggest) |
 | `laneshift:compose` | Write `docker-compose.laneshift.yml` and Dockerfiles. | [Compose](/features/compose) |
 | `laneshift:flags` | List, set or forget shared feature flags. | [Flags](/features/flags-maintenance#feature-flags) |
+| `laneshift:fallback` | Show or set the lane that serves every unmatched request (live, Redis override). | [Fallback](/features/shadow#fallback-lane) |
+| `laneshift:canary` | Show or change the live canary of a route. | [Canary](/features/shadow#canary-rollout) |
+| `laneshift:cache:forget` | Drop cached responses. | [Response cache](/features/response-cache) |
+| `laneshift:top` | Terminal table of the proxy's `/__laneshift/stats`. | |
+| `laneshift:contracts:generate` | Generate OpenAPI, Rust, Go and PHP request classes from the `#[Contract]` classes. | [Contracts](/features/contracts) |
+| `laneshift:contracts:diff` | Report breaking changes between two schema versions; exit 1 when there are any. | [Contracts](/features/contracts) |
+| `laneshift:contracts:test` | Run each contract's fixtures against PHP and every lane through the proxy. | [Contracts](/features/contracts) |
 
 Arguments and options:
 
@@ -41,17 +36,26 @@ Arguments and options:
 | `laneshift:install` | | `--force` overwrite existing files |
 | `laneshift:export-config` | | `--path=` output file (default `storage/laneshift/config.json`) |
 | `laneshift:dev` | | `--no-serve` skip `artisan serve`; `--no-proxy` skip the proxy |
-| `laneshift:proxy` | `target` = `caddy` (default), `nginx` or `traefik` | `--write` save under `storage/laneshift/proxy/` instead of printing |
-| `laneshift:models` | | `--model=*` model class (repeatable) instead of scanning `models.paths`; `--stdout` print instead of writing |
+| `laneshift:routes` | | `--json` |
+| `laneshift:proxy` | `target` = `caddy` (default), `nginx`, `traefik` or `apache` | `--write` save under `storage/laneshift/proxy/` instead of printing |
+| `laneshift:models` | | `--model=*` full model class name (repeatable) instead of scanning `models.paths`; `--stdout` print instead of writing |
 | `laneshift:shadow:report` | | `--file=` report file; `--json`; `--fail-on-diff` exit 1 on any diff |
 | `laneshift:doctor` | | none |
 | `laneshift:middleware` | | `--fail-on-uncovered` exit 1 if a moved route has middleware nothing covers |
 | `laneshift:make:lane` | `kind` = `rust` or `go`; `name` = project name | `--route=` glob such as `/reports/*` (default `/<name>/*`); `--force`; `--dry-run` prints the files and config wiring without writing |
-| `laneshift:suggest` | | `--limit=` (default 15); `--json`; `--file=` shadow report |
+| `laneshift:suggest` | | `--limit=` 1 or more (default 15); `--json`; `--file=` shadow report (must exist); `--attributes` print `#[Lane]` lines |
 | `laneshift:compose` | | `--force`; `--stdout` |
-| `laneshift:flags` | `action` = `list` (default), `set` or `forget`; `name`; `value` = `on` (default), `off` or `0` to `100` | `--users=` comma-separated user ids; `--lanes=` comma-separated lanes |
+| `laneshift:flags` | `action` = `list` (default), `set` or `forget`; `name`; `value` = `on` (default), `off` or `0` to `100` | `--users=` comma-separated user ids; `--lanes=` comma-separated lanes (`php` or a configured one) |
+| `laneshift:fallback` | `lane` = `php`, a configured lane, or `status` | `--clear` drop the live override |
+| `laneshift:canary` | `action` = `list` (default), `set`, `promote` or `rollback`; `route` = path or key; `percent` for `set` | none |
+| `laneshift:cache:forget` | | `--tag=` one tag; `--all` everything |
+| `laneshift:top` | | `--once` print one snapshot; `--interval=` seconds (default 1); `--url=` stats URL; `--token=` bearer token |
+| `laneshift:contracts:generate` | | `--check` write nothing, exit 1 when stale |
+| `laneshift:contracts:diff` | `old`, `new` = `openapi.json` or its directory | `--git=` take `old` from a git ref; `--json` |
+| `laneshift:contracts:test` | | `--base=` proxy URL; `--lanes=`; `--fixtures=` directory; `--op=` one operation id; `--record`; `--json` |
 
 Every command also takes Laravel's standard options (`-q`, `-v`, `--env`, ...). Quote globs in your shell: `--route='/reports/*'`.
+
 
 ### laneshift:dev
 

@@ -19,7 +19,18 @@ class ContractsTestCommand extends Command
         $lanes = $this->option('lanes') ? array_map('trim', explode(',', $this->option('lanes'))) : array_merge(['php'], array_keys($config['lanes'] ?? []));
         $base = $this->option('base') ?: 'http://'.($config['proxy']['listen'] ?? '127.0.0.1:8080');
         $dir = $this->option('fixtures') ?: rtrim((string) $config['contracts']['out'], '/').'/fixtures';
-        $m = Tester::run($model, $base, $lanes, $dir, $this->option('op'), (bool) $this->option('record'));
+        $op = $this->option('op');
+        if ($op && ! in_array($op, $ids = array_column($model['operations'], 'id'), true)) {
+            $this->error("No operation '$op'. Operations: ".(implode(', ', $ids) ?: 'none'));
+
+            return self::FAILURE;
+        }
+        $m = Tester::run($model, $base, $lanes, $dir, $op, (bool) $this->option('record'));
+        if (! $m['rows']) {
+            $this->error('No cases ran: there are no contracts under laneshift.contracts.paths, or their fixture files are empty.');
+
+            return self::FAILURE;
+        }
         if ($this->option('json')) {
             $this->line(json_encode($m, JSON_UNESCAPED_SLASHES));
         } else {

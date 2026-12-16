@@ -41,6 +41,8 @@ class Generator
 
     public static function generate(string $target, RouteMap $map, string $listen, array $httpsHosts = []): string
     {
+        // published configs explode on "," without trimming
+        $httpsHosts = array_values(array_filter(array_map('trim', $httpsHosts), 'strlen'));
         foreach ($httpsHosts as $h) {
             if (! preg_match('/^[A-Za-z0-9.-]+$/D', $h)) {
                 throw new InvalidArgumentException("Invalid host name '$h'");
@@ -98,7 +100,9 @@ class Generator
         foreach (self::routes($map) as $i => $r) {
             $m = ! empty($r['methods']) ? "\n\t\t\tmethod ".implode(' ', array_map('strtoupper', $r['methods'])) : '';
             $auth = $r['lane'] === 'php' ? '' : "\n\t\t\tnot path_regexp `(?is)^".AuthPins::regex().'$`';
-            $out .= "\t\t@lane$i {\n\t\t\tpath {$r['path']}$m$auth\n\t\t}\n\t\thandle @lane$i {\n".$proxy($r['lane'])."\t\t}\n";
+            // a regex, not `path`: that matcher ignores case and its `*` stops at `/`
+            $path = '(?s)^'.str_replace('\*', '.*', preg_quote($r['path'])).'$';
+            $out .= "\t\t@lane$i {\n\t\t\tpath_regexp `$path`$m$auth\n\t\t}\n\t\thandle @lane$i {\n".$proxy($r['lane'])."\t\t}\n";
         }
 
         return $out."\t\thandle {\n".$proxy('php')."\t\t}\n\t}\n}\n";

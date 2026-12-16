@@ -21,7 +21,7 @@ it('scaffolds a go lane with health, maintenance, flags and models', function ()
         expect(file_exists("$d/$f"))->toBeTrue($f);
     }
     expect(file_get_contents("$d/main.go"))->toContain('"/reports/"', '/__laneshift/health', 'flagEnabled')
-        ->and(file_get_contents("$d/go.mod"))->toContain('module reports')
+        ->and(file_get_contents("$d/go.mod"))->toContain('module laneshift.local/lane-reports')
         ->and(file_get_contents("$d/models/models.go"))->toContain('type Post struct');
     if (shell_exec('which go')) {
         exec("cd $d && go vet ./... 2>&1 && test -z \"\$(gofmt -l .)\" && go build -o /dev/null . 2>&1", $o, $c);

@@ -109,7 +109,7 @@ func guarded(cache *laneshift.Cache, mux *http.ServeMux) http.Handler {
 }
 ```
 
-Rust config (`config.json`): `"maintenance": {"driver": "file", "file": "/abs/storage/framework/down"}` or `"driver": "cache"`; `LANESHIFT_DOWN_FILE` overrides the file path. The `secret` bypass is **off by default in the Rust crate** (`"bypass": true` turns it on); the Go middleware has it always on. The Rust 503 body is JSON `{"message":"Service Unavailable"}` for `Accept: ...json`. Scaffolded lanes read the down file (`LANESHIFT_DOWN_FILE`) and, with `APP_MAINTENANCE_DRIVER=cache`, the cache key; they have no secret bypass. `laneshift:export-config` rewrites `config.json`, so a `maintenance` block you add by hand is lost on the next export; `LANESHIFT_DOWN_FILE` is not.
+Rust config (`config.json`): `"maintenance": {"driver": "file", "file": "/abs/storage/framework/down"}` or `"driver": "cache"`; `LANESHIFT_DOWN_FILE` overrides the file path. The hello lanes from `laneshift:install` check only the down file (no `except`, secret or cache driver). The `secret` bypass is **off by default in the Rust crate** (`"bypass": true` turns it on); the Go middleware has it always on. The Rust 503 body is JSON `{"message":"Service Unavailable"}` for `Accept: ...json`. Scaffolded lanes read the down file (`LANESHIFT_DOWN_FILE`) and, with `APP_MAINTENANCE_DRIVER=cache`, the cache key; they have no secret bypass. `laneshift:export-config` rewrites `config.json`, so a `maintenance` block you add by hand is lost on the next export; `LANESHIFT_DOWN_FILE` is not.
 
 ### Feature flags
 

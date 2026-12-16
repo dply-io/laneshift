@@ -30,8 +30,9 @@ class MakeLaneCommand extends Command
 
             return self::FAILURE;
         }
-        if (! preg_match('#^/[^*\s]*/\*$#', $route)) {
-            $this->error('--route must look like /reports/* (a path prefix ending in /*)');
+        // the route is written into PHP, Go and Rust string literals: no quotes, backslashes, `$` or braces
+        if (! preg_match('#^/[A-Za-z0-9._~%!&()+,;=:@/-]*/\*$#D', $route)) {
+            $this->error('--route must look like /reports/* (a path prefix ending in /*, without quotes, spaces, \\, $ or braces)');
 
             return self::FAILURE;
         }
@@ -108,7 +109,9 @@ class MakeLaneCommand extends Command
         $file = config_path('laneshift.php');
         $src = is_file($file) ? file_get_contents($file) : null;
         $entry = "['path' => '$route', 'lane' => '$kind']";
-        if ($src === null || str_contains($src, "'path' => '$route'") || ! preg_match('/^\s*\'routes\' => \[\s*\n/m', $src)) {
+        // a commented-out example of the same route does not count
+        $routed = $src !== null && preg_match('#^(?![ \t]*(?://|\#|\*)).*'.preg_quote("'path' => '$route'", '#').'#m', $src);
+        if ($src === null || $routed || ! preg_match('/^\s*\'routes\' => \[\s*\n/m', $src)) {
             $this->warn("Wire it by hand in config/laneshift.php: routes[] = $entry; dev.lanes.$kind.cwd = base_path('lanes/$name')");
 
             return;

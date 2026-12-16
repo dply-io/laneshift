@@ -35,7 +35,11 @@ class FlagsCommand extends Command
                     return $this->bad('Usage: set <name> [on|off|0-100] [--users=1,2] [--lanes=rust,go]');
                 }
                 $split = fn ($o) => array_values(array_filter(array_map('trim', explode(',', (string) $this->option($o)))));
-                $flags->set($name, ['enabled' => $v !== 'off', 'percentage' => ctype_digit($v) ? (int) $v : 100, 'users' => $split('users'), 'lanes' => $split('lanes')]);
+                $known = array_unique(['php', ...array_keys((array) config('laneshift.lanes'))]);
+                if ($unknown = array_diff($split('lanes'), $known)) {
+                    return $this->bad('Unknown lane '.implode(', ', $unknown).'; use '.implode(', ', $known).'.');
+                }
+                $flags->set($name,['enabled' => $v !== 'off', 'percentage' => ctype_digit($v) ? (int) $v : 100, 'users' => $split('users'), 'lanes' => $split('lanes')]);
                 $this->info("set $name $v");
 
                 return self::SUCCESS;

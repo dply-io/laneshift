@@ -84,7 +84,7 @@ To try all four in Docker against the running demo: `node scripts/servers.mjs up
 
 ::: code-group
 ```caddy [Caddy]
-@search path /search*
+@search path_regexp ^/search
 reverse_proxy @search 127.0.0.1:7001
 reverse_proxy 127.0.0.1:8000
 ```
@@ -101,6 +101,6 @@ http:
 ```
 :::
 
-Generated snippets cannot do shadow requests, canaries, rate limits, response caching, the live fallback switch, failover to PHP, non-auth pins or hot reload; and non-prefix globs are approximated. `laneshift:doctor` reports when the generated rules are out of sync with the route map.
+Generated snippets cannot do shadow requests, canaries, rate limits, response caching, the live fallback switch, failover to PHP, non-auth pins or hot reload. `laneshift:doctor` reports when the generated rules are out of sync with the route map.
 
 ::::

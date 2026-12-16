@@ -34,6 +34,10 @@ class Canary
                 return $r;
             }
         }
+        $hits = strlen($needle) < 4 ? [] : array_values(array_filter($this->routes(), fn ($r) => str_starts_with(self::routeKey($r), $needle)));
+        if (count($hits) === 1) {
+            return $hits[0];
+        }
         throw new InvalidArgumentException("No canary route '$needle' (see laneshift:canary list).");
     }
 

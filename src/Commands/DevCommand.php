@@ -22,7 +22,13 @@ class DevCommand extends Command
         }
         $cfg = config('laneshift');
         $config = ExportConfigCommand::defaultPath();
-        ExportConfigCommand::write($map, $config);
+        try {
+            ExportConfigCommand::write($map, $config);
+        } catch (\RuntimeException $e) {
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
+        }
 
         $php = parse_url($map->phpUrl());
         $listen = $cfg['proxy']['listen'];
