@@ -62,14 +62,6 @@ pub struct Disk {
     previous_keys: Vec<Vec<u8>>,
 }
 
-fn key_bytes(k: &str) -> Vec<u8> {
-    use base64::Engine;
-    match k.strip_prefix("base64:") {
-        Some(b) => base64::engine::general_purpose::STANDARD.decode(b).unwrap_or_default(),
-        None => k.as_bytes().to_vec(),
-    }
-}
-
 impl Disk {
     pub fn new(name: &str, cfg: DiskCfg, app_key: &str, previous: &[String]) -> Result<Self> {
         match cfg.driver.as_str() {
@@ -79,7 +71,7 @@ impl Disk {
             "s3" => {}
             d => return Err(err(format!("unsupported driver [{d}]"))),
         }
-        Ok(Self { name: name.into(), cfg, app_key: key_bytes(app_key), previous_keys: previous.iter().map(|k| key_bytes(k)).collect() })
+        Ok(Self { name: name.into(), cfg, app_key: app_key.as_bytes().to_vec(), previous_keys: previous.iter().map(|k| k.as_bytes().to_vec()).collect() })
     }
     pub fn name(&self) -> &str {
         &self.name
@@ -214,7 +206,8 @@ impl Disk {
         Ok(format!("/storage/{path}"))
     }
 
-    /// Local disks: a feature-24 signed URL (`hmac_sha256(url, APP_KEY)` over the URL including `expires`).
+    /// Local disks: a feature-24 signed URL (`hmac_sha256(url, APP_KEY)` over the URL including `expires`, keyed
+    /// with `config('app.key')` as written, `base64:` and all).
     /// S3: SigV4 query presign. `expires_at` is a unix timestamp.
     pub fn temporary_url(&self, path: &str, expires_at: i64) -> Result<String> {
         self.temporary_url_at(path, expires_at, chrono::Utc::now())
@@ -426,7 +419,7 @@ impl Upload {
             .split(';')
             .skip(1)
             .find_map(|p| p.trim().strip_prefix("boundary=").map(|v| v.trim_matches('"').to_string()))
-            .filter(|b| !b.is_empty())
+            .filter(|b| !b.is_empty() && b.len() <= 70) // RFC 2046
             .ok_or_else(|| err("not a multipart request (no boundary)"))?;
         let delim = format!("--{b}").into_bytes();
         let find = |h: &[u8], n: &[u8], from: usize| h[from..].windows(n.len()).position(|w| w == n).map(|i| i + from);

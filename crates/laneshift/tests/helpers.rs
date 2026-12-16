@@ -244,7 +244,9 @@ mod web {
         let app = app_with(json!({"redis": {"url": redis_url()}})).await;
         let name = format!("api{}", rid());
         let r = Router::new().route("/x", get(|| async { "ok" })).throttle(&app, &name, 2);
-        let get_x = || Request::get("/x").header("x-forwarded-for", "9.9.9.9").body(Body::empty()).unwrap();
+        // the peer is the laneshift proxy on loopback, so its X-Forwarded-For hop is the client
+        let proxy = axum::extract::ConnectInfo(std::net::SocketAddr::from(([127, 0, 0, 1], 1234)));
+        let get_x = || Request::get("/x").header("x-forwarded-for", "9.9.9.9").extension(proxy).body(Body::empty()).unwrap();
         let a = r.clone().oneshot(get_x()).await.unwrap();
         assert_eq!((a.status().as_u16(), a.headers()["x-ratelimit-limit"].to_str().unwrap(), a.headers()["x-ratelimit-remaining"].to_str().unwrap()), (200, "2", "1"));
         assert_eq!(r.clone().oneshot(get_x()).await.unwrap().status(), 200);

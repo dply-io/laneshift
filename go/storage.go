@@ -337,12 +337,12 @@ func laravelPathEncode(p string) string {
 	return b.String()
 }
 
+// signKey is config('app.key') as written ("base64:" and all): Laravel's URL signer does not decode it.
 func (d *Disk) signKey() ([]byte, error) {
-	k, err := ParseKey(d.st.cfg.App.Key)
-	if err != nil {
-		return nil, fmt.Errorf("laneshift: APP_KEY needed to sign local URLs: %w", err)
+	if d.st.cfg.App.Key == "" {
+		return nil, errors.New("laneshift: APP_KEY needed to sign local URLs")
 	}
-	return k, nil
+	return []byte(d.st.cfg.App.Key), nil
 }
 
 // TemporaryURL is Storage::temporaryUrl(path, expires). S3 disks get a SigV4 presigned GET URL; local
@@ -388,11 +388,7 @@ func (d *Disk) VerifySigned(requestURI string) error {
 	keys = append(keys, d.st.cfg.App.PreviousKeys...)
 	ok := false
 	for _, ks := range keys {
-		k, err := ParseKey(ks)
-		if err != nil {
-			continue
-		}
-		if hmac.Equal([]byte(hex.EncodeToString(hmacSHA256(k, orig))), []byte(sig)) && sig != "" {
+		if ks != "" && sig != "" && hmac.Equal([]byte(hex.EncodeToString(hmacSHA256([]byte(ks), orig))), []byte(sig)) {
 			ok = true
 		}
 	}

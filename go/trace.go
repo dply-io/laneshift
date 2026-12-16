@@ -295,8 +295,10 @@ func (t *Tracing) RoundTripper(base http.RoundTripper) http.RoundTripper {
 		start := time.Now()
 		res, err := base.RoundTrip(req)
 		if t.Exporter != nil && child.Sampled {
+			u := *req.URL
+			u.RawQuery, u.ForceQuery, u.Fragment, u.RawFragment = "", false, "", "" // may carry tokens
 			sp := Span{TraceContext: child, Name: req.Method + " " + req.URL.Host, Kind: 3, Start: start, End: time.Now(),
-				Attributes: map[string]any{"http.request.method": req.Method, "url.full": req.URL.Redacted(), "laneshift.lane": t.Lane}}
+				Attributes: map[string]any{"http.request.method": req.Method, "url.full": u.Redacted(), "laneshift.lane": t.Lane}}
 			if err != nil {
 				sp.Error = true
 			} else {

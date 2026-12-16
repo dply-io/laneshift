@@ -74,7 +74,7 @@ You get `200`, and `X-Laneshift-Lane` names your lane. Without the header you ge
 
 ::: warning Common mistakes
 - **`401` with a valid token** — `tokenable_type` differs from the configured model (check `Relation::morphMap()`), or the token expired. [Limits](/reference/limits#sanctum-token-auth)
-- **Expiry is judged wrong** — timestamps are compared in UTC. Keep `app.timezone` at UTC. [Limits](/reference/limits#sanctum-token-auth)
+- **Expiry is judged wrong** — lanes read timestamps in `app.timezone` from the export. Re-run `laneshift:export-config` after changing it. [Limits](/reference/limits#sanctum-token-auth)
 :::
 
 ## Try it
@@ -96,7 +96,7 @@ Lanes accept `Authorization: Bearer <id>|<secret>` and check it against Laravel'
 | Parse | The last case-insensitive `Bearer ` in the header, cut at `,`. |
 | Look up | `id\|secret`: row `id`, then `hash_equals(token, sha256(secret))`. A bare token without `\|` is looked up by `sha256(token)`. |
 | Reject | `expires_at` in the past, `created_at` older than `sanctum.expiration` minutes, non-numeric id, empty secret. |
-| Provider check | A token yields a user only when `tokenable_type` equals the configured user model (default `App\Models\User`). |
+| Provider check | A token yields a user only when `tokenable_type` equals the configured user model (default `App\Models\User`) and that row exists and is not soft-deleted. |
 | On success | `last_used_at` is written (Rust: unless `track_last_used_at` is `false`). |
 | Abilities | The JSON array in `abilities`; `*` means all. |
 
@@ -110,8 +110,9 @@ Lanes accept `Authorization: Bearer <id>|<secret>` and check it against Laravel'
 ```go [Go: struct fields]
 s := laneshift.NewSanctum(db)             // defaults: table personal_access_tokens, TrackLastUsed true
 s.Expiration = 24 * time.Hour             // sanctum.expiration
-s.TokenableType = `App\Models\User`       // provider model; "" accepts any tokenable
-s.Location = time.UTC                     // app.timezone, used to read and write timestamps
+s.TokenableType = `App\Models\User`       // provider model (the default)
+s.UsersTable = "users"                    // its table (the default)
+s.Location = time.UTC                     // app.timezone; the helpers take it from the export
 s.Placeholder = laneshift.PgPlaceholder   // PostgreSQL ($1, $2, ...)
 ```
 :::
@@ -145,7 +146,7 @@ Pass `None` (Go: `nil`) for abilities to get `["*"]`, and an expiry time as the 
 
 ::: warning Gotchas
 - `tokenable_type` is compared as a string. If your app uses `Relation::morphMap()`, set the alias (for example `user`) as the provider model, not the class name.
-- Timestamps are compared in UTC. If `app.timezone` is not UTC, Rust will misjudge expiry; Go needs `Location` set.
+- Timestamps are read in `app.timezone`. Rust and the Go helpers take it from the export; with a raw `NewSanctum`, set `Location`.
 - Tokens for other models never count as a user in Rust (`user_id` stays `None`), so ids of different models cannot be confused.
 - Every authenticated request writes `last_used_at`. Turn it off if the extra `UPDATE` per request matters.
 :::

@@ -22,9 +22,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
-	"github.com/redis/go-redis/v9"
 	laneshift "github.com/dply-io/laneshift/go"
+	"github.com/redis/go-redis/v9"
 )
 
 // App is the booted lane: one value holding every collaborator the raw API needs, built from the
@@ -152,6 +153,11 @@ func New(cfg *laneshift.Config, rdb *redis.Client, db *sql.DB, opts ...Option) (
 	if db != nil {
 		r.Sanctum = laneshift.NewSanctum(db)
 		r.Sanctum.Sessions = r.Sessions
+		if tz := cfg.App.Timezone; tz != "" {
+			if r.Sanctum.Location, err = time.LoadLocation(tz); err != nil {
+				return nil, fmt.Errorf("laneshift: app.timezone: %w", err)
+			}
+		}
 	}
 
 	down := o.downFile

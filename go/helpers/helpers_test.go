@@ -440,6 +440,7 @@ func TestSanctumAbilities(t *testing.T) {
 	db.Exec(`INSERT INTO users (name, created_at, updated_at) VALUES ('Ann', datetime('now'), datetime('now'))`)
 	app := boot(t, db, helpers.WithMaintenanceExcept("/*"))
 	tok := php(t, map[string]any{"op": "sanctum_issue", "sqlite": path, "name": "cli", "abilities": []string{"read"}})["token"].(string)
+	app.Raw().Sanctum.TokenableType = "SanctumUser"
 
 	mux := http.NewServeMux()
 	mux.Handle("/read", app.Sanctum("read")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -519,3 +520,17 @@ func TestDBURLNeedsLinkedDriver(t *testing.T) {
 }
 
 var _ = url.Values{}
+
+func TestAppTimezoneReachesSanctum(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.sqlite")
+	php(t, map[string]any{"op": "sanctum_find", "sqlite": path, "token": "0|nothing"})
+	cfg := *boot(t, nil).Raw().Config
+	cfg.App.Timezone = "Asia/Tokyo"
+	app, err := helpers.New(&cfg, rdb, openSQLite(t, path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loc := app.Raw().Sanctum.Location; loc == nil || loc.String() != "Asia/Tokyo" {
+		t.Fatalf("location %v", loc)
+	}
+}
