@@ -93,5 +93,4 @@ Do not mark a lane that writes: its users could not log in through it.
 - "Log out other devices" on the lane deletes the other sessions with the `database` driver. With `redis`, only
   `AuthenticateSession` ends them.
 - A request without a valid token is refused with 403.
-- Rust: user ids that are not numbers work only when the app does not use `AuthenticateSession`.
 - Rust: every `sqlx` in your app must be 0.9.

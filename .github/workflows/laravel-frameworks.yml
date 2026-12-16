@@ -57,6 +57,8 @@ jobs:
           cargo tree -p laravel-rust --depth 0
       - run: cargo build ${{ env.NEWEST == 'true' && ' ' || '--locked' }} --example lane
         working-directory: crates/laneshift-laravel
+      - run: cargo test ${{ env.NEWEST == 'true' && ' ' || '--locked' }}
+        working-directory: crates/laneshift-laravel
       - name: End to end on SQLite, MySQL, MariaDB and PostgreSQL
         working-directory: go/laravelgo
         env:
