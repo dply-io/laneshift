@@ -645,12 +645,20 @@ func (st *SessionState) putCookie(m *SessionManager, resp *InertiaResponse) erro
 // A version-change response (X-Inertia-Version set) also keeps errors and old input.
 // With the cookie store this is also what puts the aged data on the response.
 func (st *SessionState) Commit(ctx context.Context, m *SessionManager, resp *InertiaResponse) error {
-	if st == nil || st.ID == "" || m == nil || resp == nil || (!resp.Reflash && len(resp.Forget) == 0 && !st.dirty) {
+	if st == nil || st.ID == "" || m == nil || resp == nil || (!resp.Reflash && len(resp.Forget) == 0 && !st.dirty && resp.PreviousURL == "") {
 		return nil
 	}
 	apply := func(a *Array, isJSON bool) error {
 		for _, k := range resp.Forget {
 			dotForget(a, k)
+		}
+		if resp.PreviousURL != "" {
+			dotSet(a, "_previous.url", resp.PreviousURL)
+			var route any
+			if resp.PreviousRoute != "" {
+				route = resp.PreviousRoute
+			}
+			dotSet(a, "_previous.route", route)
 		}
 		if !resp.Reflash {
 			return nil

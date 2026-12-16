@@ -135,13 +135,8 @@ X-Forwarded-*: client address, host, proto
 </div></section>
 
 <section id="bench"><div class="wrap">
-  <div class="head reveal"><p class="eyebrow"><b>06</b> · numbers</p><h2 id="bench-h">Measure it yourself</h2><p id="bench-p">We don't publish numbers we haven't measured on your hardware and your routes. Same query, three paths:</p></div>
-  <div id="bench-body" class="bench reveal">
-    <div class="frame"><div class="bar">PHP lane</div><pre class="jl" data-hl="shell">oha -z 10s 'http://127.0.0.1:8080/lane/php/search?q=lamp'</pre></div>
-    <div class="frame"><div class="bar">Rust lane, through the proxy</div><pre class="jl" data-hl="shell">oha -z 10s 'http://127.0.0.1:8080/search?q=lamp'</pre></div>
-    <div class="frame"><div class="bar">Go lane, through the proxy</div><pre class="jl" data-hl="shell">oha -z 10s 'http://127.0.0.1:8080/lane/go/search?q=lamp'</pre></div>
-    <div class="frame" style="grid-column:1/-1"><div class="bar">needs</div><p class="pad">Start the demo (<code>demo/run.sh</code>), install <a href="https://github.com/hatoo/oha" style="color:var(--signal-ink)">oha</a> or any load tool, and compare requests per second and p99. When a bench harness writes <code>docs/bench/results.json</code>, this block shows its results at the next site build.</p></div>
-  </div>
+  <div class="head reveal"><p class="eyebrow"><b>06</b> · numbers</p><h2>Measured on one busy machine</h2><p id="bench-note"></p></div>
+  <div id="bench-body" class="reveal"></div>
 </div></section>
 
 <section id="lanes"><div class="wrap">
@@ -166,7 +161,7 @@ X-Forwarded-*: client address, host, proto
     <details><summary>What if a lane is down?</summary><p>Doctor and the proxy check <code>/__laneshift/health</code> on every lane. Routes with no healthy lane are a deploy-time failure for doctor, not a surprise in production.</p></details>
     <details><summary>Is shadow mode safe?</summary><p>Only GET and HEAD are replayed, only for a sampled fraction, and users never see the shadow response. Bodies over 1 MiB are not diffed.</p></details>
     <details><summary>Do I need the Go proxy?</summary><p>No. <code>laneshift:proxy</code> also generates Caddy, Nginx and Traefik rules from the same route map. The binary adds hot reload and shadow requests.</p></details>
-    <details><summary>Why no benchmark charts?</summary><p>Because they depend on your routes. The bench section shows measured results when a harness has produced them, and the exact commands to measure otherwise.</p></details>
+    <details><summary>Will my routes be this fast?</summary><p>Not necessarily. The numbers above are for a ping route that does no work. A route that waits on a database will look much closer across lanes, so measure your own with <a href="../docs/features/bench">laneshift-bench</a>.</p></details>
   </div>
 </div></section>
 </main>

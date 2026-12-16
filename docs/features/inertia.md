@@ -54,7 +54,8 @@ The lane is `rust` or `go`, and the page data is in the HTML. Then click to it i
 
 ::: warning Common mistakes
 - **Flash or errors do not stick on a lane** — session writes need the `redis`, `file` or `cookie` driver. With `database` they return an error. With `cookie`, use the calls that take the response. [Session, flash and errors](#session-flash-and-errors)
-- **A feature you expect is missing** — scroll props, live props, SSR and the previous-url store are not implemented. [Not implemented](#not-implemented)
+- **No server-side rendering in Rust** — `render` never calls the SSR server. Use `render_ssr`. [Server-side rendering](#server-side-rendering)
+- **A setting from `config/inertia.php` has no effect** — lanes do not read that file. Set the same value in `InertiaConfig`. [Settings](#settings)
 :::
 
 ## Try it
@@ -80,14 +81,15 @@ A Rust or Go lane can serve [Inertia](https://inertiajs.com) pages next to Larav
 | `X-Inertia-Version` | Compared on **GET** only. A mismatch gives `409` + `X-Inertia-Location: <full url>` + `X-Inertia-Version: <current>`, empty body, and the flash data is kept. POST/PUT/PATCH/DELETE with a stale version go through. |
 | `409` + `X-Inertia-Location` | Also what `Inertia::location(url)` returns for an Inertia request (external redirect). Without `X-Inertia` it is a plain `302`. |
 | `302` | For `PUT`, `PATCH`, `DELETE` (and `QUERY`) an Inertia request gets `303`, so the browser follows with GET. |
-| Redirect with `#fragment` | `409` + `X-Inertia-Redirect: <url>`, unless `Purpose: prefetch`. |
+| Redirect with `#fragment` | `409` + `X-Inertia-Redirect: <url>`, unless the request is a prefetch (`Purpose`, `Sec-Purpose` or `X-Moz`). |
 | Empty `200` | Becomes a `302` back to `Referer` (or `/`). |
 | `X-Inertia-Partial-Component`, `-Data`, `-Except` | Partial reload, only when the component equals the one being rendered. Lists are split on `,`; empty and `0` entries are dropped. |
-| `X-Inertia-Reset` | Merge props listed here lose their merge metadata. |
+| `X-Inertia-Reset` | Merge props listed here lose their merge metadata; scroll props also report `reset: true`. |
+| `X-Inertia-Infinite-Scroll-Merge-Intent` | `prepend` makes a scroll prop prepend; anything else appends. |
 | `X-Inertia-Except-Once-Props` | Keys of once props the client already has. |
 | `X-Inertia-Error-Bag` | Wraps the `default` error bag as `{<name>: {...}}`. |
 
-The page object has this key order: `component, props, url, version`, then the non-empty ones of `sharedProps, mergeProps, prependProps, deepMergeProps, matchPropsOn, deferredProps, rescuedProps, scrollProps, onceProps, liveProps`, then `clearHistory, encryptHistory, flash, preserveFragment`. `url` is path plus query as sent, with the query sorted by key, and a trailing slash before the `?` is kept.
+The page object has this key order: `component, props, url, version`, then the non-empty ones of `sharedProps, mergeProps, prependProps, deepMergeProps, matchPropsOn, deferredProps, rescuedProps, scrollProps, onceProps, liveProps`, then `preserveBigIntegers, clearHistory, encryptHistory, flash, preserveFragment`. `url` is the path plus the query, sorted by key and re-encoded as Laravel does, and a trailing slash before the `?` is kept.
 
 ### Props
 
@@ -101,10 +103,85 @@ The page object has this key order: `component, props, url, version`, then the n
 | once | `Prop::once(f)` | `InertiaOnce(f)` | sent, listed in `onceProps` | skipped when its key is in `X-Inertia-Except-Once-Props` |
 | merge | `Prop::merge(v)` | `InertiaMerge(v)` | sent, listed in `mergeProps`, `prependProps`, `deepMergeProps` and `matchPropsOn` | metadata only for props kept by the filter and not in `X-Inertia-Reset` |
 | object | `Prop::object([(k, Prop)])` | `InertiaObject(...)` | nested | nested paths (`stats.b`) |
+| rescue | `Prop::defer_rescue(f, group)` | `InertiaDeferRescue(f, group)` | as defer | an error is logged and the prop is listed in `rescuedProps` |
+| scroll | `Prop::scroll(f, meta)` | `InertiaScroll(f, meta)` | sent, listed in `scrollProps` and `mergeProps` | appends or prepends at `data` |
 
 Merge props take `.deep_merge()`, `.prepend()`, `.append(path, match_on)`, `.match_on(k)` in Rust, and `.DeepMerge() .Prepend() .Append() .MatchOn() .Merge()` in Go. `defer`, `optional` and `lazy` can be combined with `.merge()`, and a once prop can be given its own key (`.As(key)` in Go). Dotted keys (`a.b`) are unpacked into nested objects before resolution.
 
 Partial filtering: a path is kept when it equals or descends from an `only` path, or is an ancestor of one (`a` leads to `a.b`), and dropped when it equals or descends from an `except` path. `always` props and children of an already resolved closure bypass the filter. Page props win over shared props with the same key; shared props always include the `errors` always-prop.
+
+### Scroll props
+
+For `<InfiniteScroll>`. Lanes have no Laravel paginator to inspect, so you say where you are in the pages. The second argument gets the value the first one returned.
+
+::: code-group
+```rust [Rust]
+use laneshift::inertia::{Prop, ScrollMeta};
+use serde_json::json;
+
+let posts = Prop::scroll(
+    || json!({ "data": [1, 2], "meta": { "current_page": 1 } }),
+    |_| ScrollMeta { page_name: "page".into(), previous: json!(null), next: json!(2), current: json!(1) },
+);
+// .wrapper("items") when the list is not under "data"; .deferred("default") to leave it out of the first load
+```
+```go [Go]
+posts := laneshift.InertiaScroll(
+	func() any { return map[string]any{"data": []int{1, 2}} },
+	func(any) laneshift.InertiaScrollMeta {
+		return laneshift.InertiaScrollMeta{PageName: "page", Next: 2, Current: 1}
+	})
+// .Wrapper("items") when the list is not under "data"; .Deferred("") to leave it out of the first load
+```
+:::
+
+### Live props
+
+The client reloads a live prop when a broadcast event arrives. Give the channel and the broadcast name of the event; lanes cannot read them from a PHP event class. The name is the class name (`App\Events\OrderShipped`) unless the event has `broadcastAs`.
+
+::: code-group
+```rust [Rust]
+use laneshift::inertia::{LiveChannel, Prop};
+use serde_json::json;
+
+let orders = Prop::lazy(|| json!([]))
+    .live(LiveChannel::private("orders.1"), &["OrderShipped"])
+    .throttle(500);
+```
+```go [Go]
+orders := laneshift.InertiaLazy(func() any { return []int{} }).
+	Live(laneshift.InertiaPrivateChannel("orders.1"), "OrderShipped").
+	Throttle(500)
+```
+:::
+
+Call `live` once per channel. A live prop cannot also merge (this panics, as PHP throws). Plain, optional, defer, always and once props can all be live. `Inertia::broadcastProps`, which sends prop values inside the event itself, has no helper.
+
+### Server-side rendering
+
+Full page loads can be rendered by the same Node SSR server Laravel uses (the one the Inertia `start-ssr` command runs).
+
+- Rust: set `InertiaConfig.ssr_url` to `http://127.0.0.1:13714` and call `inertia.render_ssr(&req, component, props).await` instead of `render`.
+- Go: set `InertiaConfig.SSRURL`; `Render` calls it. `req.DisableSSR = true` turns it off for one request.
+
+While `public/hot` exists (`npm run dev`) the page goes to the Vite dev server, as in Laravel. If the server is down, answers 400 or above, or sends nothing, the browser renders the page itself and the lane logs why. A custom root view gets the head tags and the rendered root from `Page.head` and `page.tag()` (Rust) or `InertiaPage.Head` and `InertiaPage.Body` (Go). The timeout is 30 seconds (`ssr_timeout`, `SSRTimeout`).
+
+Not copied: the check that an SSR bundle file exists, `withoutSsr` path lists, `throw_on_error` and the `SsrRenderFailed` event.
+
+### Settings
+
+Lanes do not read `config/inertia.php`. Set these to match it:
+
+| `config/inertia.php` | Rust `InertiaConfig` | Go `InertiaConfig` |
+|---|---|---|
+| `preserve_big_integers` | `preserve_big_integers` | `PreserveBigIntegers` |
+| `store_previous_url` | `store_previous_url` | `StorePreviousURL` |
+| `ssr.url` | `ssr_url` | `SSRURL` |
+| `history.encrypt` | `encrypt_history` | `EncryptHistory` |
+
+**Big integers.** Integers outside `±9007199254740991` in props and flash data become `{"$bigint": "..."}`, and the page says `preserveBigIntegers: true`. For one response use `req.preserve_big_integers` (Rust) or `req.PreserveBigIntegers` (Go).
+
+**Previous URL.** An Inertia `GET` sent with `X-Requested-With: XMLHttpRequest`, not a prefetch and not a partial reload, is stored as the session's `_previous.url`, so `back()` in PHP returns there. It is written by `commit` (Rust) or `Send`/`Commit` (Go) and needs a `redis`, `file` or `cookie` session driver (with `cookie`: `commit_to` in Rust). Set `route_name` / `RouteName` to store `_previous.route` too. Lanes do not store the previous URL for full page loads, which Laravel's session middleware does.
 
 ### Version
 
@@ -174,11 +251,13 @@ See ARCHITECTURE.md section 32.
 
 ### Not implemented
 
-Scroll props, live props, `rescue`, `preserveBigIntegers`, SSR, devtools, and the previous-url store (`store_previous_url`). Session writes work only with the Redis driver.
+- **DevTools.** It records PHP details (source files, prop classes) to Laravel's storage and serves them from Laravel routes. There is nothing for a lane to speak to.
+- `Inertia::broadcastProps` and the SSR extras listed under [Server-side rendering](#server-side-rendering).
+- Session writes work only with the Redis driver.
 
 ### Tests
 
-`scripts/inertia-fixtures.php` boots the real `inertiajs/inertia-laravel` from `demo/vendor`, runs the cases in `scripts/inertia-fixtures/cases.json`, and writes request plus real response (status, headers, body) to `tests/Fixtures/inertia/*.json`. Rust and Go load the same files and compare JSON (key-order-insensitive), headers, and for HTML the shell with the page JSON parsed back out. The widget under Try it runs a JS port of the same rules, checked against all of those fixtures with `node docs/.vitepress/theme/widgets/kit/inertiaEngine.check.mjs`.
+`scripts/inertia-fixtures.php` boots the real `inertiajs/inertia-laravel` from `demo/vendor`, runs the cases in `scripts/inertia-fixtures/cases.json`, and writes request plus real response (status, headers, body) to `tests/Fixtures/inertia/*.json`. Rust and Go load the same files and compare JSON (key-order-insensitive), headers, and for HTML the shell with the page JSON parsed back out. For SSR they also compare what was sent to the SSR server, and for the previous URL what goes in the session. The widget under Try it runs a JS port of the same rules, checked against the fixtures for the features it shows (not scroll, live or rescued props, big integers or SSR) with `node docs/.vitepress/theme/widgets/kit/inertiaEngine.check.mjs`.
 
 ### Demo
 

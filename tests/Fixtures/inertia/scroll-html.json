@@ -1,0 +1,37 @@
+{
+    "name": "scroll-html",
+    "component": "Feed",
+    "version": "v1",
+    "props": {
+        "feed": {
+            "$": "scroll",
+            "value": {
+                "data": [
+                    1,
+                    2
+                ],
+                "meta": {
+                    "x": 1
+                }
+            },
+            "scroll": {
+                "page": "page",
+                "prev": null,
+                "next": 2,
+                "current": 1
+            }
+        }
+    },
+    "request": {
+        "method": "GET",
+        "uri": "/feed"
+    },
+    "response": {
+        "status": 200,
+        "headers": {
+            "content-type": "text/html; charset=utf-8",
+            "vary": "X-Inertia"
+        },
+        "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>Inertia</title></head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Feed\",\"props\":{\"errors\":{},\"feed\":{\"data\":[1,2],\"meta\":{\"x\":1}}},\"url\":\"\\/feed\",\"version\":\"v1\",\"sharedProps\":[\"errors\"],\"mergeProps\":[\"feed.data\"],\"scrollProps\":{\"feed\":{\"pageName\":\"page\",\"previousPage\":null,\"nextPage\":2,\"currentPage\":1,\"reset\":false}}}</script><div id=\"app\"></div></body>\n</html>\n"
+    }
+}

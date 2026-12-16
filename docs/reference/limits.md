@@ -150,7 +150,10 @@ Everything else is below, one section per feature.
 
 ## Inertia protocol
 
-- Not implemented: scroll props, live props, `rescue`, `preserveBigIntegers`, SSR, devtools and the previous-url store. [Inertia](/features/inertia#not-implemented)
+- Not implemented: DevTools, `Inertia::broadcastProps`, `withoutSsr` path lists, the SSR bundle check, `throw_on_error` and the `SsrRenderFailed` event. [Inertia](/features/inertia#not-implemented)
+- Scroll and live props take explicit page numbers, channels and event names; lanes cannot read them from a paginator or a PHP event class. [Inertia](/features/inertia#scroll-props)
+- `config/inertia.php` is not read by lanes. [Inertia](/features/inertia#settings)
+- The previous-url store covers Inertia visits only, not full page loads. [Inertia](/features/inertia#settings)
 - Session writes work with the `redis`, `file` and `cookie` drivers. With the database driver reads work and writes return an error. The cookie driver needs `flash_to` / `commit_to` (Rust) or `SessionState.WriteFlash` / `Commit` (Go). [Inertia](/features/inertia#session-flash-and-errors)
 - `X-Inertia-Version` is compared on GET only. [Inertia](/features/inertia#protocol)
 - Run the lane from your Laravel app folder, so it finds `public/build/manifest.json`. [Inertia](/features/inertia)

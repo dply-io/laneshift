@@ -72,6 +72,7 @@ func TestStoresReadAgeAndWriteLikeLaravel(t *testing.T) {
 					t.Fatal(err)
 				}
 				resp := newResp(302, htmlCT, "")
+				resp.PreviousURL = "http://app.test/from-lane"
 				if err := st.WriteFlash(ctx, c.m, resp, in); err != nil {
 					t.Fatal(err)
 				}
@@ -88,7 +89,7 @@ func TestStoresReadAgeAndWriteLikeLaravel(t *testing.T) {
 					c.args["set_cookie"] = set[0]
 				}
 				got := php(t, c.args)
-				if got["token"] != testToken || got["status"] != nil {
+				if got["token"] != testToken || got["status"] != nil || got["previous"] != "http://app.test/from-lane" {
 					t.Fatalf("token/status: %v", got)
 				}
 				if e := got["errors"].(map[string]any)["name"].([]any); e[0] != "Required." {

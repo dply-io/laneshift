@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "tool": "laneshift-bench",
+  "generated_at": "2026-12-16T02:54:01Z",
+  "commit": "7113ba6",
+  "machine": {
+    "os": "darwin",
+    "arch": "arm64",
+    "kernel": "Darwin 27.0.0",
+    "cpu": "Apple M1 Max",
+    "logical_cpus": 10,
+    "memory_bytes": 68719476736,
+    "go_version": "go1.26.4",
+    "toolchains": {
+      "go": "go version go1.26.4 darwin/arm64",
+      "php": "PHP 8.5.8 (cli) (built: Jul  1 2026 03:46:27) (NTS)",
+      "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25) (Homebrew)"
+    }
+  },
+  "methodology": {
+    "description": "The same endpoint implemented in each lane, requested through laneshift-proxy (and, when 'direct' rows are present, straight at the lane). Every proxied row is verified against the X-Laneshift-Lane response header, so a row is only recorded for the lane that really answered.",
+    "endpoint": "/lane/{lane}/ping",
+    "load_model": "closed loop: N workers each send the next request as soon as the previous response body is fully read, over keep-alive connections",
+    "warmup_s": 1,
+    "duration_s": 5,
+    "concurrency": [
+      1,
+      16,
+      64
+    ],
+    "percentiles": "nearest-rank over every successful request in the measured window; latency = request sent to last body byte",
+    "caveats": [
+      "Load generator, proxy, PHP, Rust, Go, Redis and the database run on one machine and compete for CPU.",
+      "Closed-loop load understates tail latency under overload (coordinated omission); compare lanes, do not read these as capacity limits.",
+      "Numbers depend on how PHP is served (see notes); `artisan serve` is not PHP-FPM/Octane.",
+      "Errors (transport failures and non-2xx) are counted and excluded from latency percentiles."
+    ],
+    "notes": "proxy compare 020"
+  },
+  "results": [
+    {
+      "lane": "rust",
+      "via": "proxy",
+      "url": "http://127.0.0.1:18181/lane/rust/ping",
+      "concurrency": 1,
+      "requests": 17924,
+      "errors": 0,
+      "duration_s": 5,
+      "rps": 3584.7,
+      "bytes_per_response": 175,
+      "latency_ms": {
+        "min": 0.116,
+        "mean": 0.279,
+        "p50": 0.22,
+        "p95": 0.577,
+        "p99": 1.126,
+        "max": 6.704
+      },
+      "served_by": "rust",
+      "probe_status": 200
+    },
+    {
+      "lane": "go",
+      "via": "proxy",
+      "url": "http://127.0.0.1:18181/lane/go/ping",
+      "concurrency": 1,
+      "requests": 13323,
+      "errors": 0,
+      "duration_s": 5,
+      "rps": 2664.4,
+      "bytes_per_response": 174,
+      "latency_ms": {
+        "min": 0.158,
+        "mean": 0.375,
+        "p50": 0.307,
+        "p95": 0.698,
+        "p99": 1.234,
+        "max": 23.867
+      },
+      "served_by": "go",
+      "probe_status": 200
+    },
+    {
+      "lane": "rust",
+      "via": "proxy",
+      "url": "http://127.0.0.1:18181/lane/rust/ping",
+      "concurrency": 16,
+      "requests": 61217,
+      "errors": 0,
+      "duration_s": 5.001,
+      "rps": 12240.6,
+      "bytes_per_response": 175,
+      "latency_ms": {
+        "min": 0.138,
+        "mean": 1.307,
+        "p50": 1.147,
+        "p95": 2.601,
+        "p99": 3.991,
+        "max": 43.41
+      },
+      "served_by": "rust",
+      "probe_status": 200
+    },
+    {
+      "lane": "go",
+      "via": "proxy",
+      "url": "http://127.0.0.1:18181/lane/go/ping",
+      "concurrency": 16,
+      "requests": 53888,
+      "errors": 0,
+      "duration_s": 5.001,
+      "rps": 10775.1,
+      "bytes_per_response": 174,
+      "latency_ms": {
+        "min": 0.27,
+        "mean": 1.485,
+        "p50": 1.286,
+        "p95": 2.893,
+        "p99": 4.741,
+        "max": 19.493
+      },
+      "served_by": "go",
+      "probe_status": 200
+    },
+    {
+      "lane": "rust",
+      "via": "proxy",
+      "url": "http://127.0.0.1:18181/lane/rust/ping",
+      "concurrency": 64,
+      "requests": 100601,
+      "errors": 0,
+      "duration_s": 5.002,
+      "rps": 20113.5,
+      "bytes_per_response": 175,
+      "latency_ms": {
+        "min": 0.2,
+        "mean": 3.181,
+        "p50": 2.918,
+        "p95": 6.413,
+        "p99": 8.954,
+        "max": 35.114
+      },
+      "served_by": "rust",
+      "probe_status": 200
+    },
+    {
+      "lane": "go",
+      "via": "proxy",
+      "url": "http://127.0.0.1:18181/lane/go/ping",
+      "concurrency": 64,
+      "requests": 85829,
+      "errors": 0,
+      "duration_s": 5.003,
+      "rps": 17154.6,
+      "bytes_per_response": 174,
+      "latency_ms": {
+        "min": 0.279,
+        "mean": 3.73,
+        "p50": 3.518,
+        "p95": 6.844,
+        "p99": 9.03,
+        "max": 25.985
+      },
+      "served_by": "go",
+      "probe_status": 200
+    }
+  ]
+}

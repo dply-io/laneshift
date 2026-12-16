@@ -51,6 +51,7 @@ async fn read_age_and_write_like_laravel() {
             // the lane's request: age the flash data, then flash its own for the next one
             let (s, st) = SessionState::read(&c.ls, &h).await.unwrap();
             let mut res = InertiaResponse::new(302, "");
+            res.previous_url = Some(("http://app.test/from-lane".into(), None));
             flash().flash_to(&c.ls, &s, &mut res).await.unwrap();
             st.commit_to(&c.ls, &s, &mut res).await.unwrap();
 
@@ -63,6 +64,7 @@ async fn read_age_and_write_like_laravel() {
             }
             let php = php("store_read", args);
             assert_eq!(php["user"], 7, "{what}");
+            assert_eq!(php["previous"], "http://app.test/from-lane", "{what}");
             assert_eq!(php["token"], "tok", "{what}");
             assert_eq!(php["errors"], json!({"name": ["Required."]}), "{what}");
             assert_eq!(php["old"], json!({"name": "x"}), "{what}");

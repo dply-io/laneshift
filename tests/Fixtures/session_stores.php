@@ -90,6 +90,6 @@ function ss_read(array $a, $redis = null): array
     return [
         'token' => $store->token(), 'user' => $store->get('login_web_'.sha1('Illuminate\Auth\SessionGuard')),
         'status' => $store->get('status'), 'flash' => $store->get('inertia.flash_data'), 'old' => $store->get('_old_input'),
-        'errors' => $store->get('errors')?->getBag('default')->messages(), 'cookie' => $attributes,
+        'errors' => $store->get('errors')?->getBag('default')->messages(), 'cookie' => $attributes, 'previous' => $store->previousUrl(),
     ];
 }

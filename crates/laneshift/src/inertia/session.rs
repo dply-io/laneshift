@@ -205,6 +205,9 @@ impl SessionState {
         if resp.reflash {
             self.write_flash(ls, session_id).await?;
         }
+        if let Some(previous) = &resp.previous_url {
+            update(ls, session_id, |a| set_previous(a, previous)).await?;
+        }
         if !resp.forget.is_empty() {
             update(ls, session_id, |a| forget(a, &resp.forget)).await?;
         }
@@ -219,13 +222,16 @@ impl SessionState {
         }
         let untouched = session.pending.lock().unwrap().is_none();
         let reflash = resp.reflash && !self.is_empty();
-        if !session.exists || (untouched && !reflash && resp.forget.is_empty()) {
+        if !session.exists || (untouched && !reflash && resp.forget.is_empty() && resp.previous_url.is_none()) {
             return Ok(());
         }
-        let keys = resp.forget.clone();
+        let (keys, previous) = (resp.forget.clone(), resp.previous_url.clone());
         put_cookie(ls, session, resp, |a| {
             if reflash {
                 self.apply(a);
+            }
+            if let Some(previous) = &previous {
+                set_previous(a, previous);
             }
             forget(a, &keys);
         })
@@ -260,6 +266,13 @@ fn age(a: &mut Arr) -> bool {
         dot_forget(a, k);
     }
     set(a, "_flash", Value::Array(vec![(Value::str("old"), list(&new)), (Value::str("new"), list(&[]))]));
+    true
+}
+
+/// `_previous.url` / `_previous.route`, as `StartSession::storeCurrentUrl` leaves them.
+fn set_previous(a: &mut Arr, (url, route): &(String, Option<String>)) -> bool {
+    dot_set(a, "_previous.url", Value::str(url));
+    dot_set(a, "_previous.route", route.as_deref().map_or(Value::Null, Value::str));
     true
 }
 
