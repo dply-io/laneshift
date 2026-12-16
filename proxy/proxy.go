@@ -136,7 +136,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		laneName, route, matched = rt.Lane, rt, true
 	} else {
 		laneName = p.fallbackLane(cfg, r)
-		route.Limit = rt.Limit // a dirty path can dodge the route but not its limit
+		route.Limit, route.Also = rt.Limit, rt.Also // a dirty path can dodge the route but not its limit
 	}
 	forced := forcedLane(cfg, r) // §31: dev/test only, replaces routing, canary, cache and shadow
 	if route.Guarded {
@@ -204,23 +204,28 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			lim = cfg.RateLimitDefault
 		}
 		if l := p.limiter(cfg); l != nil {
-			ctx, cancel := context.WithTimeout(r.Context(), 750*time.Millisecond)
-			d, err := l.Hit(ctx, lim, ent.Remote)
-			cancel()
-			switch {
-			case err != nil: // fail open: a Redis outage must not take the site down
-				p.logf("rate limit: %v (allowing request)", err)
-				ent.Error = "rate limit unavailable: " + err.Error()
-			case !d.Allowed:
-				d.setHeaders(w.Header())
-				w.Header().Set("X-Served-By", "proxy")
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusTooManyRequests)
-				fmt.Fprintf(w, `{"message":"Too Many Attempts.","lane":"proxy","retry_after":%d}`+"\n", d.RetryAfter)
-				ent.RateLimited = true
-				return
-			default:
-				d.setHeaders(w.Header())
+			for _, lim := range []*RateLimit{lim, route.Also} {
+				if lim == nil {
+					continue
+				}
+				ctx, cancel := context.WithTimeout(r.Context(), 750*time.Millisecond)
+				d, err := l.Hit(ctx, lim, ent.Remote)
+				cancel()
+				switch {
+				case err != nil: // fail open: a Redis outage must not take the site down
+					p.logf("rate limit: %v (allowing request)", err)
+					ent.Error = "rate limit unavailable: " + err.Error()
+				case !d.Allowed:
+					d.setHeaders(w.Header())
+					w.Header().Set("X-Served-By", "proxy")
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusTooManyRequests)
+					fmt.Fprintf(w, `{"message":"Too Many Attempts.","lane":"proxy","retry_after":%d}`+"\n", d.RetryAfter)
+					ent.RateLimited = true
+					return
+				default:
+					d.setHeaders(w.Header())
+				}
 			}
 		}
 	}

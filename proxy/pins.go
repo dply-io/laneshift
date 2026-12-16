@@ -81,24 +81,33 @@ func parsePins(data []byte) ([]Pin, error) {
 var frontController = regexp.MustCompile(`(?i)^/index\.php(/|$)`)
 
 // match is Match, plus the rate limit of the route PHP would resolve a dirty path to (`//export/x`,
-// `/index.php/export/x`): spelling the path differently must not drop or loosen a limit, so the stricter of the two
-// applies. Sets Limit even when ok is false.
+// `/index.php/export/x`): spelling the path differently must not drop or loosen a limit. Limits that count in the
+// same bucket merge into the stricter one; differently named ones are both enforced (Limit and Also). Sets them even
+// when ok is false.
 func (c *Config) match(method, urlPath string) (Route, bool) {
 	rt, ok := c.Match(method, urlPath)
 	clean := path.Clean(frontController.ReplaceAllString(path.Clean("/"+urlPath), "/"))
 	if clean == urlPath {
 		return rt, ok
 	}
-	if cr, found := c.Match(method, clean); found {
-		if ok && rt.Limit == nil {
-			rt.Limit = c.RateLimitDefault
-		}
-		if cr.Limit == nil {
-			cr.Limit = c.RateLimitDefault
-		}
-		if cr.Limit != nil && (rt.Limit == nil || cr.Limit.Max*rt.Limit.Window < rt.Limit.Max*cr.Limit.Window) {
-			rt.Limit = cr.Limit
-		}
+	cr, found := c.Match(method, clean)
+	if !found {
+		return rt, ok
+	}
+	if ok && rt.Limit == nil {
+		rt.Limit = c.RateLimitDefault
+	}
+	if cr.Limit == nil {
+		cr.Limit = c.RateLimitDefault
+	}
+	switch sent, resolved := rt.Limit, cr.Limit; {
+	case resolved == nil:
+	case sent == nil:
+		rt.Limit = resolved
+	case sent.Name == resolved.Name: // one counter: hitting it twice would count the request twice
+		rt.Limit = &RateLimit{Max: min(sent.Max, resolved.Max), Window: max(sent.Window, resolved.Window), Name: sent.Name}
+	default:
+		rt.Limit, rt.Also = resolved, sent
 	}
 	return rt, ok
 }
@@ -115,7 +124,7 @@ func (c *Config) MatchPinned(method, urlPath string) (Route, bool) {
 			(p.re.MatchString(urlPath) || p.re.MatchString(clean) || p.re.MatchString(bare)) {
 			pinned := Route{Pattern: p.Pattern, Lane: "php", Pinned: p.Reason, Guarded: true}
 			rt, _ := c.match(method, urlPath) // the hidden rule's rate limit still applies (§30)
-			pinned.Limit = rt.Limit
+			pinned.Limit, pinned.Also = rt.Limit, rt.Also
 			return pinned, true
 		}
 	}

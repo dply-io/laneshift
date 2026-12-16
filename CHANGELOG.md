@@ -20,7 +20,7 @@
 - Every inbound `X-Forwarded-*` header is dropped, `-Port` and `-Prefix` included.
 - A client that hangs up no longer counts as a canary error or a shadow diff.
 - Cache keys include the lane and the path as sent (`%2F` is not `/`).
-- `//export/x` and `/index.php/export/x` keep the route's rate limit.
+- `//export/x` and `/index.php/export/x` keep the route's rate limit, and pass the limit of the path PHP resolves too.
 - The tokenless console and the forced lane also need a loopback `Host` (DNS rebinding).
 - Shadow replays are capped at 64 in flight, and cache tag sets drop dead keys.
 

@@ -210,3 +210,23 @@ func TestClosedStreamStillCountsForCanary(t *testing.T) {
 		t.Errorf("recorded %d, want 1", total)
 	}
 }
+
+// Named limits count in separate buckets, so a dirty path must pass both: its own and that of the path PHP resolves.
+func TestDirtyPathEnforcesBothBuckets(t *testing.T) {
+	redis := startRedis(t)
+	l := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer l.Close()
+	srv, _ := newProxyServer(t, `{"path":"/a/*","lane":"php","rate_limit":{"max":2,"window":60,"name":"a"}},`+
+		`{"path":"/public","lane":"php","rate_limit":{"max":1,"window":1,"name":"p"}},`+
+		`{"path":"/b/*","lane":"php","rate_limit":{"max":1,"window":60,"name":"b"}},`+
+		`{"path":"/wide","lane":"php","rate_limit":{"max":100,"window":3600,"name":"w"}}`,
+		map[string]string{"php": l.URL}, `,"rate_limit":{"redis":"`+redis+`"}`, nil)
+	get(t, srv.URL+"/public") // PHP's bucket for /public is now full
+	if r, _ := get(t, srv.URL+"/a/../public"); r.StatusCode != 429 {
+		t.Errorf("resolved route's bucket skipped: %d", r.StatusCode)
+	}
+	get(t, srv.URL+"/b/../wide")
+	if r, _ := get(t, srv.URL+"/b/../wide"); r.StatusCode != 429 {
+		t.Errorf("path-as-sent bucket skipped: %d", r.StatusCode)
+	}
+}
