@@ -7,17 +7,18 @@
 Read these before upgrading; several are behaviour changes.
 
 1. Re-run `laneshift:export-config`, `laneshift:proxy` and `laneshift:compose`. Upgrade the lanes and the export
-   together: Sanctum's password check is exported under a new key.
+   together: Sanctum's stateful frontends and password check are exported under new keys.
 2. **Rust:** the crate is on `sqlx` 0.9 and needs Rust 1.94 or newer. `ls.db()` returns a 0.9 `AnyPool`: move your app
    to `sqlx` 0.9 and wrap built SQL strings in `sqlx::AssertSqlSafe`. The
    `laneshift-laravel` adapter needs what `laravel-rust` 0.4 needs, currently Rust 1.99.
 3. **Rust:** user ids are strings, so UUIDs and ULIDs work. `Session.user_id`, `Auth::user_id()` and `Ctx::user_id()`
    are `Option<String>`, the axum `Auth.id` is `String` (`id()` is `&str`), `on_for` takes a `UserId` and
-   `Flags::active_for` any `Display` value. JSON built from them now has a string id.
-4. If Sanctum's `authenticate_session` is on, the lanes' API surfaces (Go `Sanctum` and `Api()`, Rust
-   `authenticate()` and `web_api`) accept the session cookie only from a `sanctum.stateful` `Referer` or `Origin`,
-   as Laravel's `api` group does. A lane route that stands in for a `web` route with `auth:sanctum` must use the web
-   group.
+   `Flags::active_for` any `Display` value. JSON built from them now has a string id. `AccessToken.tokenable_id` and
+   `user_id` are strings, and `create_token` and `revoke_all_tokens` take any `Display` id.
+4. With Sanctum installed, the lanes' API surfaces (Go `Sanctum` and `Api()`, Rust `authenticate()` and `web_api`)
+   accept the session cookie only from a `sanctum.stateful` `Referer` or `Origin`, and not at all without
+   `statefulApi()`, as Laravel's `api` group does. A lane route that stands in for a `web` route with `auth:sanctum`
+   must use the web group.
 5. Cache `put` with a ttl of zero removes the key (Go `Put`/`Add` with `ttl <= 0` too); use `forever` (Go
    `Cache.Forever`, new).
 6. Queue workers now honour tries, `backoff`, `retryUntil`, `queue:pause` and maintenance mode (below). To work a
@@ -44,6 +45,11 @@ Proxy:
   `forwarded-email`, unless the route's `vary` lists that header.
 - A route or pin for `GET` also matches `HEAD`, and `*` also matches a newline, in the proxy and in the generated
   nginx, Apache, Caddy and Traefik files. A `GET` lane route must answer `HEAD`.
+- `CONNECT` answers 405 (it answered 502). A request line over 64 KB answers 414, and a request line plus headers
+  over 64 KB answers 431 (PHP's built-in server dropped these, which showed as 502).
+- The connection closes after a chunked request, so bytes a front counted by `Content-Length` are not served as a
+  second request.
+- A client's `X-Laneshift-Trace-Id` no longer reaches a lane.
 
 Go and Rust:
 
@@ -58,8 +64,9 @@ Go and Rust:
 - Rust: a token whose model is not `sanctum.user_model` no longer authenticates (`authenticate`, `router.web`).
 - Rust maintenance mode: a path with dot segments or an encoded slash never matches an `except` entry, and an error
   reading the maintenance state answers 503 without the error text.
-- Where Sanctum's `authenticate_session` is on, a session cookie on an API request counts only from a stateful
-  frontend, so a stolen session cannot outlive a password change by leaving out `Origin` and `Referer`.
+- With Sanctum installed, a session cookie on an API request counts only from a stateful frontend, whether or not
+  Sanctum's `authenticate_session` is on. A cookie no longer beats a bearer key from any origin, and a stolen session
+  cannot outlive a password change by leaving out `Origin` and `Referer`.
 - Rust: a lock with a zero ttl has no expiry, as in Laravel (it expired after 1 ms).
 - Validation is as strict as Laravel where it was looser (blank and required, including Unicode-only whitespace,
   numeric, integer, regex, email including Go's, URL, UUID, dates). `validated()` no longer returns unlisted keys of
@@ -97,6 +104,7 @@ Most were found by differential tests against Laravel 13 (`tests/parity`).
 - Pagination: the path's trailing slash is trimmed, a `page`/`cursor` key in the query is not carried over (the page
   comes last), and cursors are encoded and decoded as Laravel does.
 - Rust: using a Sanctum token also sets `updated_at`.
+- Rust: Sanctum tokens work for UUID and ULID users.
 
 Queue workers (Go and Rust) follow `queue:work`:
 
@@ -133,6 +141,9 @@ Proxy and PHP:
   missing `--file` and a broken `suggest.ignore` regex; `flags --lanes=` refuses unknown lanes; `canary` takes the
   short key `list` prints; `LANESHIFT_HTTPS_HOSTS` may have spaces; `compose` prints the `LANESHIFT_PORT` URL.
 - `laneshift:dev` also gives lanes `SERVER_HOST` and `SERVER_PORT`.
+- The console page's stats link sends the token in a header, also on a middle click (it answered 401).
+- Docs: the Rust Inertia sample sends a full `X-Inertia-Location`, and the `suggest.ignore` example has the regex
+  delimiters the command requires.
 
 ### Performance
 
