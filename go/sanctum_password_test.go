@@ -2,6 +2,7 @@ package laneshift
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -52,6 +53,13 @@ func TestSanctumPasswordCheckOnlyForStatefulRequests(t *testing.T) {
 		if sess, err := m.Load(req(cookie, "", "")); err != nil || sess.UserID != "7" {
 			t.Errorf("web, %s: %+v %v", name, sess, err)
 		}
+		// API: PHP starts no session for a request that is not stateful, so the cookie is nobody. other.test is in
+		// the lane's own StatefulDomains but not in the exported list.
+		for _, from := range []string{"", "https://elsewhere.test", "https://other.test"} {
+			if at, err := s.Authenticate(req(cookie, from, "")); !errors.Is(err, ErrUnauthenticated) {
+				t.Errorf("not stateful %q, %s: %+v %v", from, name, at, err)
+			}
+		}
 		at, err := s.Authenticate(req(cookie, "https://app.test", "1|whatever"))
 		if name == "stale" {
 			if !errors.Is(err, ErrUnauthenticated) {
@@ -61,21 +69,29 @@ func TestSanctumPasswordCheckOnlyForStatefulRequests(t *testing.T) {
 			t.Errorf("stateful, %s: %+v %v", name, at, err)
 		}
 	}
-	// accepted for the cookie, but not in the list Sanctum's check was exported with
-	if at, err := s.Authenticate(req(stale, "https://other.test", "")); err != nil || at.TokenableID != "7" {
-		t.Errorf("not stateful for the check: %+v %v", at, err)
+	// the api group (CookieNeedsCSRF) is where statefulApi() runs it
+	api := m.Middleware(m.CookieNeedsCSRF(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "user="+FromContext(r.Context()).UserID)
+	})))
+	apiGet := func(cookie, origin string) (int, string) {
+		w := httptest.NewRecorder()
+		api.ServeHTTP(w, req(cookie, origin, ""))
+		return w.Code, w.Body.String()
 	}
-	// the api group (CookieNeedsCSRF) is where statefulApi() runs it: 401, even on a route without auth
-	api := m.Middleware(m.CookieNeedsCSRF(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})))
 	for _, tc := range []struct {
 		cookie, origin string
-		want           int
-	}{{stale, "https://app.test", 401}, {stale, "", 200}, {current, "https://app.test", 200}, {none, "https://app.test", 200}} {
-		w := httptest.NewRecorder()
-		api.ServeHTTP(w, req(tc.cookie, tc.origin, ""))
-		if w.Code != tc.want {
-			t.Errorf("api %q: %d, want %d", tc.origin, w.Code, tc.want)
+		code           int
+		user           string
+	}{{stale, "https://app.test", 401, ""}, {stale, "", 200, "user="}, {current, "", 200, "user="}, {current, "https://elsewhere.test", 200, "user="},
+		{current, "https://app.test", 200, "user=7"}, {none, "https://app.test", 200, "user=7"}} {
+		if code, body := apiGet(tc.cookie, tc.origin); code != tc.code || code == 200 && body != tc.user {
+			t.Errorf("api %q: %d %q, want %d %q", tc.origin, code, body, tc.code, tc.user)
 		}
+	}
+	// Sanctum's check with no stateful domain at all: PHP starts a session for nobody
+	m.Cfg.SanctumAuthenticateSession = []string{}
+	if code, body := apiGet(current, "https://app.test"); code != 200 || body != "user=" {
+		t.Errorf("empty list: %d %q", code, body)
 	}
 }
 

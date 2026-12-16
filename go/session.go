@@ -238,10 +238,17 @@ func (m *SessionManager) guard() string {
 	return m.Cfg.Guard
 }
 
-// sanctumCurrent is Sanctum's AuthenticateSession: it runs only for a stateful frontend, and only a session that
-// holds a password hash can fail it (a user without a password is compared as the empty string, as PHP does).
+// sanctumCookie reports whether the session cookie may log anyone in on an API request. PHP starts no session for
+// one that is not from a stateful frontend, so where Sanctum's password check is on, neither do the lanes: else a
+// stolen cookie would skip the check by leaving out Origin and Referer.
+func (m *SessionManager) sanctumCookie(r *http.Request) bool {
+	return m.Cfg.SanctumAuthenticateSession == nil || fromStatefulFrontend(m.Cfg.SanctumAuthenticateSession, r)
+}
+
+// sanctumCurrent is Sanctum's AuthenticateSession, for requests sanctumCookie accepted: only a session that holds a
+// password hash can fail it (a user without a password is compared as the empty string, as PHP does).
 func (m *SessionManager) sanctumCurrent(r *http.Request, s *Session) (bool, error) {
-	if !fromStatefulFrontend(m.Cfg.SanctumAuthenticateSession, r) {
+	if m.Cfg.SanctumAuthenticateSession == nil {
 		return true, nil
 	}
 	if v, ok := s.Data.Get("password_hash_" + m.guard()); !ok || v == nil {
@@ -525,7 +532,15 @@ func (m *SessionManager) CookieNeedsCSRF(next http.Handler) http.Handler {
 		}
 		// statefulApi() runs Sanctum's password check on the api group, whether or not the route needs a user.
 		if s := FromContext(r.Context()); s != nil && s.Authenticated() {
-			switch ok, err := m.sanctumCurrent(r, s); {
+			ok, err := true, error(nil)
+			if !m.sanctumCookie(r) {
+				guest := *s
+				guest.UserID = ""
+				r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, &guest))
+			} else {
+				ok, err = m.sanctumCurrent(r, s)
+			}
+			switch {
 			case err != nil:
 				writeMessage(w, http.StatusInternalServerError, "Server Error")
 				return

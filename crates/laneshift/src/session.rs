@@ -166,18 +166,30 @@ async fn stored_password(ls: &Laneshift, user_id: &str) -> Result<Option<String>
     Ok(Some(row.try_get::<Option<String>, _>(0)?.unwrap_or_default()))
 }
 
-/// Sanctum's `AuthenticateSession`: it runs only for a stateful frontend, and only a session that holds a password
-/// hash can fail it (a user without a password is compared as the empty string, as PHP does).
-pub(crate) async fn sanctum_current(ls: &Laneshift, headers: &HeaderMap, session: &Session) -> Result<bool> {
-    let Some(user_id) = &session.user_id else { return Ok(true) };
-    if !from_stateful_frontend(&ls.config().session.sanctum_authenticate_session, headers) {
-        return Ok(true);
+/// What the session cookie is worth on an API request where Sanctum's password check is on.
+pub(crate) enum SanctumCookie {
+    Counts,
+    /// Not from a stateful frontend: PHP starts no session, so the cookie logs nobody in. Else a stolen cookie would
+    /// skip the check by leaving out Origin and Referer.
+    Ignored,
+    /// The password has changed: the request ends here.
+    Stale,
+}
+
+/// Sanctum's `AuthenticateSession`: only a session that holds a password hash can fail it (a user without a
+/// password is compared as the empty string, as PHP does).
+pub(crate) async fn sanctum_cookie(ls: &Laneshift, headers: &HeaderMap, session: &Session) -> Result<SanctumCookie> {
+    let Some(stateful) = &ls.config().session.sanctum_authenticate_session else { return Ok(SanctumCookie::Counts) };
+    let Some(user_id) = &session.user_id else { return Ok(SanctumCookie::Counts) };
+    if !from_stateful_frontend(stateful, headers) {
+        return Ok(SanctumCookie::Ignored);
     }
     let stored = match session.data.get("password_hash_web") {
-        None | Some(Value::Null) => return Ok(true),
+        None | Some(Value::Null) => return Ok(SanctumCookie::Counts),
         Some(v) => v.as_str().unwrap_or(""),
     };
-    Ok(stored_password(ls, user_id).await?.is_some_and(|hash| password_matches(&ls.config().app_key, &hash, stored)))
+    let current = stored_password(ls, user_id).await?.is_some_and(|hash| password_matches(&ls.config().app_key, &hash, stored));
+    Ok(if current { SanctumCookie::Counts } else { SanctumCookie::Stale })
 }
 
 /// `EnsureFrontendRequestsAreStateful::fromFrontend` over the exported list.

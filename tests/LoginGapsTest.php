@@ -73,6 +73,10 @@ it("exports Sanctum's password check apart from AuthenticateSession", function (
     expect(ExportExtras::all()['session'])->toHaveKey('authenticate_session', false)
         ->toHaveKey('sanctum_authenticate_session', ['app.test', 'localhost:3000'])->toHaveKey('users');
 
+    // no stateful domain is still Sanctum's check: an empty list, so lanes take no cookie on API requests
+    config(['sanctum.stateful' => []]);
+    expect(ExportExtras::all()['session'])->toHaveKey('sanctum_authenticate_session', []);
+
     config(['sanctum.middleware.authenticate_session' => null]);
     expect(ExportExtras::all()['session'])->not->toHaveKey('sanctum_authenticate_session');
 });

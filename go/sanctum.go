@@ -353,7 +353,7 @@ func (s *Sanctum) fromFrontend(r *http.Request) bool {
 }
 
 func (s *Sanctum) sessionToken(r *http.Request) (*AccessToken, error) {
-	if s.Sessions == nil || len(s.StatefulDomains) == 0 || !s.fromFrontend(r) {
+	if s.Sessions == nil || len(s.StatefulDomains) == 0 || !s.fromFrontend(r) || !s.Sessions.sanctumCookie(r) {
 		return nil, nil
 	}
 	if s.TokenableType != "" && orUserModel(s.SessionTokenableType) != s.TokenableType {

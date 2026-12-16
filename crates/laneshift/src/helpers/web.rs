@@ -4,7 +4,7 @@ use crate::{
     axum_support::{maintenance_layer, trace_layer},
     ratelimit::named_key,
     sanctum::{bearer_token, find_token, AccessToken},
-    session::verify_csrf,
+    session::{verify_csrf, SanctumCookie},
     trace::{self, TraceContext},
     Session,
 };
@@ -183,9 +183,10 @@ async fn session_layer(State((app, enforce)): State<(App, bool)>, mut req: Reque
     }
     // statefulApi() runs Sanctum's password check on the api group, whether or not the route needs a user
     if !enforce {
-        match crate::session::sanctum_current(app.raw(), h, &session).await {
-            Ok(true) => {}
-            Ok(false) => return msg(401, "Unauthenticated."),
+        match crate::session::sanctum_cookie(app.raw(), h, &session).await {
+            Ok(SanctumCookie::Counts) => {}
+            Ok(SanctumCookie::Ignored) => session.user_id = None,
+            Ok(SanctumCookie::Stale) => return msg(401, "Unauthenticated."),
             Err(e) => return server_error(&trace, &e),
         }
     }

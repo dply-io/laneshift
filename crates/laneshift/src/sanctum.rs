@@ -4,7 +4,7 @@
 //! A token only yields a user id when its `tokenable_type` is `sanctum.user_model`, and that user row must exist (as
 //! Sanctum requires) and not be soft-deleted. Not checked: other tokenable models' rows, UUID/ULID tokenable ids.
 //! Timestamps are written and compared as `app.timezone` wall clock (from the export; UTC if absent).
-use crate::{Error, Laneshift, Result, Session};
+use crate::{session::SanctumCookie, Error, Laneshift, Result, Session};
 use http::{HeaderMap, Method};
 use sha2::{Digest, Sha256};
 use sqlx::Row;
@@ -220,11 +220,12 @@ pub async fn authenticate(ls: &Laneshift, method: &Method, headers: &HeaderMap) 
     let session = Session::load(ls, headers).await?;
     let reading = matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS);
     if session.user_id.is_some() && (reading || crate::verify_csrf(ls, headers, None, &session)) {
-        // A changed password ends the request here: no bearer fallback, as the middleware throws.
-        if !crate::session::sanctum_current(ls, headers, &session).await? {
-            return Ok(Auth::Guest);
+        match crate::session::sanctum_cookie(ls, headers, &session).await? {
+            SanctumCookie::Counts => return Ok(Auth::Session(session)),
+            // no bearer fallback after a changed password, as the middleware throws
+            SanctumCookie::Stale => return Ok(Auth::Guest),
+            SanctumCookie::Ignored => {}
         }
-        return Ok(Auth::Session(session));
     }
     if let Some(b) = bearer_token(headers) {
         // `supportsTokens`: a token of another model signs nobody in

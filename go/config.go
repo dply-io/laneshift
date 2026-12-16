@@ -98,7 +98,8 @@ type SessionConfig struct {
 	// only while its password_hash_<guard> matches the user's password. No Users: nobody can be checked.
 	AuthenticateSession bool `json:"authenticate_session"`
 	// SanctumAuthenticateSession is config('sanctum.stateful'), written by export-config when Sanctum runs its
-	// password check: it then applies to requests from these frontends only, on the api group and Sanctum routes.
+	// password check: on the api group and Sanctum routes the session cookie then counts for requests from these
+	// frontends only, and is checked. Nil (absent) = the check is off; empty = it is on and no request counts.
 	SanctumAuthenticateSession []string   `json:"sanctum_authenticate_session"`
 	Users                      *UserTable `json:"users"`
 	// Written by export-config when the app runs Laravel 13's PreventRequestForgery: an unsafe request the
