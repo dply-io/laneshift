@@ -69,6 +69,9 @@ class DoctorCommand extends Command
                 $this->check(...$this->health($name, $lane['url']));
             }
             $this->livewireChecks($map);
+            foreach (Livewire::conflicts($map, \Laneshift\Attributes\Routes::pins(), '#[PinnedToPhp] path') as $w) {
+                $this->caution($w);
+            }
             $this->middlewareWarning($map); // before syncChecks: it builds the HTTP kernel
             $this->syncChecks($map);
             $this->fallbackWarnings($map);

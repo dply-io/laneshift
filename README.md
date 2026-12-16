@@ -170,7 +170,7 @@ return [
 
 A small Laravel shop with a Rust lane and a Go lane, plus the docs and site, behind one domain.
 
-**Needs:** PHP 8.2+ with the `redis` extension, Composer, Go 1.26.2+, Rust (`cargo`), Node and npm, and `redis-server` (on macOS, DBngin's is found automatically).
+**Needs:** PHP 8.3+ with the `redis` extension, Composer, Go 1.26.12+, Rust (`cargo`), Node and npm, and `redis-server` (on macOS, DBngin's is found automatically).
 
 ```bash
 git clone https://github.com/dply-io/laneshift
@@ -199,7 +199,7 @@ Verified from a clean clone on macOS 27 (arm64) with PHP 8.5, Go 1.26.4, Rust 1.
 
 ## Add it to your app
 
-**Needs:** Laravel 11, 12 or 13. On a new Laravel 13 app, lanes that read sessions need [`laneshift:export-config` run first](docs/compatibility.md#a-new-laravel-13-app). Install it from [Packagist](https://packagist.org/packages/dply-io/laneshift):
+**Needs:** PHP 8.3+ and Laravel 12 or 13 (PHP 8.6 with Laravel 13 only). On a new Laravel 13 app, lanes that read sessions need [`laneshift:export-config` run first](docs/compatibility.md#a-new-laravel-13-app). Install it from [Packagist](https://packagist.org/packages/dply-io/laneshift):
 
 ```bash
 composer require dply-io/laneshift

@@ -110,7 +110,7 @@ Lanes read sessions. They never log anyone in or out, and never change a passwor
 - The export adds your app's own: in Laravel by route name (`login`, `logout`, `register`, `password.*`, ...) or auth controller.
 - Anything else, list in `pins` with `'reason' => 'auth'` (`config/laneshift.php`).
 
-The Caddy, nginx and Traefik snippets from `laneshift:proxy` keep these paths on PHP too (other pins work only in `laneshift-proxy`).
+The Caddy, nginx and Traefik snippets from `laneshift:proxy` keep these paths and `#[PinnedToPhp]` actions on PHP too (other pins work only in `laneshift-proxy`).
 
 A logout ends the session in every lane, and a copy of the old cookie is a guest, wherever the session is stored on the server (`redis`, `database` or `file`). With the `cookie` store the session lives in the browser, so a saved copy of the old cookies still works until it expires, in PHP and in lanes alike.
 

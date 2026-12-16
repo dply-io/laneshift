@@ -61,7 +61,7 @@ class Livewire
     }
 
     /** @return list<string> doctor messages: one per non-php route rule that overlaps a pin */
-    public static function conflicts(RouteMap $map, ?array $pins = null): array
+    public static function conflicts(RouteMap $map, ?array $pins = null, string $what = 'Livewire route'): array
     {
         $out = [];
         foreach ($map->routes() as $rule) {
@@ -74,7 +74,7 @@ class Livewire
                 $path = str_replace('*', 'x', $pin['path']);
                 $hit = preg_match(RouteMap::regex($rule['path']), $path) || preg_match(RouteMap::regex($pin['path']), str_replace('*', 'x', $rule['path']));
                 if ($hit && (! $rm || ! $pm || array_intersect($rm, $pm))) {
-                    $out[] = "route '{$rule['path']}' → {$rule['lane']} matches Livewire route {$pin['path']}; the proxy pins it to php anyway, so narrow the rule "
+                    $out[] = "route '{$rule['path']}' → {$rule['lane']} matches $what {$pin['path']}; the proxy pins it to php anyway, so narrow the rule "
                         ."(e.g. '".rtrim(preg_replace('#/?\*$#', '', $rule['path']), '/')."/api/*') or remove it";
                     break;
                 }

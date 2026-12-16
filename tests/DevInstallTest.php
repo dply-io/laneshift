@@ -83,3 +83,37 @@ it('install names the config keys an older published config is missing', functio
     $this->artisan('laneshift:install')->expectsOutputToContain('proxy.https_hosts')->assertSuccessful();
     exec('rm -rf '.escapeshellarg(base_path('lanes')).' '.escapeshellarg(config_path('laneshift.php')));
 });
+
+function freePort(): int
+{
+    $s = stream_socket_server('tcp://127.0.0.1:0');
+    $port = (int) substr(strrchr(stream_socket_get_name($s, false), ':'), 1);
+    fclose($s);
+
+    return $port;
+}
+
+/** A dependency that listens on $port after $delay seconds, and a proxy that says whether it could connect. */
+function devStack(int $port, float $delay, float $timeout): string
+{
+    $log = [];
+    $s = new Supervisor(function ($l) use (&$log) {
+        $log[] = $l;
+    });
+    $php = escapeshellarg(PHP_BINARY);
+    $s->add('php', "$php -r ".escapeshellarg('usleep('.(int) ($delay * 1e6).'); $s = stream_socket_server("tcp://127.0.0.1:'.$port.'"); usleep(1500000);'));
+    $s->add('proxy', "$php -r ".escapeshellarg('echo @fsockopen("127.0.0.1", '.$port.') ? "upstream up\n" : "upstream down\n";'),
+        waitFor: ['php' => "127.0.0.1:$port"], timeout: $timeout);
+    $s->run();
+
+    return implode("\n", $log);
+}
+
+it('starts the proxy only once what it waits for answers', function () {
+    expect(devStack(freePort(), 0.7, 10))->toContain('[proxy] upstream up')->not->toContain('still waiting');
+});
+
+it('starts the proxy after the timeout anyway and names what is slow', function () {
+    expect(devStack(freePort(), 1.0, 0.3))->toContain('still waiting for php after 0.3s; starting proxy anyway')
+        ->toContain('[proxy] upstream down');
+});

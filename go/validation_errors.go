@@ -147,10 +147,20 @@ func (s *SQLPresence) where(col string, args []any, extra []Cond, exclude any, i
 	return " AND " + strings.Join(conds, " AND "), args, nil
 }
 
+// sqlValue binds what Laravel's DatabasePresenceVerifier::prepareValue (and PDO) would: strings, never numbers.
+// MySQL compares a number against a text column numerically, so binding 0 or false would match any
+// non-numeric string.
 func sqlValue(v any) any {
 	switch x := v.(type) {
-	case []any, map[string]any:
+	case []any, map[string]any, int64, float64:
 		return phpString(x)
+	case bool:
+		if x {
+			return "1"
+		}
+		return "0"
+	case int, int8, int16, int32, uint, uint8, uint16, uint32, uint64, float32:
+		return fmt.Sprint(x)
 	}
 	return v
 }

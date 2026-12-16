@@ -179,3 +179,56 @@ mod web {
         assert_eq!(call(&r, req(Some([127, 0, 0, 1]), "6.6.6.6")).await.0, 200);
     }
 }
+
+/// Expected results are Laravel 13.48.0's validateIn / validateNotIn (the Go test of the same cases runs them).
+#[tokio::test]
+async fn in_and_not_in_match_laravel() {
+    for (value, rules, ok) in [
+        (json!("01"), "not_in:1", false),
+        (json!("1.0"), "not_in:1", false),
+        (json!("1e0"), "not_in:1", false),
+        (json!(1.0), "not_in:1", false),
+        (json!("01"), "in:1", false),
+        (json!("1.0"), "in:1", false),
+        (json!(1.0), "in:1", true),
+        (json!(true), "in:1", true),
+        (json!({"k": "admin"}), "not_in:admin", false),
+        (json!({"k": "x"}), "not_in:admin", true),
+        (json!(["x", "admin"]), "not_in:admin", false),
+        (json!([["admin"]]), "not_in:admin", true),
+        (json!(["x"]), "in:x", false),
+        (json!(["x"]), "array|in:x", true),
+        (json!({"k": "x"}), "in:x", false),
+        (json!({"k": "x"}), "array|in:x", true),
+        (json!([["x"]]), "array|in:x", false),
+    ] {
+        let got = Validator::make(json!({"a": value.clone()}), [("a", rules)]).validate().await.is_ok();
+        assert_eq!(got, ok, "{value} {rules}");
+    }
+}
+
+/// Laravel binds ints, bools and floats as strings. A column declared without a type has no affinity in SQLite,
+/// so a number bind does not match the stored text there.
+#[tokio::test]
+async fn exists_and_unique_bind_strings_like_laravel() {
+    let (l, path) = sqlite(json!({}), &["CREATE TABLE kv (id INTEGER PRIMARY KEY, v)", "INSERT INTO kv VALUES (1,'5'),(2,'1'),(3,'0')"]).await;
+    for (input, field, rules, ok) in [
+        (json!({"v": 5}), "v", "exists:kv", true),
+        (json!({"v": 5}), "v", "unique:kv", false),
+        (json!({"v": 5.0}), "v", "exists:kv", true),
+        (json!({"v": true}), "v", "exists:kv", true),
+        (json!({"v": false}), "v", "exists:kv", true),
+        (json!({"v": [5, true]}), "v", "array|exists:kv", true),
+        (json!({"v": [5, "5"]}), "v", "array|exists:kv", true),
+        (json!({"v": "5"}), "v", "unique:kv,v,5,v", true),
+        (json!({"v": "5"}), "v", "exists:kv,v,v,5", true),
+        (json!({"id": 1}), "id", "exists:kv", true),
+        (json!({"id": "1"}), "id", "exists:kv", true),
+        (json!({"id": true}), "id", "exists:kv", true),
+        (json!({"id": [1, "2"]}), "id", "array|exists:kv", true),
+    ] {
+        let got = Validator::make(input.clone(), [(field, rules)]).with_db(&l).validate().await.is_ok();
+        assert_eq!(got, ok, "{input} {rules}");
+    }
+    let _ = std::fs::remove_file(path);
+}

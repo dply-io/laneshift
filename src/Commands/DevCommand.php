@@ -28,7 +28,11 @@ class DevCommand extends Command
         $listen = $cfg['proxy']['listen'];
         $sup = new Supervisor(fn ($l) => $this->line($l));
 
+        // what the proxy waits for: an on-demand front sends the first request the moment the proxy listens
+        $upstreams = [];
+        $address = fn (string $url) => str_replace('0.0.0.0', '127.0.0.1', parse_url($url, PHP_URL_HOST)).':'.(parse_url($url, PHP_URL_PORT) ?: 80);
         if (! $this->option('no-serve')) {
+            $upstreams['php'] = str_replace('0.0.0.0', '127.0.0.1', $php['host']).':'.($php['port'] ?? 8000);
             $sup->add('php', sprintf('%s artisan serve --host=%s --port=%d', escapeshellarg(PHP_BINARY),
                 $php['host'], $php['port'] ?? 8000), base_path());
         }
@@ -37,6 +41,7 @@ class DevCommand extends Command
             if (! in_array($name, $used, true) || ! isset($map->lanes()[$name])) {
                 continue;
             }
+            $upstreams[$name] = $address($map->lanes()[$name]['url']);
             $sup->add($name, $d['command'], $d['cwd'] ?? base_path(), [
                 'PORT' => (string) (parse_url($map->lanes()[$name]['url'], PHP_URL_PORT) ?: 80),
                 'LANESHIFT_CONFIG' => $config, 'LANESHIFT_LANE' => $name,
@@ -48,7 +53,7 @@ class DevCommand extends Command
             $cmd = strtr($cfg['dev']['proxy']['command'], [
                 '{config}' => escapeshellarg($config), '{listen}' => escapeshellarg($listen), '{php}' => escapeshellarg($map->phpUrl()),
             ]);
-            $sup->add('proxy', $cmd, $cfg['dev']['proxy']['cwd'] ?? base_path());
+            $sup->add('proxy', $cmd, $cfg['dev']['proxy']['cwd'] ?? base_path(), waitFor: $upstreams, timeout: (float) ($cfg['dev']['wait'] ?? 60));
         }
 
         if (function_exists('pcntl_async_signals')) {

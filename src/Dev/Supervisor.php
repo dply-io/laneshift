@@ -12,13 +12,23 @@ class Supervisor
 
     private array $partial = [];
 
+    /** @var array<string, array{for: array<string,string>, timeout: float}> not started yet */
+    private array $waiting = [];
+
     private bool $stop = false;
 
     /** @param callable(string):void $write */
     public function __construct(private $write) {}
 
-    public function add(string $name, string $command, ?string $cwd = null, array $env = []): void
+    /**
+     * @param  array<string,string>  $waitFor  name => "host:port" that must accept a connection before this one
+     *                                         starts, or $timeout seconds pass
+     */
+    public function add(string $name, string $command, ?string $cwd = null, array $env = [], array $waitFor = [], float $timeout = 60): void
     {
+        if ($waitFor) {
+            $this->waiting[$name] = ['for' => $waitFor, 'timeout' => $timeout];
+        }
         // exec so stop() signals the real server, not an intermediate sh (skipped for compound commands)
         if (! preg_match('/[;&|]/', $command)) {
             $command = 'exec '.$command;
@@ -35,10 +45,12 @@ class Supervisor
     /** Blocks until every process exits or stop() is called. Returns name => exit code. */
     public function run(): array
     {
-        foreach ($this->procs as $name => $p) {
+        foreach (array_diff_key($this->procs, $this->waiting) as $p) {
             $p->start();
         }
-        while (! $this->stop && array_filter($this->procs, fn ($p) => $p->isRunning())) {
+        $since = microtime(true);
+        while (! $this->stop && ($this->waiting || array_filter($this->procs, fn ($p) => $p->isRunning()))) {
+            $this->startReady(microtime(true) - $since);
             $this->drain();
             usleep(50_000);
         }
@@ -56,6 +68,30 @@ class Supervisor
         $this->drain(true);
 
         return array_map(fn ($p) => $p->getExitCode(), $this->procs);
+    }
+
+    private function startReady(float $elapsed): void
+    {
+        foreach ($this->waiting as $name => &$w) {
+            foreach ($w['for'] as $dep => $address) {
+                // one that exited will never answer: do not wait for it
+                if (isset($this->procs[$dep]) && $this->procs[$dep]->isStarted() && ! $this->procs[$dep]->isRunning()) {
+                    unset($w['for'][$dep]);
+                } elseif ($socket = @stream_socket_client('tcp://'.$address, $errno, $error, 0.2)) {
+                    fclose($socket);
+                    unset($w['for'][$dep]);
+                }
+            }
+            if ($w['for'] && $elapsed < $w['timeout']) {
+                continue;
+            }
+            if ($w['for']) {
+                ($this->write)($this->line('laneshift', 'still waiting for '.implode(', ', array_keys($w['for']))." after {$w['timeout']}s; starting $name anyway"));
+            }
+            unset($this->waiting[$name]);
+            $this->procs[$name]->start();
+        }
+        unset($w);
     }
 
     /** @return int[] every process below the given ones; none on Windows */
@@ -83,6 +119,9 @@ class Supervisor
     private function drain(bool $final = false): void
     {
         foreach ($this->procs as $name => $p) {
+            if (! $p->isStarted()) {
+                continue;
+            }
             $this->emit($name, $p->getIncrementalOutput());
             $this->emit($name, $p->getIncrementalErrorOutput(), 'err');
             if ($final) {

@@ -124,8 +124,20 @@ fn sval(v: &Value) -> String {
         Value::Null => String::new(),
         Value::Bool(b) => if *b { "1".into() } else { String::new() },
         Value::String(s) => s.clone(),
-        Value::Number(n) => n.to_string(),
+        // PHP writes an integral float without the ".0"
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if n.is_f64() && f.fract() == 0.0 && f.abs() < 1e15 => format!("{f:.0}"),
+            _ => n.to_string(),
+        },
         other => other.to_string(),
+    }
+}
+
+/// What Laravel's `DatabasePresenceVerifier::prepareValue` and PDO bind: always a string.
+fn bind_str(v: &Value) -> String {
+    match v {
+        Value::Bool(b) => (*b as i64).to_string(),
+        other => sval(other),
     }
 }
 
@@ -368,13 +380,24 @@ impl Validator {
             "max" => Self::size(v, numeric).zip(param_num(0)).is_some_and(|(s, p)| s <= p),
             "size" => Self::size(v, numeric).zip(param_num(0)).is_some_and(|(s, p)| s == p),
             "between" => Self::size(v, numeric).zip(param_num(0)).zip(param_num(1)).is_some_and(|((s, a), b)| s >= a && s <= b),
-            "in" | "not_in" => {
-                let found = match v {
-                    Value::Array(a) => a.iter().all(|x| !x.is_array() && !x.is_object() && r.args.iter().any(|p| loose_eq(&sval(x), p))),
-                    Value::Object(_) => false,
-                    x => r.args.iter().any(|p| loose_eq(&sval(x), p)),
-                };
-                found == (r.name == "in")
+            // `in` compares strings and takes a list only next to an `array` rule; `not_in` checks every element and
+            // also matches numerically equal values (`01` is `1`).
+            "in" => {
+                let listed = |x: &Value| !x.is_array() && !x.is_object() && r.args.contains(&sval(x));
+                let array_rule = || self.rules.iter().any(|(k, rs)| k == key && rs.iter().any(|r| r.name == "array"));
+                match v {
+                    Value::Array(a) => array_rule() && a.iter().all(listed),
+                    Value::Object(o) => array_rule() && o.values().all(listed),
+                    x => listed(x),
+                }
+            }
+            "not_in" => {
+                let listed = |x: &Value| !x.is_array() && !x.is_object() && r.args.iter().any(|p| loose_eq(&sval(x), p));
+                match v {
+                    Value::Array(a) => !a.iter().any(listed),
+                    Value::Object(o) => !o.values().any(listed),
+                    x => !listed(x),
+                }
             }
             "regex" | "not_regex" => text().is_some_and(|s| php_regex(arg(0)).is_some_and(|rx| rx.is_match(&s) == (r.name == "regex"))),
             "confirmed" => {
@@ -404,12 +427,10 @@ impl Validator {
         if !ident_ok(table) || !ident_ok(column) {
             return None;
         }
-        let mut values: Vec<&Value> = match v {
+        let values: Vec<&Value> = match v {
             Value::Array(a) if !unique => a.iter().collect(),
             x => vec![x],
         };
-        let mut seen = std::collections::HashSet::new();
-        values.retain(|x| seen.insert(x.to_string())); // same dedupe as `expected()`
         let ph = |i: usize| if *pg { format!("${i}") } else { "?".to_string() };
         let list = (1..=values.len()).map(ph).collect::<Vec<_>>().join(",");
         // DISTINCT, like Laravel's `getMultiCount` (`whereIn(...)->distinct()->count($column)`)
@@ -446,18 +467,21 @@ impl Validator {
             binds.push(val);
         }
         let mut q = sqlx::query_scalar::<_, i64>(&sql);
+        // MySQL compares a number against a text column numerically, so 0 or false would match any non-numeric
+        // string: bind strings, as Laravel does. Postgres never coerces that way, and sqlx declares a string param
+        // as TEXT, which an integer column refuses, so numbers stay numbers there.
         for x in &values {
             q = match x {
-                Value::Number(n) if n.is_i64() => q.bind(n.as_i64().unwrap()),
-                Value::Number(n) => q.bind(n.as_f64().unwrap_or(0.0)),
-                Value::Bool(b) => q.bind(*b as i64),
-                other => q.bind(sval(other)),
+                Value::Number(n) if *pg && n.is_i64() => q.bind(n.as_i64().unwrap()),
+                Value::Number(n) if *pg => q.bind(n.as_f64().unwrap_or(0.0)),
+                Value::Bool(b) if *pg => q.bind(*b as i64),
+                other => q.bind(bind_str(other)),
             };
         }
         for i in ignore.map(String::as_str).into_iter().chain(binds) {
             q = match i.parse::<i64>() {
-                Ok(n) => q.bind(n),
-                Err(_) => q.bind(i.to_string()),
+                Ok(n) if *pg => q.bind(n),
+                _ => q.bind(i.to_string()),
             };
         }
         q.fetch_one(pool).await.ok()
@@ -530,7 +554,8 @@ fn required(v: &Value) -> bool {
 /// How many distinct matches `exists` needs: one per distinct value of an array, else 1.
 fn expected(v: &Value) -> i64 {
     match v {
-        Value::Array(a) => a.iter().map(|x| x.to_string()).collect::<std::collections::HashSet<_>>().len() as i64,
+        // PHP's array_unique compares as strings: 1, "1" and true are one value
+        Value::Array(a) => a.iter().map(sval).collect::<std::collections::HashSet<_>>().len() as i64,
         _ => 1,
     }
 }

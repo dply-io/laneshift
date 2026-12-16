@@ -4,7 +4,7 @@ const REPO = 'https://github.com/dply-io/laneshift'
 
 export const INSTALL = `composer require dply-io/laneshift`
 
-export const NEEDS = 'PHP 8.2+, Composer and Go. A Rust lane also needs a Rust toolchain.'
+export const NEEDS = 'PHP 8.3+, Laravel 12 or 13, Composer and Go. A Rust lane also needs a Rust toolchain.'
 
 /** What goes in config/laneshift.php: one Rust lane and one Go lane. */
 export const routeMap = () => `'lanes' => [
@@ -32,7 +32,7 @@ php artisan laneshift:install
 ]
 
 /** Our own demo: every lane at once. */
-export const DEMO = [`git clone ${REPO}\ncd laneshift\n./run.sh`, 'Site, docs and demo on http://localhost:8080. Log in: demo@example.com / password. Needs PHP 8.2+ (with redis), Composer, Go, Rust, Node and redis-server.']
+export const DEMO = [`git clone ${REPO}\ncd laneshift\n./run.sh`, 'Site, docs and demo on http://localhost:8080. Log in: demo@example.com / password. Needs PHP 8.3+ (with redis), Composer, Go, Rust, Node and redis-server.']
 
 /** How a lane reads who is signed in: [file, highlighter, code]. */
 export const CODE = {

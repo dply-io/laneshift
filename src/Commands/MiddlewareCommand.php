@@ -91,7 +91,7 @@ class MiddlewareCommand extends Command
             }
         }
         $fallback = $map->fallbackLane();
-        $pins = [...AuthPins::pins(), ...Livewire::pins()]; // once: each call walks every route
+        $pins = [...AuthPins::pins(), ...Livewire::pins(), ...Routes::pins()]; // once: each call walks every route
 
         foreach ($router->getRoutes()->getRoutes() as $route) {
             $byRule = [];
