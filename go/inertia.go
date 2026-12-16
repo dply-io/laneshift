@@ -7,7 +7,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log"
 	"net/http"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -19,8 +22,8 @@ import (
 	"github.com/zeebo/xxh3"
 )
 
-// Inertia server protocol (ARCHITECTURE.md section 29), modelled on
-// inertia-laravel 3.8.x. Not implemented: scroll/live props, rescue, SSR.
+// Inertia server protocol (ARCHITECTURE.md section 32), modelled on
+// inertia-laravel 3.8.x. Not implemented: DevTools.
 
 // PageMode selects how the first-load page object is embedded.
 type PageMode int
@@ -43,6 +46,9 @@ const (
 // InertiaPage is what a RootView sees besides the encoded JSON.
 type InertiaPage struct {
 	Component, URL, Version string
+	// Head is @inertiaHead (server-side rendering), Body is @inertia: the
+	// server-rendered root, else the client-side tag.
+	Head, Body string
 }
 
 // InertiaConfig configures Inertia. The zero value is usable.
@@ -65,6 +71,15 @@ type InertiaConfig struct {
 	WithAllErrors      bool
 	HideSharedPropKeys bool
 	Sessions           *SessionManager // needed by Request and Commit
+
+	// PreserveBigIntegers (inertia.preserve_big_integers) sends integers outside
+	// JavaScript's safe range as {"$bigint": "..."}.
+	PreserveBigIntegers bool
+	// StorePreviousURL (inertia.store_previous_url) makes Commit store Inertia GET visits.
+	StorePreviousURL bool
+	// SSRURL (inertia.ssr.url) of the Node SSR server, e.g. http://127.0.0.1:13714; "" = no SSR.
+	SSRURL     string
+	SSRTimeout time.Duration // default 30s
 }
 
 // Inertia is the protocol engine.
@@ -77,6 +92,9 @@ func NewInertia(cfg InertiaConfig) *Inertia {
 	}
 	if cfg.PublicDir == "" {
 		cfg.PublicDir = "public"
+	}
+	if cfg.SSRTimeout == 0 {
+		cfg.SSRTimeout = 30 * time.Second
 	}
 	return &Inertia{Config: cfg}
 }
@@ -91,7 +109,21 @@ type InertiaRequest struct {
 	Auth    *Session
 	Ctx     context.Context
 
+	RouteName           string // stored as _previous.route with the previous URL
+	PreserveBigIntegers *bool  // ->preserveBigIntegers() for this response; nil = the config value
+	DisableSSR          bool
+
 	forget []string
+}
+
+// prefetch is Request::prefetch().
+func (r *InertiaRequest) prefetch() bool {
+	for _, h := range []string{"X-Moz", "Purpose", "Sec-Purpose"} {
+		if strings.EqualFold(r.Header(h), "prefetch") {
+			return true
+		}
+	}
+	return false
 }
 
 // NewInertiaRequest wraps an *http.Request. origin "" derives it from the request.
@@ -146,6 +178,9 @@ type InertiaResponse struct {
 	Body    string
 	Reflash bool     // keep the flashed session data for the next request
 	Forget  []string // session keys consumed by this response
+
+	Component                  string // the component Render answered with
+	PreviousURL, PreviousRoute string // stored by Commit as the session's previous URL
 }
 
 // Write sends the response.
@@ -272,6 +307,87 @@ type InertiaProp struct {
 	merge, deep, prependRoot  bool
 	appendPaths, prependPaths []string
 	matchOn                   []string
+	rescue                    func() (any, error)
+	scroll                    func(any) InertiaScrollMeta
+	wrapper                   string
+	listens                   []inertiaListen
+	throttle                  int
+}
+
+// InertiaScrollMeta says where a scroll prop is in its pages. Pages are
+// numbers, cursor strings or nil.
+type InertiaScrollMeta struct {
+	PageName                string
+	Previous, Next, Current any
+}
+
+// InertiaChannel is a broadcast channel for a live prop, without the Pusher prefix.
+type InertiaChannel struct{ name, kind string }
+
+// InertiaPublicChannel and its siblings name a live prop's channel.
+func InertiaPublicChannel(name string) InertiaChannel  { return InertiaChannel{name, "public"} }
+func InertiaPrivateChannel(name string) InertiaChannel { return InertiaChannel{name, "private"} }
+func InertiaPresenceChannel(name string) InertiaChannel {
+	return InertiaChannel{name, "presence"}
+}
+func InertiaEncryptedPrivateChannel(name string) InertiaChannel {
+	return InertiaChannel{name, "encrypted-private"}
+}
+
+type inertiaListen struct {
+	channel InertiaChannel
+	events  []string
+}
+
+// InertiaDeferRescue is a deferred prop with rescue: true: an error is logged
+// and the prop is listed in rescuedProps.
+func InertiaDeferRescue(fn func() (any, error), group string) *InertiaProp {
+	p := InertiaDefer(nil, group)
+	p.rescue = fn
+	return p
+}
+
+// InertiaScroll is a paginated prop the <InfiniteScroll> component merges at
+// "data" (see Wrapper).
+func InertiaScroll(fn func() any, meta func(value any) InertiaScrollMeta) *InertiaProp {
+	return &InertiaProp{v: fn, merge: true, scroll: meta, wrapper: "data"}
+}
+
+// Wrapper sets the key of the list inside a scroll prop.
+func (p *InertiaProp) Wrapper(key string) *InertiaProp { p.wrapper = key; return p }
+
+// Deferred keeps a scroll prop out of the first load.
+func (p *InertiaProp) Deferred(group string) *InertiaProp {
+	if group == "" {
+		group = "default"
+	}
+	p.ignoreFirst, p.deferred, p.group = true, true, group
+	return p
+}
+
+// Live makes the client reload the prop when one of events arrives on channel.
+// Call it again for more channels. Panics on a merge or scroll prop, or without
+// events (PHP throws).
+func (p *InertiaProp) Live(channel InertiaChannel, events ...string) *InertiaProp {
+	if p.merge {
+		panic("laneshift: live updates are not supported on merge props")
+	}
+	if len(events) == 0 {
+		panic("laneshift: a live prop needs at least one event")
+	}
+	p.listens = append(p.listens, inertiaListen{channel, events})
+	return p
+}
+
+// Throttle is the milliseconds between two live reloads of this prop.
+func (p *InertiaProp) Throttle(ms int) *InertiaProp { p.throttle = ms; return p }
+
+func (p *InertiaProp) mergeable() *InertiaProp {
+	if len(p.listens) > 0 {
+		panic("laneshift: live updates are not supported on merge props")
+	}
+	p.merge = true
+	return p
 }
 
 // InertiaValue is a plain value.
@@ -319,10 +435,10 @@ func (p *InertiaProp) Until(d time.Duration) *InertiaProp {
 }
 
 // Merge appends to the client's data.
-func (p *InertiaProp) Merge() *InertiaProp { p.merge = true; return p }
+func (p *InertiaProp) Merge() *InertiaProp { return p.mergeable() }
 
 // DeepMerge merges recursively.
-func (p *InertiaProp) DeepMerge() *InertiaProp { p.deep = true; p.merge = true; return p }
+func (p *InertiaProp) DeepMerge() *InertiaProp { p.deep = true; return p.mergeable() }
 
 // Prepend prepends at the root (no args) or at the given paths.
 func (p *InertiaProp) Prepend(paths ...string) *InertiaProp {
@@ -371,6 +487,8 @@ type resolver struct {
 	deferred, once              *omap
 	mergeP, prependP, deepP     []string
 	matchP, sharedKeys          []string
+	rescued                     []string
+	scroll, live                *omap
 }
 
 func headerList(req *InertiaRequest, name string) []string {
@@ -520,11 +638,70 @@ func (r *resolver) alreadyLoaded(p *InertiaProp, path string) bool {
 	return p.once && !p.fresh && contains(r.loaded, key)
 }
 
+func (r *resolver) collectLive(path string, p *InertiaProp, parentResolved bool) {
+	if len(p.listens) == 0 || (r.partial && !p.always && !parentResolved && !r.inPartialMeta(path)) {
+		return
+	}
+	var channels []InertiaChannel
+	events := map[InertiaChannel][]any{}
+	seen := map[InertiaChannel][]string{}
+	for _, l := range p.listens {
+		if _, ok := events[l.channel]; !ok {
+			channels = append(channels, l.channel)
+			events[l.channel] = []any{}
+		}
+		for _, e := range l.events {
+			if !contains(seen[l.channel], e) {
+				seen[l.channel] = append(seen[l.channel], e)
+				events[l.channel] = append(events[l.channel], e)
+			}
+		}
+	}
+	listeners := []any{}
+	for _, c := range channels {
+		ch := newOmap()
+		ch.set("name", c.name)
+		ch.set("type", c.kind)
+		l := newOmap()
+		l.set("channel", ch)
+		l.set("events", events[c])
+		listeners = append(listeners, l)
+	}
+	o := newOmap()
+	o.set("listeners", listeners)
+	if p.throttle != 0 {
+		o.set("throttle", p.throttle)
+	}
+	r.live.set(path, o)
+}
+
+// collectScroll is ScrollProp::configureMergeIntent plus the page metadata.
+func (r *resolver) collectScroll(path string, p *InertiaProp, value any) {
+	c := *p
+	c.appendPaths, c.prependPaths = append([]string(nil), p.appendPaths...), append([]string(nil), p.prependPaths...)
+	if r.req.Header("X-Inertia-Infinite-Scroll-Merge-Intent") == "prepend" {
+		c.prependPaths = append(c.prependPaths, p.wrapper)
+	} else {
+		c.appendPaths = append(c.appendPaths, p.wrapper)
+	}
+	r.collectMerge(path, &c)
+	m := p.scroll(value)
+	o := newOmap()
+	o.set("pageName", m.PageName)
+	o.set("previousPage", m.Previous)
+	o.set("nextPage", m.Next)
+	o.set("currentPage", m.Current)
+	o.set("reset", contains(r.reset, path))
+	r.scroll.set(path, o)
+}
+
 func (r *resolver) excludeInitial(prop any, path string) bool {
 	p, ok := prop.(*InertiaProp)
 	if !ok {
 		return false
 	}
+	// excluding a prop from the first load never removes its live listeners
+	r.collectLive(path, p, false)
 	if p.ignoreFirst {
 		if p.deferred && !r.alreadyLoaded(p, path) {
 			l, _ := r.deferred.m[p.group].([]any)
@@ -576,7 +753,18 @@ func (r *resolver) props(es []ent, list bool, prefix string, parentResolved bool
 		if !r.partial && r.excludeInitial(prop, path) {
 			continue
 		}
-		value := r.value(prop)
+		var value any
+		if pp != nil && pp.rescue != nil {
+			v, err := pp.rescue()
+			if err != nil {
+				log.Printf("laneshift inertia: rescued prop %s: %v", path, err)
+				r.rescued = append(r.rescued, path)
+				continue
+			}
+			value = v
+		} else {
+			value = r.value(prop)
+		}
 		if vp, ok := value.(*InertiaProp); ok && vp != pp {
 			prop = vp
 			if !r.partial && r.excludeInitial(prop, path) {
@@ -585,10 +773,14 @@ func (r *resolver) props(es []ent, list bool, prefix string, parentResolved bool
 			value = r.value(prop)
 		}
 		if p, ok := prop.(*InertiaProp); ok {
-			if p.merge {
+			switch {
+			case p.scroll != nil:
+				r.collectScroll(path, p, value)
+			case p.merge:
 				r.collectMerge(path, p)
 			}
 			r.collectOnce(path, p)
+			r.collectLive(path, p, parentResolved)
 		}
 		if isArrayVal(value) {
 			ces, cl := entriesOf(value)
@@ -654,7 +846,7 @@ func unpackDots(p *InertiaProps) *InertiaProps {
 		case func() any:
 			v = x()
 		case *InertiaProp:
-			if x.lazy && !x.always && !x.once && !x.merge {
+			if x.lazy && !x.always && !x.once && !x.merge && len(x.listens) == 0 {
 				v = x.v.(func() any)()
 			}
 		}
@@ -715,7 +907,178 @@ func (i *Inertia) root(pageJSON string, pg *InertiaPage) string {
 	if i.Config.RootView != nil {
 		return i.Config.RootView(pageJSON, pg)
 	}
-	return "<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>Inertia</title></head>\n<body>\n" + i.Tag(pageJSON) + "</body>\n</html>\n"
+	return "<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>Inertia</title>" + pg.Head + "</head>\n<body>\n" + pg.Body + "</body>\n</html>\n"
+}
+
+// ssr is HttpGateway::dispatch: the page goes to the Node SSR server (or the
+// Vite dev server while public/hot exists). Any failure means client rendering.
+func (i *Inertia) ssr(req *InertiaRequest, page any) (head, body string, ok bool) {
+	if i.Config.SSRURL == "" || req.DisableSSR {
+		return "", "", false
+	}
+	url := strings.TrimRight(i.Config.SSRURL, "/") + "/render"
+	if hot, err := os.ReadFile(filepath.Join(i.Config.PublicDir, "hot")); err == nil {
+		url = strings.TrimRight(strings.TrimSpace(string(hot)), "/") + "/__inertia_ssr"
+	}
+	ctx := req.Ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(ctx, i.Config.SSRTimeout)
+	defer cancel()
+	fail := func(why any) (string, string, bool) {
+		log.Printf("laneshift inertia: SSR failed: %v", why)
+		return "", "", false
+	}
+	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, url, strings.NewReader(EncodePHPJSON(page, false)))
+	if err != nil {
+		return fail(err)
+	}
+	hr.Header.Set("Content-Type", "application/json")
+	hr.Header.Set("Accept", "application/json")
+	res, err := http.DefaultClient.Do(hr)
+	if err != nil {
+		return fail(err)
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode >= 400 {
+		return fail(fmt.Sprintf("HTTP %d %v %s", res.StatusCode, err, raw))
+	}
+	var keys map[string]json.RawMessage
+	var data struct {
+		Head []string
+		Body string
+	}
+	if json.Unmarshal(raw, &keys) != nil || len(keys) == 0 || json.Unmarshal(raw, &data) != nil {
+		return "", "", false
+	}
+	return strings.Join(data.Head, "\n"), data.Body, true
+}
+
+// bigInts is PreservesBigIntegers: integers outside ±(2^53-1) become {"$bigint": "..."}.
+func bigInts(v any) any {
+	switch x := v.(type) {
+	case nil, bool, string, float32, float64:
+		return x
+	case *omap:
+		n := newOmap()
+		for _, k := range x.keys {
+			n.set(k, bigInts(x.m[k]))
+		}
+		return n
+	case map[string]any:
+		n := make(map[string]any, len(x))
+		for k, e := range x {
+			n[k] = bigInts(e)
+		}
+		return n
+	case []any:
+		n := make([]any, len(x))
+		for i, e := range x {
+			n[i] = bigInts(e)
+		}
+		return n
+	case json.Number:
+		const max = 1<<53 - 1
+		s := x.String()
+		if strings.ContainsAny(s, ".eE") {
+			return x
+		}
+		if n, err := x.Int64(); err == nil && n >= -max && n <= max {
+			return x
+		}
+		return map[string]any{"$bigint": s}
+	}
+	// ints, structs, typed maps and slices: take them apart the way the encoder would
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return v
+	}
+	var g any
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if dec.Decode(&g) != nil {
+		return v
+	}
+	return bigInts(g)
+}
+
+// normalizeQuery is Symfony's normalizeQueryString: decoded, sorted by key, re-encoded (RFC 3986).
+// ponytail: `a[]` lists and `a[k]` keep their order under `a`; deeper PHP array merging is not reproduced.
+func normalizeQuery(qs string) string {
+	dec := func(s string) string {
+		if d, err := neturl.QueryUnescape(s); err == nil {
+			return d
+		}
+		return s
+	}
+	var keys []string
+	vals := map[string]string{}
+	for _, part := range strings.Split(qs, "&") {
+		if part == "" {
+			continue
+		}
+		k, v, _ := strings.Cut(part, "=")
+		k, v = strings.TrimLeft(dec(k), " "), dec(v)
+		if base, list := strings.CutSuffix(k, "[]"); list {
+			n := 0
+			for _, x := range keys {
+				if strings.HasPrefix(x, base+"[") {
+					n++
+				}
+			}
+			k = base + "[" + strconv.Itoa(n) + "]"
+		}
+		if _, ok := vals[k]; !ok {
+			keys = append(keys, k)
+		}
+		vals[k] = v
+	}
+	sort.SliceStable(keys, func(a, b int) bool {
+		x, _, _ := strings.Cut(keys[a], "[")
+		y, _, _ := strings.Cut(keys[b], "[")
+		return x < y
+	})
+	enc := func(s string) string { return strings.ReplaceAll(neturl.QueryEscape(s), "+", "%20") }
+	for i, k := range keys {
+		keys[i] = enc(k) + "=" + enc(vals[k])
+	}
+	return strings.Join(keys, "&")
+}
+
+// fullPath is Request::fullUrl() without the origin: no trailing slash, normalized query.
+func fullPath(url string) string {
+	path, qs, _ := strings.Cut(url, "?")
+	if path = strings.Trim(path, "/"); path != "" {
+		path = "/" + path
+	}
+	switch q := normalizeQuery(qs); {
+	case q == "":
+		return path
+	case path == "":
+		return "/?" + q
+	default:
+		return path + "?" + q
+	}
+}
+
+// pageURL is Response::getUrl: fullPath, keeping the request's trailing slash.
+func pageURL(url string) string {
+	out := fullPath(url)
+	if !strings.HasPrefix(out, "/") {
+		out = "/" + out
+	}
+	if raw, _, _ := strings.Cut(url, "?"); strings.HasSuffix(raw, "/") {
+		path, qs, has := strings.Cut(out, "?")
+		if !strings.HasSuffix(path, "/") {
+			path += "/"
+		}
+		if out = path; has {
+			out += "?" + qs
+		}
+	}
+	return out
 }
 
 // Tag is the @inertia directive output for a RootView: the page JSON (as handed to RootView) in a script element
@@ -742,7 +1105,7 @@ func (i *Inertia) Render(req *InertiaRequest, component string, props *InertiaPr
 			}
 		}
 	}
-	r := &resolver{req: req, inertia: req.IsInertia(), deferred: newOmap(), once: newOmap(),
+	r := &resolver{req: req, inertia: req.IsInertia(), deferred: newOmap(), once: newOmap(), scroll: newOmap(), live: newOmap(),
 		partial: req.Header("X-Inertia-Partial-Component") == component,
 		only:    headerList(req, "X-Inertia-Partial-Data"), except: headerList(req, "X-Inertia-Partial-Except"),
 		reset: headerList(req, "X-Inertia-Reset"), loaded: headerList(req, "X-Inertia-Except-Once-Props")}
@@ -763,10 +1126,14 @@ func (i *Inertia) Render(req *InertiaRequest, component string, props *InertiaPr
 	es, _ := entriesOf(unpackDots(all))
 	resolved := r.props(es, false, "", false)
 
-	url := req.URL
-	if !strings.HasPrefix(url, "/") {
-		url = "/" + url
+	big := i.Config.PreserveBigIntegers
+	if req.PreserveBigIntegers != nil {
+		big = *req.PreserveBigIntegers
 	}
+	if big {
+		resolved = bigInts(resolved)
+	}
+	url := pageURL(req.URL)
 	ver := i.Version(req)
 	page := newOmap()
 	page.set("component", component)
@@ -790,8 +1157,18 @@ func (i *Inertia) Render(req *InertiaRequest, component string, props *InertiaPr
 	if len(r.deferred.keys) > 0 {
 		page.set("deferredProps", r.deferred)
 	}
+	meta("rescuedProps", r.rescued)
+	if len(r.scroll.keys) > 0 {
+		page.set("scrollProps", r.scroll)
+	}
 	if len(r.once.keys) > 0 {
 		page.set("onceProps", r.once)
+	}
+	if len(r.live.keys) > 0 {
+		page.set("liveProps", r.live)
+	}
+	if big {
+		page.set("preserveBigIntegers", true)
 	}
 	if st.ClearHistory {
 		page.set("clearHistory", true)
@@ -801,7 +1178,11 @@ func (i *Inertia) Render(req *InertiaRequest, component string, props *InertiaPr
 		page.set("encryptHistory", true)
 	}
 	if len(st.Flash) > 0 {
-		page.set("flash", st.Flash)
+		var flash any = st.Flash
+		if big {
+			flash = bigInts(flash)
+		}
+		page.set("flash", flash)
 		req.forget = append(req.forget, "inertia.flash_data")
 	}
 	if st.PreserveFragment {
@@ -818,10 +1199,15 @@ func (i *Inertia) Render(req *InertiaRequest, component string, props *InertiaPr
 		if i.Config.PageMode == PageAttribute {
 			js = htmlAttr(EncodePHPJSON(page, false))
 		}
-		resp = newResp(200, htmlCT, i.root(js, &InertiaPage{Component: component, URL: url, Version: ver}))
+		pg := &InertiaPage{Component: component, URL: url, Version: ver, Body: i.Tag(js)}
+		if head, body, ok := i.ssr(req, page); ok {
+			pg.Head, pg.Body = head, body
+		}
+		resp = newResp(200, htmlCT, i.root(js, pg))
 	}
 	addVary(resp.Headers)
 	resp.Forget = req.forget
+	resp.Component = component
 	return resp
 }
 
@@ -867,7 +1253,14 @@ func (i *Inertia) Finish(req *InertiaRequest, resp *InertiaResponse) *InertiaRes
 	isRedirect := isRedirectStatus(resp.Status)
 	reflash := isRedirect || (resp.Status == 409 && resp.Headers.Get("X-Inertia-Location") != "")
 	out := resp
+	previous := ""
 	if req.IsInertia() {
+		// Middleware::shouldStoreCurrentUrl, asked of the controller's response
+		partial := req.Header("X-Inertia-Partial-Component")
+		if i.Config.StorePreviousURL && req.Method == "GET" && req.Header("X-Requested-With") == "XMLHttpRequest" &&
+			!req.prefetch() && req.Header("Precognition") != "true" && (partial == "" || partial != resp.Component) {
+			previous = req.Origin + fullPath(req.URL)
+		}
 		if req.Method == "GET" {
 			if v := i.Version(req); req.Header("X-Inertia-Version") != v {
 				out = newResp(409, htmlCT, "")
@@ -890,13 +1283,16 @@ func (i *Inertia) Finish(req *InertiaRequest, resp *InertiaResponse) *InertiaRes
 				out.Status = 303
 			}
 		}
-		if loc := out.Headers.Get("Location"); isRedirect && strings.Contains(loc, "#") && !strings.EqualFold(req.Header("Purpose"), "prefetch") {
+		if loc := out.Headers.Get("Location"); isRedirect && strings.Contains(loc, "#") && !req.prefetch() {
 			out = newResp(409, htmlCT, "")
 			out.Headers.Set("X-Inertia-Redirect", loc)
 		}
 	}
 	out.Reflash = reflash
 	out.Forget = req.forget
+	if previous != "" {
+		out.PreviousURL, out.PreviousRoute = previous, req.RouteName
+	}
 	return out
 }
 

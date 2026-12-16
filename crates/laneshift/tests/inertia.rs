@@ -32,6 +32,20 @@ fn prop(s: &J) -> Prop {
         "once" => Prop::once(move || v.clone()),
         "merge" => Prop::merge(v),
         "object" => Prop::object(props(&s["props"])),
+        "scroll" => {
+            let m = s["scroll"].clone();
+            Prop::scroll(move || v.clone(), move |_| ScrollMeta {
+                page_name: m["page"].as_str().unwrap().into(),
+                previous: m["prev"].clone(),
+                next: m["next"].clone(),
+                current: m["current"].clone(),
+            })
+        }
+        "live" => Prop::lazy(move || v.clone()),
+        "rescue" => {
+            let throws = s["throws"] == true;
+            Prop::defer_rescue(move || if throws { Err("boom") } else { Ok(v.clone()) }, "default")
+        }
         k => panic!("unknown kind {k}"),
     };
     if kind == "once" {
@@ -63,6 +77,28 @@ fn prop(s: &J) -> Prop {
     } else if s.get("merge").is_some() {
         p = p.merged();
     }
+    if kind == "scroll" {
+        if let Some(w) = s["wrapper"].as_str() {
+            p = p.wrapper(w);
+        }
+        if let Some(g) = s["defer"].as_str() {
+            p = p.deferred(g);
+        }
+    }
+    for l in s["live"].as_array().into_iter().flatten() {
+        let name = l["channel"].as_str().unwrap();
+        let channel = match l["type"].as_str() {
+            Some("private") => LiveChannel::private(name),
+            Some("presence") => LiveChannel::presence(name),
+            Some("encrypted-private") => LiveChannel::encrypted_private(name),
+            _ => LiveChannel::public(name),
+        };
+        let events = strs(&l["on"]);
+        p = p.live(channel, &events.iter().map(String::as_str).collect::<Vec<_>>());
+        if let Some(t) = l["throttle"].as_u64() {
+            p = p.throttle(t);
+        }
+    }
     p
 }
 
@@ -81,19 +117,23 @@ fn state(s: &J) -> SessionState {
     st
 }
 
-fn run(c: &J) -> (InertiaResponse, InertiaRequest) {
+async fn run(c: &J, ssr_url: Option<String>) -> (InertiaResponse, InertiaRequest) {
     let r = &c["request"];
     let mut hs = http::HeaderMap::new();
     for (k, v) in r["headers"].as_object().into_iter().flatten() {
         hs.insert(http::HeaderName::from_bytes(k.as_bytes()).unwrap(), v.as_str().unwrap().parse().unwrap());
     }
-    let req = InertiaRequest::new(r["method"].as_str().unwrap(), r["uri"].as_str().unwrap(), hs)
+    let mut req = InertiaRequest::new(r["method"].as_str().unwrap(), r["uri"].as_str().unwrap(), hs)
         .with_origin("http://localhost")
         .with_session(state(&r["session"]));
+    req.route_name = Some("fx".into());
     let shared = props(&c["shared"]);
     let ls = Inertia::new(InertiaConfig {
         version: Some(c["version"].as_str().unwrap_or("").into()),
         encrypt_history: c["encrypt_history"] == true,
+        preserve_big_integers: c["config"]["preserve_big_integers"] == true,
+        store_previous_url: c["config"]["store_previous_url"] == true,
+        ssr_url,
         share: Some(std::sync::Arc::new(move |_| shared.clone())),
         ..Default::default()
     });
@@ -101,7 +141,7 @@ fn run(c: &J) -> (InertiaResponse, InertiaRequest) {
         Some(x) if x.get("redirect").is_some() => ls.redirect(&req, &format!("http://localhost{}", x["redirect"].as_str().unwrap())),
         Some(x) if x.get("location").is_some() => ls.location(&req, x["location"].as_str().unwrap()),
         Some(_) => InertiaResponse::new(200, ""),
-        None => ls.render(&req, c["component"].as_str().unwrap(), props(&c["props"])),
+        None => ls.render_ssr(&req, c["component"].as_str().unwrap(), props(&c["props"])).await,
     };
     (ls.finish(&req, res), req)
 }
@@ -112,11 +152,56 @@ fn page_of(html: &str) -> (J, String) {
     (serde_json::from_str(&html[a + tag.len()..b]).unwrap(), format!("{}@PAGE@{}", &html[..a], &html[b..]))
 }
 
-#[test]
-fn matches_real_inertia_laravel() {
+/// A one-request SSR server that answers like the fixture's and hands back the path and page it was sent.
+async fn ssr_server(ssr: J) -> (String, tokio::task::JoinHandle<(String, J)>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", l.local_addr().unwrap());
+    let task = tokio::spawn(async move {
+        let (mut s, _) = l.accept().await.unwrap();
+        let mut raw = vec![];
+        loop {
+            let mut buf = [0; 4096];
+            let n = s.read(&mut buf).await.unwrap();
+            assert!(n > 0, "SSR client hung up early");
+            raw.extend_from_slice(&buf[..n]);
+            let text = String::from_utf8_lossy(&raw).into_owned();
+            let Some((head, body)) = text.split_once("\r\n\r\n") else { continue };
+            let len: usize = head.to_lowercase().split("content-length:").nth(1).unwrap().lines().next().unwrap().trim().parse().unwrap();
+            if body.len() < len {
+                continue;
+            }
+            let reply = ssr["reply"].to_string();
+            let status = ssr["status"].as_u64().unwrap_or(200);
+            let out = format!(
+                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{reply}",
+                reply.len()
+            );
+            s.write_all(out.as_bytes()).await.unwrap();
+            return (head.split(' ').nth(1).unwrap().to_string(), serde_json::from_str(body).unwrap());
+        }
+    });
+    (url, task)
+}
+
+#[tokio::test]
+async fn matches_real_inertia_laravel() {
     for c in fixtures() {
         let name = c["name"].as_str().unwrap();
-        let (got, _) = run(&c);
+        let server = match c.get("ssr") {
+            Some(s) => Some(ssr_server(s.clone()).await),
+            None => None,
+        };
+        let (got, _) = run(&c, server.as_ref().map(|(u, _)| u.clone())).await;
+        if let Some((_, task)) = server {
+            let (path, sent) = task.await.unwrap();
+            assert!(c["ssr"]["url"].as_str().unwrap().ends_with(&path), "{name}: ssr path {path}");
+            assert_eq!(sent, serde_json::from_str::<J>(c["ssr"]["sent"].as_str().unwrap()).unwrap(), "{name}: ssr page");
+        }
+        if let Some(p) = c.get("previous") {
+            let got = got.previous_url.as_ref().map(|(url, route)| json!({"url": url, "route": route}));
+            assert_eq!(got.unwrap_or_default(), *p, "{name}: previous url");
+        }
         let exp = &c["response"];
         assert_eq!(got.status as u64, exp["status"].as_u64().unwrap(), "{name}: status");
         for (k, v) in exp["headers"].as_object().unwrap() {
@@ -138,6 +223,8 @@ fn matches_real_inertia_laravel() {
             // same escaping as PHP's json_encode; key order is serde's (sorted), so compare the sorted PHP bytes
             let sorted = php_json(&serde_json::from_str::<J>(eb).unwrap(), false);
             assert_eq!(gb, sorted, "{name}: bytes");
+        } else if eb.contains("data-server-rendered") {
+            assert_eq!(gb, eb, "{name}: server-rendered html");
         } else if exp["status"] == 200 && !eb.is_empty() {
             let ((ep, es), (gp, gs)) = (page_of(eb), page_of(gb));
             assert_eq!(gp, ep, "{name}: page");
@@ -271,6 +358,14 @@ async fn session_flash_roundtrip_with_php() {
     assert_eq!((res.status, res.reflash), (303, true));
     want.commit(&l, SID, &res).await.unwrap();
     assert_eq!(SessionState::read(&l, &h).await.unwrap().1, want);
+
+    // the previous-url store: an Inertia GET visit lands in `_previous`
+    let i = Inertia::new(InertiaConfig { version: Some(String::new()), store_previous_url: true, ..Default::default() });
+    let visit = InertiaRequest::new("GET", "/u?b=2&a=1", headers(&[("x-inertia", "true"), ("x-requested-with", "XMLHttpRequest")]))
+        .with_origin("http://localhost");
+    want.commit(&l, SID, &i.finish(&visit, i.render(&visit, "U", Props::new()))).await.unwrap();
+    let (s, _) = SessionState::read(&l, &h).await.unwrap();
+    assert_eq!(s.get("_previous").unwrap().to_json(), json!({"url": "http://localhost/u?a=1&b=2", "route": null}));
 
     l.cache().unwrap().forget(SID).await.unwrap();
 }

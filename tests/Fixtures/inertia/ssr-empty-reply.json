@@ -1,0 +1,25 @@
+{
+    "name": "ssr-empty-reply",
+    "component": "Home",
+    "version": "v1",
+    "ssr": {
+        "reply": [],
+        "url": "http://127.0.0.1:13714/render",
+        "sent": "{\"component\":\"Home\",\"props\":{\"errors\":{},\"t\":1},\"url\":\"\\/feed\",\"version\":\"v1\",\"sharedProps\":[\"errors\"]}"
+    },
+    "props": {
+        "t": 1
+    },
+    "request": {
+        "method": "GET",
+        "uri": "/feed"
+    },
+    "response": {
+        "status": 200,
+        "headers": {
+            "content-type": "text/html; charset=utf-8",
+            "vary": "X-Inertia"
+        },
+        "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>Inertia</title></head>\n<body>\n<script data-page=\"app\" type=\"application/json\">{\"component\":\"Home\",\"props\":{\"errors\":{},\"t\":1},\"url\":\"\\/feed\",\"version\":\"v1\",\"sharedProps\":[\"errors\"]}</script><div id=\"app\"></div></body>\n</html>\n"
+    }
+}

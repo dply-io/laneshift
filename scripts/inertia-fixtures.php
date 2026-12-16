@@ -13,6 +13,8 @@ require $root.'/demo/vendor/autoload.php';
 
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Facade;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\MessageBag;
@@ -39,7 +41,24 @@ function prop(mixed $s): mixed
         'once' => Inertia::once(fn () => $v),
         'merge' => Inertia::merge($v),
         'object' => array_map('prop', $s['props']),
+        'scroll' => Inertia::scroll(fn () => $v, $s['wrapper'] ?? 'data', new \Inertia\ScrollMetadata(
+            $s['scroll']['page'], $s['scroll']['prev'] ?? null, $s['scroll']['next'] ?? null, $s['scroll']['current'] ?? null)),
+        'live' => Inertia::live(fn () => $v),
+        // `throws` makes the closure fail; `rescue` turns that into `rescuedProps`
+        'rescue' => Inertia::defer(fn () => ($s['throws'] ?? false) ? throw new RuntimeException('boom') : $v, $s['group'] ?? 'default', true),
     };
+    foreach ($s['live'] ?? [] as $l) {
+        $channel = match ($l['type'] ?? 'public') {
+            'private' => new \Illuminate\Broadcasting\PrivateChannel($l['channel']),
+            'presence' => new \Illuminate\Broadcasting\PresenceChannel($l['channel']),
+            'encrypted-private' => new \Illuminate\Broadcasting\EncryptedPrivateChannel($l['channel']),
+            default => new \Illuminate\Broadcasting\Channel($l['channel']),
+        };
+        $p->live($l['on'], $channel, $l['throttle'] ?? null);
+    }
+    if ($s['$'] === 'scroll' && isset($s['defer'])) {
+        $p->defer($s['defer']);
+    }
     if ($s['$'] === 'once' && isset($s['as'])) {
         $p->as($s['as']);
     }
@@ -115,13 +134,27 @@ Route::middleware(['web', Preload::class, Fx::class])->any('{any?}', function (R
     Inertia::encryptHistory($c['encrypt_history'] ?? false);
 
     return Inertia::render($c['component'], array_map('prop', $c['props']));
-})->where('any', '.*');
+})->where('any', '.*')->name('fx');
 
 $out = $root.'/tests/Fixtures/inertia';
 @mkdir($out, 0777, true);
 $keep = ['content-type', 'x-inertia', 'vary', 'x-inertia-location', 'x-inertia-version', 'x-inertia-redirect', 'location'];
 foreach (json_decode(file_get_contents(__DIR__.'/inertia-fixtures/cases.json'), true) as $case) {
     $app["session"]->forgetDrivers();
+    $app->forgetScopedInstances();
+    $app->forgetInstance(\Inertia\Ssr\SsrState::class);
+    $app->forgetInstance(\Illuminate\Http\Client\Factory::class);
+    Facade::clearResolvedInstance(\Illuminate\Http\Client\Factory::class);
+    $cfg = $case['config'] ?? [];
+    config([
+        'inertia.preserve_big_integers' => $cfg['preserve_big_integers'] ?? false,
+        'inertia.store_previous_url' => $cfg['store_previous_url'] ?? false,
+        'inertia.ssr.enabled' => isset($case['ssr']),
+        'inertia.ssr.ensure_bundle_exists' => false,
+    ]);
+    if ($ssr = $case['ssr'] ?? null) {
+        Http::fake(['*' => Http::response($ssr['reply'] ?? '', $ssr['status'] ?? 200)]);
+    }
     Inertia::flushShared();
     Fx::$case = $case;
     Preload::$session = $case['request']['session'] ?? [];
@@ -134,6 +167,14 @@ foreach (json_decode(file_get_contents(__DIR__.'/inertia-fixtures/cases.json'), 
         if (in_array(strtolower($k), $keep, true)) { $headers[strtolower($k)] = implode(', ', $v); }
     }
     ksort($headers);
+    if ($cfg['store_previous_url'] ?? false) {
+        $case['previous'] = $app['session']->driver()->get('_previous');
+    }
+    if (isset($case['ssr'])) {
+        $sent = Http::recorded()[0][0];
+        $case['ssr']['url'] = $sent->url();
+        $case['ssr']['sent'] = $sent->body();
+    }
     $case['response'] = ['status' => $res->getStatusCode(), 'headers' => $headers, 'body' => $res->getContent()];
     file_put_contents("$out/{$case['name']}.json", json_encode($case, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n");
     echo str_pad($case['name'], 34), $res->getStatusCode(), "\n";

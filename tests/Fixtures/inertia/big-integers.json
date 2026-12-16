@@ -1,0 +1,51 @@
+{
+    "name": "big-integers",
+    "component": "Feed",
+    "version": "v1",
+    "config": {
+        "preserve_big_integers": true
+    },
+    "props": {
+        "big": 9007199254740992,
+        "neg": -9007199254740992,
+        "safe": 9007199254740991,
+        "nsafe": -9007199254740991,
+        "nested": {
+            "ids": [
+                1,
+                9223372036854775807
+            ],
+            "f": 1.5,
+            "s": "9007199254740993"
+        },
+        "lazy": {
+            "$": "lazy",
+            "value": {
+                "id": 12345678901234567
+            }
+        }
+    },
+    "request": {
+        "method": "GET",
+        "uri": "/feed",
+        "headers": {
+            "X-Inertia": "true",
+            "X-Inertia-Version": "v1"
+        },
+        "session": {
+            "flash": {
+                "id": 9007199254740993
+            },
+            "clear_history": true
+        }
+    },
+    "response": {
+        "status": 200,
+        "headers": {
+            "content-type": "application/json",
+            "vary": "X-Inertia",
+            "x-inertia": "true"
+        },
+        "body": "{\"component\":\"Feed\",\"props\":{\"errors\":{},\"big\":{\"$bigint\":\"9007199254740992\"},\"neg\":{\"$bigint\":\"-9007199254740992\"},\"safe\":9007199254740991,\"nsafe\":-9007199254740991,\"nested\":{\"ids\":[1,{\"$bigint\":\"9223372036854775807\"}],\"f\":1.5,\"s\":\"9007199254740993\"},\"lazy\":{\"id\":{\"$bigint\":\"12345678901234567\"}}},\"url\":\"\\/feed\",\"version\":\"v1\",\"sharedProps\":[\"errors\"],\"preserveBigIntegers\":true,\"clearHistory\":true,\"flash\":{\"id\":{\"$bigint\":\"9007199254740993\"}}}"
+    }
+}

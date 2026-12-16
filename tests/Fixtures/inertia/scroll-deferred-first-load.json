@@ -1,0 +1,44 @@
+{
+    "name": "scroll-deferred-first-load",
+    "component": "Feed",
+    "version": "v1",
+    "props": {
+        "feed": {
+            "$": "scroll",
+            "value": {
+                "data": [
+                    1,
+                    2
+                ],
+                "meta": {
+                    "x": 1
+                }
+            },
+            "scroll": {
+                "page": "page",
+                "prev": null,
+                "next": 2,
+                "current": 1
+            },
+            "defer": "feed"
+        },
+        "title": "T"
+    },
+    "request": {
+        "method": "GET",
+        "uri": "/feed",
+        "headers": {
+            "X-Inertia": "true",
+            "X-Inertia-Version": "v1"
+        }
+    },
+    "response": {
+        "status": 200,
+        "headers": {
+            "content-type": "application/json",
+            "vary": "X-Inertia",
+            "x-inertia": "true"
+        },
+        "body": "{\"component\":\"Feed\",\"props\":{\"errors\":{},\"title\":\"T\"},\"url\":\"\\/feed\",\"version\":\"v1\",\"sharedProps\":[\"errors\"],\"mergeProps\":[\"feed\"],\"deferredProps\":{\"feed\":[\"feed\"]}}"
+    }
+}
