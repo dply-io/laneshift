@@ -1,7 +1,9 @@
 # Compatibility and gotchas
 
 ## Sessions
-- Supported stores: `redis`, `database`. `file`, `cookie`, `array`, `dynamodb` and `memcached` are not.
+- Supported stores: `redis`, `database`, `file`, `cookie`. `array`, `dynamodb` and `memcached` are not. `SESSION_ENCRYPT` works with all four.
+- `file` sessions need a filesystem shared by PHP and every lane. [Sessions](/features/sessions#which-session-stores-work)
+- `cookie` sessions are limited to what a browser keeps (about 4 KB).
 - Payload: PHP `serialize` or JSON. Both lanes flash validation errors into either format.
 - The lane needs the same `APP_KEY` and any `APP_PREVIOUS_KEYS`; rotating keys in only one place logs everyone out of the lane.
 - `SESSION_PATH` and `SESSION_DOMAIN` must cover the lane routes. The cookie name comes from `laneshift:export-config`.

@@ -8,6 +8,9 @@
 
 ### Added
 
+- Rust and Go lanes read and write Laravel's `file` and `cookie` session stores, and honour `SESSION_ENCRYPT`.
+  File sessions need a filesystem shared by PHP and every lane. Re-run `laneshift:export-config`.
+- `export-config` writes the cipher, so AES-GCM apps no longer need `APP_CIPHER` set on lanes.
 - `laneshift:middleware` lists the middleware of routes moved to a lane and what covers each (`--fail-on-uncovered` for CI); `laneshift:doctor` warns about uncovered ones.
 
 ## v0.3.0 (2026-12-15)

@@ -1,6 +1,6 @@
 # Quick start
 
-Requirements: PHP 8.2+, Laravel 11, 12 or 13 (see [compatibility](compatibility.md#a-new-laravel-13-app) for what a new 13 app needs), Redis or the database session driver, Go (to build the proxy)
+Requirements: PHP 8.2+, Laravel 11, 12 or 13 (see [compatibility](compatibility.md#a-new-laravel-13-app) for what a new 13 app needs), a `redis`, `database`, `file` or `cookie` session driver, Redis, Go (to build the proxy)
 and a Rust toolchain if you use a Rust lane.
 
 Limits: see [Limits](/reference/limits).
@@ -11,7 +11,7 @@ Lanes that use sessions, the cache, queues or flags need these:
 
 - **Same keys.** Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel. `export-config` does not write them. `laneshift:dev` passes its own environment on to the lanes, so set them in your shell or `.env`.
 - **Export.** `php artisan laneshift:export-config` writes `storage/laneshift/config.json`: the route map, the session settings, which Redis database holds what (by default sessions, locks and queues on 0, the cache on 1, so `REDIS_URL` only has to name the server) and Laravel's key prefixes (`redis.prefix`, `cache.prefix`). Re-run it after changing a route, `REDIS_DB`, `REDIS_CACHE_DB`, a Redis connection or the session settings. `laneshift:dev` runs it for you. Without an export, lanes read `REDIS_PREFIX` and `CACHE_PREFIX`.
-- **Sessions.** Lanes read the `redis` and `database` stores only (`database` also needs `DATABASE_URL`). See [Compatibility](/compatibility#sessions).
+- **Sessions.** Lanes read the `redis`, `database`, `file` and `cookie` stores (`database` also needs `DATABASE_URL`; `file` needs a filesystem shared with PHP). See [Compatibility](/compatibility#sessions).
 - **Proxy.** Build `laneshift-proxy` and put it on your `PATH` ([step 1](#_1-install)).
 
 ## 1. Install
