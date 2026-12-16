@@ -41,10 +41,10 @@ curl -si http://127.0.0.1:8080/catalog | grep -i x-laneshift-cache    # MISS
 curl -si http://127.0.0.1:8080/catalog | grep -i x-laneshift-cache    # HIT
 ```
 
-The first call says `MISS`, the second `HIT`. `BYPASS` means the answer could not be cached. The usual causes are Laravel's default `Cache-Control: private` and a session cookie. The full list is below.
+The first call says `MISS`, the second `HIT`. `BYPASS` means the answer could not be cached. The usual causes are Laravel's default `Cache-Control: private` and a cookie on the request. The full list is below.
 
 ::: warning Common mistakes
-- **Every request says `BYPASS`** — a session cookie, `Set-Cookie`, `Authorization` or a body over 1 MiB stops caching. [Gotchas](#gotchas)
+- **Every request says `BYPASS`** — a cookie or credential header, `Set-Cookie`, or a body over 1 MiB stops caching. [Gotchas](#gotchas)
 - **A PHP route never caches** — it starts a session and Laravel sets a cookie. Keep it out of the `web` session middleware. [Gotchas](#gotchas)
 - **`forget_tag` finds nothing** — a prefix mismatch. Re-run `export-config` and look for a stray `CACHE_PREFIX` or `REDIS_PREFIX`. [Gotchas](#gotchas)
 :::
@@ -145,7 +145,7 @@ Keys: `<prefix>laneshift:rcache:<sha1(method|host|lane|escaped path|sorted query
 ### Gotchas
 
 - Only `GET`/`HEAD` with status 200 are stored. `HEAD` can be served from an entry but never fills one.
-- Never cached: requests with `Authorization` (unless in `vary`), with a session cookie (`*_session`, `*-session`, `remember_*`; unless `Cookie` is in `vary`) or with `Cache-Control: no-cache`/`no-store`; websocket and SSE requests.
+- Never cached: a `GET`/`HEAD` with a body; requests with any cookie, or a header whose name contains `auth`, `token`, `key`, `secret`, `session`, `credential`, `cookie`, `signature`, `jwt`, `assertion`, `client-cert`, `remote-user`, `remote-email`, `forwarded-user` or `forwarded-email` (unless that header is in `vary`); requests with `Cache-Control: no-cache`/`no-store`; websocket and SSE requests.
 - Never cached: answers with `Set-Cookie`, `Content-Encoding`, `Cache-Control: private` or `no-store`, a `Vary` the route does not list (or `Vary: *`), an event stream, or a body over 1 MiB. Those requests get `BYPASS`.
 - A cacheable PHP route must not start a session, or Laravel sets a cookie and nothing is cached. Keep it out of the `web` session middleware (the demo uses `withoutMiddleware`).
 - `X-Forwarded-Host` and `-Proto` from a loopback peer are part of the key. A HIT does not touch the lane.

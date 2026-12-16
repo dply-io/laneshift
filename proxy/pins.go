@@ -23,7 +23,7 @@ type Pin struct {
 // in or out (docs/plans/login-writes.md), so these are pinned whatever the export says. Matched case-insensitively, with any
 // suffix (`/login/`, `/session.json`). Over-matching only sends a request to PHP. src/AuthPins.php has the same pattern.
 // ponytail: conventional names only; an app's own auth path comes from the export's `pins`.
-const authPattern = `(?i)^(?:/index\.php)?(?:/(?:auth|settings|(?:users?|admins?|accounts?)(?:/(?:confirmation|unlock|cancel))?))?` +
+const authPattern = `(?is)^(?:/index\.php)?(?:/(?:auth|settings|(?:users?|admins?|accounts?)(?:/(?:confirmation|unlock|cancel))?))?` +
 	`/(?:log[-_]?in|log[-_]?out|sign[-_]?(?:in|out|up)|register|registration|session|passwords?|(?:forgot|reset|confirm)-password|` +
 	`confirmed-password-status|two-factor[a-z-]*|other-browser-sessions|verify-email|email/verification-notification)(?:[/.; ].*)?$|` +
 	`^(?:/(?:users?|admins?|accounts?))?/auth/[^/]+/(?:callback|redirect)(?:[/.;].*)?$|` + // social login: these log someone in
@@ -120,7 +120,7 @@ func (c *Config) MatchPinned(method, urlPath string) (Route, bool) {
 	bare := frontController.ReplaceAllString(clean, "/")
 	bare = path.Clean(strings.TrimSuffix(bare, path.Ext(bare)))
 	for _, p := range c.Pins {
-		if (len(p.Methods) == 0 || p.Methods[strings.ToUpper(method)]) &&
+		if allowsMethod(p.Methods, method) &&
 			(p.re.MatchString(urlPath) || (clean != urlPath && p.re.MatchString(clean)) || (bare != clean && p.re.MatchString(bare))) {
 			pinned := Route{Pattern: p.Pattern, Lane: "php", Pinned: p.Reason, Guarded: true}
 			rt, _ := c.match(method, urlPath) // the hidden rule's rate limit still applies (§30)

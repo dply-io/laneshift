@@ -34,6 +34,7 @@ type Proxy struct {
 	CachePrefix  *string // overrides rate_limit.prefix and the exported cache.prefix
 	RedisPrefix  *string // overrides the exported redis.prefix
 	ConsoleToken string  // overrides console.token in the config
+	ConsoleLocal bool    // without a token, let local requests into the console (laneshift:dev)
 
 	metrics  *Metrics
 	canaries sync.Map // route key -> *canaryTracker
@@ -124,10 +125,6 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if isConsolePath(r.URL.Path) && r.Header.Get("X-Laneshift-Lane") == "" {
 		p.serveConsole(cfg, w, r)
-		return
-	}
-	if r.URL.Path == "/__laneshift/fallback" {
-		p.fallbackStatus(cfg, w, r)
 		return
 	}
 	start := time.Now()

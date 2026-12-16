@@ -11,7 +11,7 @@ class Top
     {
         $r = Http::timeout(3)->acceptJson()->withHeaders($token ? ['Authorization' => "Bearer $token"] : [])->get($url);
         if ($r->status() === 401 || $r->status() === 403) {
-            throw new \RuntimeException('The proxy refused the console ('.$r->status().'): run on the proxy host or set laneshift.console.token.');
+            throw new \RuntimeException('The proxy refused the console ('.$r->status().'): set laneshift.console.token, or run the proxy on this machine with --console-local (laneshift:dev does).');
         }
         if (! $r->ok() || ! is_array($r->json())) {
             throw new \RuntimeException("Unexpected answer from $url: HTTP ".$r->status());

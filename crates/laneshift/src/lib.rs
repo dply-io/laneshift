@@ -197,7 +197,7 @@ pub mod axum_support {
     use super::*;
     use axum::{
         extract::{FromRef, FromRequestParts, Request, State},
-        http::{request::Parts, HeaderName, HeaderValue, StatusCode},
+        http::{request::Parts, HeaderMap, HeaderName, HeaderValue, StatusCode},
         middleware::Next,
         response::{IntoResponse, Response},
         routing::get,
@@ -263,6 +263,7 @@ pub mod axum_support {
     /// Maintenance middleware: `from_fn_with_state(ls, laneshift::axum_support::maintenance_layer)`.
     pub async fn maintenance_layer(State(ls): State<Laneshift>, req: Request, next: Next) -> Response {
         let path = req.uri().path().to_string();
+        let req_trace = req.extensions().get::<TraceContext>().cloned();
         let accept = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
         match maintenance::check(&ls, &path, req.headers()).await {
             Ok(Decision::Pass) => next.run(req).await,
@@ -286,7 +287,12 @@ pub mod axum_support {
                 }
                 r
             }
-            Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+            // fail closed, and keep the cause in the log (it can hold paths or server addresses)
+            Err(e) => {
+                let trace = req_trace.unwrap_or_else(|| TraceContext::from_headers(&HeaderMap::new()));
+                trace::log("error", &trace, &e.to_string(), serde_json::json!({}));
+                (StatusCode::SERVICE_UNAVAILABLE, "Service Unavailable").into_response()
+            }
         }
     }
 }

@@ -141,7 +141,7 @@ Pass `None` (Go: `nil`) for abilities to get `["*"]`, and an expiry time as the 
 
 ### Sessions and tokens together
 
-- **Rust**: `authenticate()` loads the session cookie first, then the bearer token, like Sanctum's guard order. `Auth::Session` can do everything; `Auth::Token` only its abilities. On anything but `GET`, `HEAD` and `OPTIONS` the session counts only with a matching `X-CSRF-TOKEN` or `X-XSRF-TOKEN` header (a `_token` form field is not read). Unlike Go and Sanctum, `Origin`/`Referer` is not checked.
+- **Rust**: `authenticate()` loads the session cookie first, then the bearer token, like Sanctum's guard order. `Auth::Session` can do everything; `Auth::Token` only its abilities. On anything but `GET`, `HEAD` and `OPTIONS` the session counts only with a matching `X-CSRF-TOKEN` or `X-XSRF-TOKEN` header (a `_token` form field is not read). Unlike Go and Sanctum, `Origin`/`Referer` is not checked. A token whose model is not `sanctum.user_model` is `Auth::Guest`.
 - **Go**: the session fallback is **off** until you set `s.Sessions` (a `*SessionManager`) and `s.StatefulDomains` (Sanctum's `stateful` list). Then a logged-in session counts only when `Origin`/`Referer` matches a stateful domain, and unsafe methods also need a valid CSRF token.
 
 ::: warning Gotchas

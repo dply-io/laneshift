@@ -12,7 +12,7 @@ it('generates caddy rules', function () {
 
 it('generates nginx config that nginx accepts', function () {
     $conf = Generator::nginx(app(RouteMap::class), '127.0.0.1:8080');
-    expect($conf)->toContain('~^[A-Z]+:/search.*$"')->toContain('~^(GET|POST):/export/.*$"');
+    expect($conf)->toContain('~(?s)^[A-Z]+:/search.*$"')->toContain('~(?s)^(GET|POST|HEAD):/export/.*$"');
     if (! ($bin = trim((string) shell_exec('which nginx')))) {
         $this->markTestSkipped('nginx not installed');
     }
@@ -26,13 +26,13 @@ it('generates nginx config that nginx accepts', function () {
 
 it('generates traefik rules in route order', function () {
     $o = Generator::traefik(app(RouteMap::class));
-    expect($o)->toContain('PathRegexp(`^/search.*$`)')->toContain('(Method(`GET`) || Method(`POST`))')->toContain("    lane-php:\n")->toContain('priority: 1')
+    expect($o)->toContain('PathRegexp(`(?s)^/search.*$`)')->toContain('(Method(`GET`) || Method(`POST`) || Method(`HEAD`))')->toContain("    lane-php:\n")->toContain('priority: 1')
         ->and(strpos($o, 'lane0'))->toBeLessThan(strpos($o, 'lane1'));
 });
 
 it('generates apache rules that httpd accepts', function () {
     $conf = Generator::apache(app(RouteMap::class), '127.0.0.1:8080');
-    expect($conf)->toContain('RewriteCond %{REQUEST_METHOD} ^(GET|POST)$')->toContain('E=LANESHIFT_LANE:rust]')
+    expect($conf)->toContain('RewriteCond %{REQUEST_METHOD} ^(GET|POST|HEAD)$')->toContain('E=LANESHIFT_LANE:rust]')
         ->toContain('RequestHeader set X-Forwarded-For "expr=%{REMOTE_ADDR}"')->toContain('RequestHeader unset X-Laneshift-Force-Lane early')
         ->toContain('"http://127.0.0.1:8000%1" [P,L,NE,E=proxy-nocanon:1,E=LANESHIFT_LANE:php]')
         ->toContain('RequestHeader unset X_Laneshift_Force-Lane early')->toContain('RequestHeader unset X-Forwarded_For early')->not->toContain('X-Forwarded-Proto https');

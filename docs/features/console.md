@@ -10,7 +10,7 @@ A live view of what each lane is doing right now: requests per second, speed and
 
 ## Do this
 
-Open `http://127.0.0.1:8080/__laneshift/console` in a browser on the same machine, or use the terminal:
+Under `laneshift:dev`, open `http://127.0.0.1:8080/__laneshift/console` in a browser on the same machine, or use the terminal:
 
 ```bash
 php artisan laneshift:top
@@ -64,7 +64,7 @@ laneshift top  http://127.0.0.1:8080/__laneshift/stats  uptime 1h 07m 34s
 ```
 
 ::: warning Common mistakes
-- **The console is refused, even from your own machine** — a request with `X-Forwarded-For`, `Forwarded`, `X-Forwarded-Host` or `X-Real-IP` is refused. Set a token. [Access rules](#access-rules-in-detail)
+- **The console is refused, even from your own machine** — without a token it is closed unless the proxy runs with `--console-local` (`laneshift:dev` does), and a request with `X-Forwarded-For`, `Forwarded`, `X-Forwarded-Host` or `X-Real-IP` is refused then too. Set a token. [Access rules](#access-rules-in-detail)
 - **`/stats` or `/stream` says no with `?token=`** — those two never take the token in the URL. Send `Authorization: Bearer <token>`.
 :::
 
@@ -80,7 +80,7 @@ A simulated console: lane speed, route hits, canary and cache.
 
 :::: details How it matches Laravel
 
-The proxy serves `GET /__laneshift/console` (HTML), `GET /__laneshift/stats` (JSON: per lane `rps, p50, p95, p99, errors, inflight`; per route `lane, hits, canary, cache hit rate, shadow diff rate`; uptime) and `GET /__laneshift/stream` (SSE, one snapshot a second). Access is loopback only, or `Authorization: Bearer <token>` when `console.token` is set.
+The proxy serves `GET /__laneshift/console` (HTML), `GET /__laneshift/stats` (JSON: per lane `rps, p50, p95, p99, errors, inflight`; per route `lane, hits, canary, cache hit rate, shadow diff rate`; uptime) and `GET /__laneshift/stream` (SSE, one snapshot a second). Access is `Authorization: Bearer <token>` when `console.token` is set; without one it is closed, unless `--console-local` lets local requests in. `GET /__laneshift/fallback` follows the same rules.
 
 ```php
 // config/laneshift.php
@@ -102,7 +102,7 @@ Demo: `/demo/console`.
 
 ### Access rules in detail
 
-- No token: loopback peers asking for a loopback `Host` (`localhost`, `127.x`, `::1`) only. A request that carries `X-Forwarded-For`, `Forwarded`, `X-Forwarded-Host` or `X-Real-IP` is refused even from loopback, because a local TLS terminator makes every visitor look local. Set a token to use the console through one.
+- No token: closed. With `--console-local` or `LANESHIFT_CONSOLE_LOCAL=1` (never behind a reverse proxy: a plain `proxy_pass` looks local), loopback peers asking for a loopback `Host` (`localhost`, `127.x`, `::1`) get in. A request that carries `X-Forwarded-For`, `Forwarded`, `X-Forwarded-Host` or `X-Real-IP` is refused even from loopback, because a local TLS terminator makes every visitor look local. Set a token to use the console through one.
 - Token set: required from everyone, loopback included, as `Authorization: Bearer <token>`. For a browser the page alone also opens as `/__laneshift/console?token=...`; it moves the token into `sessionStorage` and sends the header from then on. `/stats` and `/stream` never accept the token in the URL. The proxy also takes `--console-token` / `$LANESHIFT_CONSOLE_TOKEN`.
 - `rps` is averaged over 5 s, percentiles cover the last 60 s, cache hits are counted per route and not as lane requests, console requests are not counted. Keyboard: `p` pauses the page.
 

@@ -67,10 +67,11 @@ func (a *App) Web(opts ...WebOption) Middleware {
 	}
 }
 
-// Api is Web without CSRF: for token (Sanctum) routes and JSON APIs.
+// Api is Web without CSRF: for token (Sanctum) routes and JSON APIs. A session cookie on an unsafe method still
+// needs CSRF proof to count as logged in (Rust `web_api`).
 func (a *App) Api() Middleware {
 	return func(next http.Handler) http.Handler {
-		return a.raw.Tracing.Middleware(a.raw.Maint.Middleware(a.raw.Sessions.Middleware(a.ctxMiddleware(next))))
+		return a.raw.Tracing.Middleware(a.raw.Maint.Middleware(a.raw.Sessions.Middleware(a.raw.Sessions.CookieNeedsCSRF(a.ctxMiddleware(next)))))
 	}
 }
 

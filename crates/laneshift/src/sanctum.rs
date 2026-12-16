@@ -222,7 +222,8 @@ pub async fn authenticate(ls: &Laneshift, method: &Method, headers: &HeaderMap) 
         return Ok(Auth::Session(session));
     }
     if let Some(b) = bearer_token(headers) {
-        if let Some(t) = find_token(ls, &b).await? {
+        // `supportsTokens`: a token of another model signs nobody in
+        if let Some(t) = find_token(ls, &b).await?.filter(|t| t.user_id.is_some()) {
             return Ok(Auth::Token(t));
         }
     }

@@ -107,15 +107,15 @@ fn server_error(trace: &TraceContext, e: &crate::Error) -> Response {
     msg(500, "Server Error")
 }
 
-/// Go's `ClientIP`: `X-Forwarded-For` counts only when the TCP peer is loopback (the laneshift proxy), and then
-/// the right-most non-loopback hop wins. Without `ConnectInfo` the peer is unknown and the header is not believed.
-fn client_ip(req: &Request) -> String {
+/// Go's `ClientIP`: `X-Forwarded-For` counts only when the TCP peer is a trusted proxy (`trusted_proxies`, by
+/// default loopback: the laneshift proxy), and then the right-most hop that is not one wins. Without `ConnectInfo` the peer is unknown and the header is not believed.
+fn client_ip(req: &Request, proxies: &[String]) -> String {
     let Some(peer) = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip().to_canonical()) else { return "local".into() };
-    if peer.is_loopback() {
+    if proxies.iter().any(|p| p == "*") || crate::config::trusted(proxies, peer) {
         let hops: Vec<&str> = req.headers().get_all("x-forwarded-for").iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(',')).collect();
         for hop in hops.into_iter().rev().map(str::trim) {
             match hop.parse::<IpAddr>() {
-                Ok(ip) if ip.to_canonical().is_loopback() => continue,
+                Ok(ip) if crate::config::trusted(proxies, ip.to_canonical()) => continue,
                 Ok(_) => return hop.to_string(),
                 Err(_) => break, // malformed entry: stop trusting the chain
             }
@@ -182,7 +182,7 @@ async fn session_layer(State((app, enforce)): State<(App, bool)>, mut req: Reque
         session.user_id = None;
     }
     let token = match bearer_token(h) {
-        Some(b) if session.user_id.is_none() => find_token(app.raw(), &b).await.ok().flatten(),
+        Some(b) if session.user_id.is_none() => find_token(app.raw(), &b).await.ok().flatten().filter(|t| t.user_id.is_some()),
         _ => None,
     };
     let csrf_ok = token.is_some() || csrf_passed;
@@ -203,7 +203,7 @@ struct Throttle {
 async fn throttle_layer(State(t): State<Arc<Throttle>>, req: Request, next: Next) -> Response {
     let by = match req.extensions().get::<Ctx>().and_then(Ctx::user_id) {
         Some(id) => id.to_string(),
-        None => client_ip(&req),
+        None => client_ip(&req, &t.app.raw().config().trusted_proxies),
     };
     let key = named_key(&t.name, &by);
     let trace = req.extensions().get::<TraceContext>().cloned().unwrap_or_else(|| TraceContext::from_headers(req.headers()));
@@ -245,7 +245,7 @@ pub trait RouterExt: Sized {
     fn web_api(self, app: &App) -> Self;
     /// `throttle:name,max` per minute, by user id else client IP, same Redis keys as `Illuminate\Cache\RateLimiter`.
     /// The IP needs `axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())`: the peer, or
-    /// the `X-Forwarded-For` hop when the peer is loopback (the laneshift proxy). Without it all guests share one bucket.
+    /// the `X-Forwarded-For` hop when the peer is in `trusted_proxies` (default: loopback). Without it all guests share one bucket.
     /// raw: `rate_limiter().throttle(&named_key(name, by), max, 60s)`
     fn throttle(self, app: &App, name: &str, per_minute: u32) -> Self;
     /// `auth:sanctum` + `abilities:..`: 401 `Unauthenticated.`, 403 `Invalid ability provided.`

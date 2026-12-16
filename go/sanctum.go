@@ -1,6 +1,7 @@
 package laneshift
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -123,15 +124,19 @@ func (s *Sanctum) loc() *time.Location {
 // BearerToken is Request::bearerToken().
 func BearerToken(r *http.Request) string {
 	h := r.Header.Get("Authorization")
-	i := strings.LastIndex(h, "Bearer ")
+	// strripos, folding ASCII only so the index still fits h
+	low := []byte(h)
+	for i, c := range low {
+		if c >= 'A' && c <= 'Z' {
+			low[i] = c + 'a' - 'A'
+		}
+	}
+	i := bytes.LastIndex(low, []byte("bearer "))
 	if i < 0 {
 		return ""
 	}
-	h = h[i+len("Bearer "):]
-	if strings.Contains(h, ",") { // Laravel's strstr misuse makes these null
-		return ""
-	}
-	return h
+	tok, _, _ := strings.Cut(h[i+len("bearer "):], ",")
+	return tok
 }
 
 func validBearerShape(tok string) bool {
@@ -183,6 +188,9 @@ func (s *Sanctum) scan(row rowScanner) (*AccessToken, string, error) {
 	}
 	t.LastUsedAt = s.parseTime(last)
 	t.ExpiresAt = s.parseTime(exp)
+	if t.ExpiresAt == nil && exp.Valid && exp.String != "" {
+		t.ExpiresAt = &time.Time{} // unreadable is expired, never "no expiry"
+	}
 	if c := s.parseTime(created); c != nil {
 		t.CreatedAt = *c
 	}

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"regexp"
@@ -98,13 +99,14 @@ type Config struct {
 
 const defaultShadowSample = 0.1
 
-// globToRegexp: `*` matches any characters including `/`; everything else is literal.
+// globToRegexp: `*` matches any characters including `/` and newlines (Laravel's `{id}` takes them); everything
+// else is literal.
 func globToRegexp(glob string) *regexp.Regexp {
 	parts := strings.Split(glob, "*")
 	for i, p := range parts {
 		parts[i] = regexp.QuoteMeta(p)
 	}
-	return regexp.MustCompile("^" + strings.Join(parts, ".*") + "$")
+	return regexp.MustCompile("(?s)^" + strings.Join(parts, ".*") + "$")
 }
 
 func parseLaneURL(name, raw string) (*url.URL, error) {
@@ -231,10 +233,16 @@ func LoadConfig(path, phpDefault string) (*Config, error) {
 	return ParseConfig(data, phpDefault)
 }
 
+// allowsMethod: no list means any, and as in Laravel a GET route also answers HEAD.
+func allowsMethod(methods map[string]bool, method string) bool {
+	m := strings.ToUpper(method)
+	return len(methods) == 0 || methods[m] || m == http.MethodHead && methods[http.MethodGet]
+}
+
 // Match returns the first matching route; ok=false means the fallback lane.
 func (c *Config) Match(method, path string) (Route, bool) {
 	for _, r := range c.Routes {
-		if len(r.Methods) > 0 && !r.Methods[strings.ToUpper(method)] {
+		if !allowsMethod(r.Methods, method) {
 			continue
 		}
 		if r.re.MatchString(path) {

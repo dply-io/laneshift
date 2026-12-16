@@ -153,7 +153,7 @@ if got, _ := l.Acquire(ctx); got {
 
 ### Session, auth, CSRF, maintenance, trace: the `web` group
 
-`web` bundles request id + trace, maintenance mode, session load and CSRF (419 on unsafe methods). `web_api` / `Api()` is the same without CSRF.
+`web` bundles request id + trace, maintenance mode, session load and CSRF (419 on unsafe methods). `web_api` / `Api()` is the same without CSRF, except that a session cookie on an unsafe method counts as logged in only with CSRF proof.
 
 ::: code-group
 ```php [PHP]

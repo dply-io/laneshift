@@ -40,7 +40,7 @@ mux.Handle("GET /api/me", rl.Throttle("api", func(r *http.Request) []laneshift.L
 })(san.Middleware("read")(meHandler)))
 handler := tr.Middleware(sessions.Middleware(maint.Middleware(mux)))
 ```
-Sanctum's session fallback is opt-in (`san.Sessions`, `san.StatefulDomains`). `laneshift.SetTrustedProxies` controls which peers may set `X-Forwarded-For` (default loopback).
+Sanctum's session fallback is opt-in (`san.Sessions`, `san.StatefulDomains`). `laneshift.SetTrustedProxies` or `LANESHIFT_TRUSTED_PROXIES` controls which peers may set `X-Forwarded-For` (default loopback).
 
 ## Round 3 (storage, broadcasting, cache tags)
 ```go

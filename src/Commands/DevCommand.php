@@ -53,7 +53,8 @@ class DevCommand extends Command
             $cmd = strtr($cfg['dev']['proxy']['command'], [
                 '{config}' => escapeshellarg($config), '{listen}' => escapeshellarg($listen), '{php}' => escapeshellarg($map->phpUrl()),
             ]);
-            $sup->add('proxy', $cmd, $cfg['dev']['proxy']['cwd'] ?? base_path(), waitFor: $upstreams, timeout: (float) ($cfg['dev']['wait'] ?? 60));
+            // local requests may use the console without a token; the proxy keeps it closed otherwise
+            $sup->add('proxy', $cmd, $cfg['dev']['proxy']['cwd'] ?? base_path(), ['LANESHIFT_CONSOLE_LOCAL' => '1'], waitFor: $upstreams, timeout: (float) ($cfg['dev']['wait'] ?? 60));
         }
 
         if (function_exists('pcntl_async_signals')) {

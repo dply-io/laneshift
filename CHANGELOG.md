@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased
+
+**Behaviour changes. Read before upgrading.** Re-run `laneshift:export-config`, `laneshift:proxy` and
+`laneshift:compose` after upgrading.
+
+Proxy:
+
+- The console and `/__laneshift/fallback` are closed without a token, also to local requests. `--console-local` (or
+  `LANESHIFT_CONSOLE_LOCAL=1`) lets local requests in; `laneshift:dev` sets it. `/__laneshift/fallback` now needs the
+  same access as the console.
+- Request headers with `_` in the name are no longer forwarded to any lane (nginx's default).
+- The response cache is skipped for a `GET`/`HEAD` with a body, and for a request with any cookie (analytics cookies
+  too) or a header whose name contains `auth`, `token`, `key`, `secret`, `session`, `credential`, `cookie`,
+  `signature`, `jwt`, `assertion`, `client-cert`, `remote-user`, `remote-email`, `forwarded-user` or
+  `forwarded-email`, unless the route's `vary` lists that header. Expect a lower hit rate where browsers send cookies.
+- A route or pin for `GET` also matches `HEAD`, and `*` also matches a newline, in the proxy and in the generated
+  nginx, Apache, Caddy and Traefik files. A `GET` lane route must answer `HEAD`.
+
+Go and Rust:
+
+- `LANESHIFT_TRUSTED_PROXIES` (comma separated addresses or CIDRs, or `*` for the direct peer) names the proxies whose
+  `X-Forwarded-For` is read; it replaces the loopback default. `laneshift:compose` sets `*` on the lane services.
+- A session whose user is deleted or soft-deleted is a guest (lanes with a database; needs the new export).
+- On Laravel 13 an unsafe request with `Sec-Fetch-Site: same-origin` needs no CSRF token, as in PHP;
+  `allowSameSite` and `originOnly` are honoured. This trusts the browser's header: any page or script on the same
+  origin (and, with `allowSameSite`, any sibling subdomain) can send writes without the token.
+- Go `Api()`: on an unsafe method a session cookie counts only with CSRF proof.
+- Go CSRF check: `_token` (body, then query) is compared before the headers, so a wrong one is refused even with a right
+  `X-CSRF-TOKEN`. A form or JSON body is now read (up to 8MiB) before the handler runs.
+- Go `BearerToken`: `bearer` in any case, cut at the first comma, as Laravel. A token with an unreadable `expires_at`
+  is expired.
+- Rust: a token whose model is not `sanctum.user_model` no longer authenticates (`authenticate`, `router.web`).
+- Rust maintenance mode: a path with dot segments or an encoded slash never matches an `except` entry, and an error
+  reading the maintenance state answers 503 without the error text.
+
 ## 0.5.0 - 2026-12-16
 
 - **Breaking, security (Rust):** `authenticate` now takes the request method: `ls.authenticate(&method, &headers)`.

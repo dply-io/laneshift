@@ -4,6 +4,7 @@ namespace Laneshift;
 
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Contracts\Session\Middleware\AuthenticatesSessions;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\ConfigurationUrlParser;
 
 /** Config sections the lanes read besides the route map: disks, broadcast, console, session, redis, cache (ARCHITECTURE §3, §23, §28). */
@@ -64,7 +65,7 @@ class ExportExtras
             'lifetime' => (int) config('session.lifetime', 120),
             'serialization' => (string) config('session.serialization', 'php'),
             'encrypt' => (bool) config('session.encrypt'),
-        ] + self::store() + self::passwordCheck();
+        ] + self::store() + self::passwordCheck() + self::originCheck();
     }
 
     /** What only the file or the cookie session store needs. */
@@ -89,23 +90,50 @@ class ExportExtras
 
     /**
      * Whether lanes must compare `password_hash_web` with the user's password, as AuthenticateSession does (that
-     * is how "log out other devices" works), and where that password is. No `users` = lanes cannot check: guest.
+     * is how "log out other devices" works), and where the users are: lanes also check the row is still there, as
+     * SessionGuard does. No `users` with `authenticate_session` = lanes cannot check: guest.
      */
     private static function passwordCheck(): array
     {
-        if (! self::authenticatesSessions()) {
-            return ['authenticate_session' => false];
-        }
+        $check = self::authenticatesSessions();
         $users = null;
         $provider = config('auth.providers.'.config('auth.guards.web.provider'), []);
         if (($provider['driver'] ?? null) === 'database') {
             $users = ['table' => (string) $provider['table'], 'id' => 'id', 'password' => 'password'];
         } elseif (($provider['driver'] ?? null) === 'eloquent' && class_exists($provider['model'] ?? '')) {
             $m = new $provider['model'];
-            $users = ['table' => $m->getConnection()->getTablePrefix().$m->getTable(), 'id' => $m->getAuthIdentifierName(), 'password' => $m->getAuthPasswordName()];
+            // a lane has one database: users on another connection cannot be looked up for existence alone
+            if ($check || in_array($m->getConnectionName(), [null, config('database.default')], true)) {
+                $users = ['table' => $m->getConnection()->getTablePrefix().$m->getTable(), 'id' => $m->getAuthIdentifierName(), 'password' => $m->getAuthPasswordName()]
+                    + (in_array(SoftDeletes::class, class_uses_recursive($m), true) ? ['deleted_at' => $m->getDeletedAtColumn()] : []);
+            }
         }
 
-        return ['authenticate_session' => true] + ($users ? ['users' => $users] : []);
+        return ['authenticate_session' => $check] + ($users ? ['users' => $users] : []);
+    }
+
+    /**
+     * Laravel 13's PreventRequestForgery accepts `Sec-Fetch-Site: same-origin` without a token. Exported only when
+     * the `web` group runs it with that method unchanged, so lanes never accept more than the app does.
+     */
+    private static function originCheck(): array
+    {
+        $base = 'Illuminate\Foundation\Http\Middleware\PreventRequestForgery';
+        if (! class_exists($base)) {
+            return [];
+        }
+        app(HttpKernel::class);
+        foreach (app('router')->resolveMiddleware(['web']) as $middleware) {
+            $class = is_string($middleware) ? explode(':', $middleware)[0] : '';
+            if (is_a($class, $base, true) && (new \ReflectionMethod($class, 'hasValidOrigin'))->class === $base) {
+                return ['origin_check' => [
+                    'allow_same_site' => (bool) (new \ReflectionProperty($class, 'allowSameSite'))->getValue(),
+                    'origin_only' => (bool) (new \ReflectionProperty($class, 'originOnly'))->getValue(),
+                ]];
+            }
+        }
+
+        return [];
     }
 
     private static function authenticatesSessions(): bool

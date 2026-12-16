@@ -59,6 +59,12 @@ class Generator
         };
     }
 
+    /** The route map as the rules see it: a GET route also answers HEAD, as in Laravel. */
+    private static function routes(RouteMap $map): array
+    {
+        return array_map(fn ($r) => empty($r['methods']) ? $r : ['methods' => RouteMap::withHead($r['methods'])] + $r, $map->routes());
+    }
+
     private static function hostport(string $url): string
     {
         return parse_url($url, PHP_URL_HOST).':'.(parse_url($url, PHP_URL_PORT) ?: (parse_url($url, PHP_URL_SCHEME) === 'https' ? 443 : 80));
@@ -89,9 +95,9 @@ class Generator
         }
         // `route` keeps the written order: outside it Caddy re-sorts handle blocks by path
         $out .= "\troute {\n";
-        foreach ($map->routes() as $i => $r) {
+        foreach (self::routes($map) as $i => $r) {
             $m = ! empty($r['methods']) ? "\n\t\t\tmethod ".implode(' ', array_map('strtoupper', $r['methods'])) : '';
-            $auth = $r['lane'] === 'php' ? '' : "\n\t\t\tnot path_regexp `(?i)^".AuthPins::regex().'$`';
+            $auth = $r['lane'] === 'php' ? '' : "\n\t\t\tnot path_regexp `(?is)^".AuthPins::regex().'$`';
             $out .= "\t\t@lane$i {\n\t\t\tpath {$r['path']}$m$auth\n\t\t}\n\t\thandle @lane$i {\n".$proxy($r['lane'])."\t\t}\n";
         }
 
@@ -106,10 +112,10 @@ class Generator
         }
         $out .= "map \"\$request_method:\$uri\" \$laneshift_lane {\n\tdefault php;\n";
         // first match wins, so auth comes before every lane rule
-        $out .= "\t\"~*^[A-Z]+:".addcslashes(AuthPins::regex(), '"')."\$\" php;\n";
-        foreach ($map->routes() as $r) {
+        $out .= "\t\"~*(?s)^[A-Z]+:".addcslashes(AuthPins::regex(), '"')."\$\" php;\n";
+        foreach (self::routes($map) as $r) {
             $meth = ! empty($r['methods']) ? '('.implode('|', array_map('strtoupper', $r['methods'])).')' : '[A-Z]+';
-            $out .= "\t\"~^$meth:".addcslashes(str_replace('\*', '.*', preg_quote($r['path'])), '"')."\$\" {$r['lane']};\n";
+            $out .= "\t\"~(?s)^$meth:".addcslashes(str_replace('\*', '.*', preg_quote($r['path'])), '"')."\$\" {$r['lane']};\n";
         }
         $out .= "}\nmap \$http_upgrade \$laneshift_connection {\n\tdefault upgrade;\n\t\"\" \"\";\n}\n";
         if ($httpsHosts) {
@@ -145,13 +151,13 @@ class Generator
             // the same router again for the hosts behind TLS, above every plain one
             return $host === '' ? $o : $o.$yaml("$name-https", "($host) && $rule", $priority + $n + 1, "lane-$lane, https");
         };
-        foreach ($map->routes() as $i => $r) {
-            $rule = 'PathRegexp(`^'.str_replace('\\*', '.*', preg_quote($r['path'])).'$`)';
+        foreach (self::routes($map) as $i => $r) {
+            $rule = 'PathRegexp(`(?s)^'.str_replace('\\*', '.*', preg_quote($r['path'])).'$`)';
             if (! empty($r['methods'])) {
                 $rule .= ' && ('.implode(' || ', array_map(fn ($m) => 'Method(`'.strtoupper($m).'`)', $r['methods'])).')';
             }
             if ($r['lane'] !== 'php') {
-                $rule .= ' && !PathRegexp(`(?i)^'.AuthPins::regex().'$`)';
+                $rule .= ' && !PathRegexp(`(?is)^'.AuthPins::regex().'$`)';
             }
             $routers .= $router("lane$i", $rule, $n - $i + 1, $r['lane']);
         }
@@ -197,12 +203,12 @@ class Generator
         $rule = fn (string $pattern, string $lane, string $flags = '') => $raw
             ."\tRewriteRule \"$pattern\" \"{$up[$lane]}%1\" [P,L,NE,{$flags}E=proxy-nocanon:1,E=LANESHIFT_LANE:$lane]\n";
         // first match wins, so auth comes before every lane rule
-        $out .= $rule('^'.addcslashes(AuthPins::regex(), '"').'$', 'php', 'NC,');
-        foreach ($map->routes() as $r) {
+        $out .= $rule('(?s)^'.addcslashes(AuthPins::regex(), '"').'$', 'php', 'NC,');
+        foreach (self::routes($map) as $r) {
             if (! empty($r['methods'])) {
                 $out .= "\tRewriteCond %{REQUEST_METHOD} ^(".implode('|', array_map('strtoupper', $r['methods'])).")$\n";
             }
-            $out .= $rule('^'.addcslashes(str_replace('\*', '.*', preg_quote($r['path'])), '"').'$', $r['lane']);
+            $out .= $rule('(?s)^'.addcslashes(str_replace('\*', '.*', preg_quote($r['path'])), '"').'$', $r['lane']);
         }
 
         return $out.$rule('^', 'php')."</VirtualHost>\n";

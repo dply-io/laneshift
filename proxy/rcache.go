@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -95,17 +96,6 @@ func isSessionCookie(name string) bool {
 	return strings.HasSuffix(name, "_session") || strings.HasSuffix(name, "-session")
 }
 
-// hasSessionCookie: a browser session cookie means the lane may personalise the response.
-func hasSessionCookie(r *http.Request, configured string) bool {
-	for _, c := range r.Cookies() {
-		n := strings.ToLower(c.Name)
-		if isSessionCookie(n) || strings.HasPrefix(n, "remember_") || configured != "" && strings.EqualFold(n, configured) {
-			return true
-		}
-	}
-	return false
-}
-
 func tagKey(prefix, tag string) string { return prefix + "laneshift:rctag:" + tag }
 
 func varies(vary []string, name string) bool {
@@ -117,16 +107,19 @@ func varies(vary []string, name string) bool {
 	return false
 }
 
-// cacheableRequest: GET/HEAD, and no Authorization unless the route varies on it.
-func cacheableRequest(r *http.Request, c *CacheCfg, sessionCookie string) bool {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+// credentialHeader matches request header names that may carry who the visitor is.
+var credentialHeader = regexp.MustCompile(`(?i)auth|token|key|secret|session|credential|cookie|signature|jwt|assertion|client-cert|(remote|forwarded)-(user|email)`)
+
+// cacheableRequest: GET/HEAD without a body (Laravel reads input from a JSON body on GET, which is not in the key),
+// and no cookie or credential-looking header (credentialHeader) unless the route varies on that header.
+func cacheableRequest(r *http.Request, c *CacheCfg) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead || r.ContentLength != 0 { // -1: chunked
 		return false
 	}
-	if r.Header.Get("Authorization") != "" && !varies(c.Vary, "Authorization") {
-		return false
-	}
-	if hasSessionCookie(r, sessionCookie) && !varies(c.Vary, "Cookie") {
-		return false
+	for name := range r.Header {
+		if credentialHeader.MatchString(name) && !varies(c.Vary, name) {
+			return false
+		}
 	}
 	if headerHasToken(r.Header, "Cache-Control", "no-cache") || headerHasToken(r.Header, "Cache-Control", "no-store") {
 		return false
@@ -298,7 +291,7 @@ type cacheCall struct {
 func (p *Proxy) cacheLookup(cfg *Config, rt Route, r *http.Request, lane string) (*cacheCall, *cacheEntry) {
 	c := &cacheCall{cfg: rt.Cache, lane: lane}
 	lm := p.limiter(cfg)
-	if lm == nil || !cacheableRequest(r, rt.Cache, cfg.SessionCookie) {
+	if lm == nil || !cacheableRequest(r, rt.Cache) {
 		return c, nil
 	}
 	c.lm, c.key, c.eligible = lm, cacheKey(lm.Prefix, lane, r, rt.Cache.Vary), true

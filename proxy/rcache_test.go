@@ -390,8 +390,8 @@ func TestCacheBypassesSessionCookiesAndUpstreamVary(t *testing.T) {
 	if r.Header.Get("X-Laneshift-Cache") != "BYPASS" {
 		t.Errorf("session cookie: %q", r.Header.Get("X-Laneshift-Cache"))
 	}
-	if r, _ := get(t, env.url+"/products", "Cookie", "theme=dark"); r.Header.Get("X-Laneshift-Cache") != "MISS" {
-		t.Errorf("plain cookie: %q", r.Header.Get("X-Laneshift-Cache"))
+	if r, _ := get(t, env.url+"/products", "Cookie", "theme=dark"); r.Header.Get("X-Laneshift-Cache") != "BYPASS" {
+		t.Errorf("any cookie: %q", r.Header.Get("X-Laneshift-Cache"))
 	}
 	for _, v := range []string{"*", "Cookie"} {
 		if r, _ := get(t, env.url+"/products?v="+v); r.Header.Get("X-Laneshift-Cache") != "BYPASS" {

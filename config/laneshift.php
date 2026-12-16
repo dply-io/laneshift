@@ -60,7 +60,7 @@ return [
     // Feature flags shared with the lanes live in this Laravel cache store (null = default); must be Redis for lanes to see them.
     'flags' => ['store' => env('LANESHIFT_FLAGS_STORE')],
 
-    // Proxy console. `token` is exported for the proxy and used by laneshift:top; null = loopback only.
+    // Proxy console. `token` is exported for the proxy and used by laneshift:top; null = closed, except local requests under laneshift:dev.
     'console' => ['token' => env('LANESHIFT_CONSOLE_TOKEN')],
 
     // Middleware your lane code does itself (class names, with or without :params); laneshift:middleware stops warning.

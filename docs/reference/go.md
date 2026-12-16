@@ -50,7 +50,7 @@ cache := laneshift.NewCacheFromConfig(rdb, cfg)
 | `NewRateLimiter(cache)` | `Hit`, `Attempts`, `TooManyAttempts`, `Remaining` / `RetriesLeft`, `AvailableIn`, `Clear`, `ResetAttempts`, `Increment`, `Decrement`, `Attempt`. |
 | `.Throttle(name, resolve)` | Middleware for a named limiter; `resolve` returns `[]Limit`. |
 | `PerSecond / PerMinute / PerMinutes / PerHour / PerDay(n)` `.By(key)` | `Limit`. |
-| `ClientIP(r)`, `SetTrustedProxies(cidrs...)` | Trusted-proxy aware client address. |
+| `ClientIP(r)`, `SetTrustedProxies(cidrs...)` | Trusted-proxy aware client address. `LANESHIFT_TRUSTED_PROXIES` sets the list. |
 | `NamedKey`, `UserSignature`, `IPSignature`, `CleanKey` | Laravel's key derivations. |
 
 ## Tracing ([page](/features/tracing))

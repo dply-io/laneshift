@@ -244,8 +244,10 @@ func setForwarded(pr *httputil.ProxyRequest) {
 	// the only such use here is the cache key, built from the raw query.
 	pr.Out.URL.RawQuery, pr.Out.URL.ForceQuery = pr.In.URL.RawQuery, pr.In.URL.ForceQuery
 	proto, host := pr.In.Header.Get("X-Forwarded-Proto"), pr.In.Header.Get("X-Forwarded-Host")
-	for k := range pr.Out.Header { // PHP reads X_Forwarded_Port as X-Forwarded-Port
-		if strings.HasPrefix(strings.ToLower(strings.ReplaceAll(k, "_", "-")), "x-forwarded-") {
+	for k := range pr.Out.Header {
+		// PHP reads X_Real_Ip as X-Real-Ip, so a name with `_` could stand in for any header set or removed
+		// here: none is forwarded (nginx's default, underscores_in_headers off).
+		if strings.Contains(k, "_") || strings.HasPrefix(strings.ToLower(k), "x-forwarded-") {
 			delete(pr.Out.Header, k)
 		}
 	}

@@ -122,7 +122,8 @@ Lanes read the Laravel session directly, so there is no second login.
 - **Stores**: `redis`, `database` (the `sessions` table), `file` (`<session.files>/<id>`) and `cookie` (a second cookie named after the session id).
 - **Expiry**: as in Laravel, by the row's `last_activity`, the file's modification time, or the cookie's `expires`. A lane that only reads does not extend a session.
 - **Payload**: PHP `serialize` or JSON (`'serialization' => 'json'`, the Laravel 13 default). `login_web_<hash>` holds the user id, `_token` the CSRF token. A lane that flashes validation errors writes them in the format it read.
-- **CSRF**: `X-CSRF-TOKEN` or `X-XSRF-TOKEN` header, or a `_token` form field, compared to the session's `_token`.
+- **CSRF**: a `_token` field, else the `X-CSRF-TOKEN` header, else `X-XSRF-TOKEN`, compared to the session's `_token` (in Rust you pass the field yourself). On Laravel 13, `Sec-Fetch-Site: same-origin` passes without a token, as in PHP, when the export says the `web` group runs `PreventRequestForgery`. That trusts the browser: a script injected anywhere on the origin could already read a token, but other apps on the same origin (and, with `allowSameSite`, sibling subdomains) can then write without one.
+- **Deleted users**: with a database configured, the lane checks the user row (and `deleted_at`), as the guard does.
 
 In PHP there is nothing to do: it is the reference implementation (`$request->session()->get('_token')`).
 

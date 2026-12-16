@@ -279,13 +279,27 @@ func parseCIDRs(in []string) ([]*net.IPNet, error) {
 	return out, nil
 }
 
-// SetTrustedProxies replaces the trusted proxy list (IPs or CIDRs). Call it at startup, before serving.
+// trustPeer is the "*" entry: whoever connects is a proxy (TrustProxies::at('*')).
+var trustPeer bool
+
+// SetTrustedProxies replaces the trusted proxy list (IPs or CIDRs; "*" trusts the direct peer, for a lane only a
+// proxy can reach). LANESHIFT_TRUSTED_PROXIES (comma separated) calls it when the config loads. Call it at
+// startup, before serving.
 func SetTrustedProxies(cidrs ...string) error {
-	n, err := parseCIDRs(cidrs)
+	var list []string
+	peer := false
+	for _, c := range cidrs {
+		if c = strings.TrimSpace(c); c == "*" {
+			peer = true
+		} else if c != "" {
+			list = append(list, c)
+		}
+	}
+	n, err := parseCIDRs(list)
 	if err != nil {
 		return err
 	}
-	trustedProxies = n
+	trustedProxies, trustPeer = n, peer
 	return nil
 }
 
@@ -307,7 +321,7 @@ func ClientIP(r *http.Request) string {
 		peer = h
 	}
 	pip := net.ParseIP(peer)
-	if pip == nil || !isTrusted(pip) {
+	if pip == nil || !(trustPeer || isTrusted(pip)) {
 		return peer
 	}
 	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")

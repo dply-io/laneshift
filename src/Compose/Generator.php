@@ -40,6 +40,8 @@ class Generator
             $files["docker/$kind.Dockerfile"] = $kind === 'rust' ? self::rust($l['dir'], (string) $l['bin']) : self::go($l['dir']);
             $urls[] = '      LANESHIFT_'.strtoupper($kind)."_URL: http://$kind:$port";
             $svc .= "  $kind:\n    build: {context: ., dockerfile: docker/$kind.Dockerfile}\n    environment:\n      PORT: \"$port\"\n$env"
+                // only the compose network reaches a lane: believe the proxy's X-Forwarded-For
+                ."      LANESHIFT_TRUSTED_PROXIES: \"*\"\n"
                 ."    volumes: [$volumes]\n"
                 // config.json (cookie, Redis databases) is read once at boot, so wait for php to have written it
                 ."    depends_on: {redis: {condition: service_started}, php: {condition: service_healthy}}\n    restart: on-failure\n";

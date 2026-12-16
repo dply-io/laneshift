@@ -98,6 +98,9 @@ type SessionConfig struct {
 	// only while its password_hash_<guard> matches the user's password. No Users: nobody can be checked.
 	AuthenticateSession bool       `json:"authenticate_session"`
 	Users               *UserTable `json:"users"`
+	// Written by export-config when the app runs Laravel 13's PreventRequestForgery: an unsafe request the
+	// browser marks Sec-Fetch-Site: same-origin then needs no token. Nil: tokens only.
+	OriginCheck *OriginCheck `json:"origin_check"`
 	// session.encrypt: the stored payload is Crypt::encrypt(payload), in every store.
 	Encrypt bool `json:"encrypt"`
 	// file driver: session.files, on the filesystem PHP writes (LANESHIFT_SESSION_FILES overrides the path,
@@ -118,6 +121,14 @@ type UserTable struct {
 	Table    string `json:"table"`
 	ID       string `json:"id"`
 	Password string `json:"password"`
+	// DeletedAt is the soft-delete column, "" when the user model does not soft delete.
+	DeletedAt string `json:"deleted_at"`
+}
+
+// OriginCheck is Laravel 13's PreventRequestForgery::hasValidOrigin and its two switches.
+type OriginCheck struct {
+	AllowSameSite bool `json:"allow_same_site"`
+	OriginOnly    bool `json:"origin_only"`
 }
 
 // CacheConfig describes cache key naming.
@@ -171,6 +182,11 @@ func ParseConfig(raw []byte) (*Config, error) {
 	c.applyTracingEnv()
 	if err := c.Validate(); err != nil {
 		return nil, err
+	}
+	if v := os.Getenv("LANESHIFT_TRUSTED_PROXIES"); v != "" {
+		if err := SetTrustedProxies(strings.Split(v, ",")...); err != nil {
+			return nil, fmt.Errorf("laneshift: LANESHIFT_TRUSTED_PROXIES: %w", err)
+		}
 	}
 	return &c, nil
 }

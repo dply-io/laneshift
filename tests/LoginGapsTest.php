@@ -38,7 +38,7 @@ it("takes the session store's prefix when the cache is not on Redis", function (
 
 it('says no password check is needed when no route authenticates the session', function () {
     Route::get('/plain', fn () => 1)->middleware('web');
-    expect(ExportExtras::all()['session'])->toHaveKey('authenticate_session', false)->not->toHaveKey('users');
+    expect(ExportExtras::all()['session'])->toHaveKey('authenticate_session', false)->toHaveKey('users'); // lanes look the user up either way
 });
 
 it('asks lanes to check the password hash where a route uses AuthenticateSession', function () {

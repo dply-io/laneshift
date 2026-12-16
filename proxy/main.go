@@ -59,7 +59,8 @@ func main() {
 	every := flag.Duration("reload-interval", time.Second, "config change poll interval")
 	redisURL := flag.String("redis", os.Getenv("REDIS_URL"), "Redis URL for the edge rate limit (default $REDIS_URL, on the exported cache database; else rate_limit.redis in the config)")
 	prefix := flag.String("cache-prefix", "", "Laravel CACHE_PREFIX, without the Redis prefix (default $CACHE_PREFIX, else rate_limit.prefix, else the exported cache.prefix)")
-	consoleToken := flag.String("console-token", os.Getenv("LANESHIFT_CONSOLE_TOKEN"), "bearer token for /__laneshift/console (default $LANESHIFT_CONSOLE_TOKEN, else console.token in the config; empty = loopback only)")
+	consoleToken := flag.String("console-token", os.Getenv("LANESHIFT_CONSOLE_TOKEN"), "bearer token for /__laneshift/console (default $LANESHIFT_CONSOLE_TOKEN, else console.token in the config; empty = closed unless --console-local)")
+	consoleLocal := flag.Bool("console-local", os.Getenv("LANESHIFT_CONSOLE_LOCAL") == "1", "without a token, let local requests into the console (default: $LANESHIFT_CONSOLE_LOCAL=1; laneshift:dev sets it)")
 	accessLog := flag.String("access-log", "-", `JSON access log: "-" stdout, "off", or a file path`)
 	to := DefaultTimeouts()
 	flag.DurationVar(&to.Dial, "dial-timeout", to.Dial, "connect timeout to a lane")
@@ -77,6 +78,7 @@ func main() {
 	p.SetTimeouts(to)
 	p.RedisURL = *redisURL
 	p.ConsoleToken = *consoleToken
+	p.ConsoleLocal = *consoleLocal
 	if *prefix != "" {
 		p.CachePrefix = prefix
 	} else if v, ok := os.LookupEnv("CACHE_PREFIX"); ok {

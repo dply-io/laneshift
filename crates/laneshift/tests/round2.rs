@@ -193,7 +193,8 @@ async fn sanctum_user_id_needs_the_user_model_and_an_existing_user() {
     let (other, _db, t) = sanctum_fixture(json!({"user_model": "App\\Models\\Team"})).await;
     let h = headers(&[("authorization", &format!("Bearer {}", plain(&t, 1)))]);
     let a = other.authenticate(&http::Method::GET, &h).await.unwrap();
-    assert!(matches!(a, Auth::Token(_)) && a.user_id().is_none(), "{a:?}");
+    assert!(matches!(a, Auth::Guest), "as Sanctum's supportsTokens: {a:?}");
+    assert!(sanctum::find_token(&other, &plain(&t, 1)).await.unwrap().is_some_and(|t| t.user_id.is_none()), "the raw lookup still reads it");
     // Deleted user: Sanctum rejects the token, so do we.
     sqlx::query("DELETE FROM users WHERE id = 2").execute(l.db().unwrap()).await.unwrap();
     assert!(matches!(l.authenticate(&http::Method::GET, &mine).await.unwrap(), Auth::Guest));

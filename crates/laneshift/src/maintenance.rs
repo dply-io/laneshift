@@ -128,7 +128,10 @@ fn glob(pat: &str, path: &str) -> bool {
 /// Laravel's decision for a request. `path` is `Request::path()`: no leading slash, `/` for the root.
 pub fn decide(down: &Down, path: &str, headers: &HeaderMap, now: i64) -> Decision {
     let path = if path == "/" { path } else { path.trim_matches('/') };
-    if ALWAYS.contains(&path) || down.except.iter().any(|e| glob(e, path)) {
+    // axum routes on the raw path: one with dot segments or an encoded slash never rides on an exclusion
+    let raw = path.to_ascii_lowercase().replace("%2e", ".");
+    let clean = !raw.contains("%2f") && !raw.contains("%5c") && !raw.split('/').any(|s| s == "." || s == "..");
+    if clean && (ALWAYS.contains(&path) || down.except.iter().any(|e| glob(e, path))) {
         return Decision::Pass;
     }
     if let Some(secret) = &down.secret {

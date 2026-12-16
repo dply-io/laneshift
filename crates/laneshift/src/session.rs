@@ -72,10 +72,33 @@ impl Session {
                 user_id = None; // a guest here; the session itself is Laravel's to end
             }
         }
+        // SessionGuard::user() looks the id up: a deleted (or soft-deleted) user is a guest
+        if let (Some(id), Some(users), Some(_)) = (user_id, &cfg.session.users, ls.db()) {
+            if !user_exists(ls, users, id).await? {
+                user_id = None;
+            }
+        }
         let csrf_token = data.get("_token").and_then(|v| v.as_str()).map(String::from);
         let https = headers.get("x-forwarded-proto").is_some_and(|v| v.as_bytes() == b"https");
         Ok(Session { id, exists: true, user_id, csrf_token, data, pending: Default::default(), json, https })
     }
+}
+
+fn column(n: &str) -> bool {
+    !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.')
+}
+
+async fn user_exists(ls: &Laneshift, users: &crate::config::UsersTable, id: i64) -> Result<bool> {
+    let pool = ls.db().ok_or_else(|| Error::Config("database.url (or DATABASE_URL) not set".into()))?;
+    let deleted = &users.deleted_at;
+    if !column(&users.table) || !column(&users.id) || !deleted.is_empty() && !column(deleted) {
+        return Err(Error::Config("bad users table or column name".into()));
+    }
+    let mut sql = format!("SELECT 1 FROM {} WHERE {} = {}", users.table, users.id, ls.ph(1));
+    if !deleted.is_empty() {
+        sql += &format!(" AND {deleted} IS NULL");
+    }
+    Ok(sqlx::query(&sql).bind(id).fetch_optional(pool).await?.is_some())
 }
 
 /// `AuthenticateSession`'s check against the stored password, made read-only.
@@ -83,7 +106,7 @@ async fn password_current(ls: &Laneshift, user_id: i64, stored: &str) -> Result<
     let cfg = ls.config();
     let Some(users) = &cfg.session.users else { return Ok(false) };
     let pool = ls.db().ok_or_else(|| Error::Config("this app uses AuthenticateSession: checking password_hash_web needs database.url (or DATABASE_URL)".into()))?;
-    if ![&users.table, &users.id, &users.password].iter().all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.')) {
+    if ![&users.table, &users.id, &users.password].iter().all(|n| column(n)) {
         return Err(Error::Config("bad users table or column name".into()));
     }
     let sql = format!("SELECT {} FROM {} WHERE {} = {}", users.password, users.table, users.id, ls.ph(1));
@@ -272,6 +295,15 @@ fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
 /// Laravel's `VerifyCsrfToken` token check: `_token` field, `X-CSRF-TOKEN`, or encrypted `X-XSRF-TOKEN`.
 /// Method/except-list logic stays with the caller; this only answers "does the token match the session".
 pub fn verify_csrf(ls: &Laneshift, headers: &HeaderMap, form_token: Option<&str>, session: &Session) -> bool {
+    // PreventRequestForgery::hasValidOrigin, when the export says the app runs it
+    if let Some(o) = &ls.config().session.origin_check {
+        match headers.get("sec-fetch-site").map(|v| v.as_bytes()) {
+            Some(b"same-origin") => return true,
+            Some(b"same-site") if o.allow_same_site => return true,
+            _ if o.origin_only => return false,
+            _ => {}
+        }
+    }
     let Some(expected) = session.csrf_token.as_deref().filter(|t| session.exists && !t.is_empty()) else { return false };
     let given = form_token
         .map(String::from)

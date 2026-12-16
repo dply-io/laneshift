@@ -155,7 +155,7 @@ class RouteMap
     {
         foreach ($this->routes() as $r) {
             $methods = array_map('strtoupper', $r['methods'] ?? []);
-            if ($methods && ! in_array(strtoupper($method), $methods, true)) {
+            if ($methods && ! in_array(strtoupper($method), self::withHead($methods), true)) {
                 continue;
             }
             if (preg_match(self::regex($r['path']), $path)) {
@@ -164,6 +164,14 @@ class RouteMap
         }
 
         return null;
+    }
+
+    /** A GET route also answers HEAD, as in Laravel. */
+    public static function withHead(array $methods): array
+    {
+        $m = array_map('strtoupper', $methods);
+
+        return in_array('GET', $m, true) && ! in_array('HEAD', $m, true) ? [...$m, 'HEAD'] : $m;
     }
 
     /** Lane name for a request; the fallback lane (php by default, §29) when nothing matches. */
@@ -181,7 +189,7 @@ class RouteMap
     /** Anchored PCRE (also valid RE2/nginx) for a glob. */
     public static function regex(string $glob, string $delim = '#'): string
     {
-        return $delim.'^'.str_replace('\*', '.*', preg_quote($glob, $delim)).'$'.$delim;
+        return $delim.'^'.str_replace('\*', '.*', preg_quote($glob, $delim)).'$'.$delim.'s';
     }
 
     public function lanes(): array

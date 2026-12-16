@@ -140,7 +140,7 @@ func TestSanctumRejects(t *testing.T) {
 		"swapped id":        {bearer("2|" + plain), false},
 		"non-digit id":      {bearer("abc|" + plain), false},
 		"empty secret":      {bearer(id + "|"), false},
-		"comma in header":   {bearer(good + ",x"), false},
+		"comma in header":   {bearer(good + ",x"), true}, // Laravel cuts at the comma
 		"expired expiresAt": {bearer(expired), false},
 		"future expiresAt":  {bearer(future), true},
 		"good":              {bearer(good), true},

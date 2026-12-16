@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Support\Arr;
 use Laneshift\ExportExtras;
 
 /** What a fresh Laravel app ships: cache on Redis database 1, everything else on 0. */
@@ -16,7 +17,8 @@ beforeEach(function () {
 });
 
 it('exports the session cookie, serialization and driver a lane needs', function () {
-    expect(ExportExtras::all()['session'])->toBe([
+    // `users` and `origin_check` depend on the app's auth provider and Laravel version (HardeningTest)
+    expect(Arr::except(ExportExtras::all()['session'], ['users', 'origin_check']))->toBe([
         'driver' => 'redis', 'cookie' => 'laravel-session', 'table' => 'sessions', 'lifetime' => 120, 'serialization' => 'json',
         'encrypt' => false, 'authenticate_session' => false,
     ]);
