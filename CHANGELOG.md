@@ -18,6 +18,8 @@
 - CI on GitHub Actions: PHP, Go and Rust tests, docs and site builds, and dependency audits.
 - Docs: the proxy config widget also generates Apache, and its in-browser Caddy, nginx and Traefik output matches
   `laneshift:proxy` again.
+- Docs and site: benchmarks re-run on v0.3.0 (median of 3 runs, busy machine). The proxy speed fix showed no measurable
+  difference from v0.2.0 in that setup.
 
 ### Added
 
