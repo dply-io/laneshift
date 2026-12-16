@@ -186,6 +186,10 @@ type InertiaResponse struct {
 // Write sends the response.
 func (resp *InertiaResponse) Write(w http.ResponseWriter) {
 	for k, v := range resp.Headers {
+		if k == "Set-Cookie" { // keep the ones already set on w
+			w.Header()[k] = append(w.Header()[k], v...)
+			continue
+		}
 		w.Header()[k] = v
 	}
 	w.WriteHeader(resp.Status)

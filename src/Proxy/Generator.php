@@ -182,7 +182,8 @@ class Generator
         $out .= "\tRequestHeader set X-Forwarded-For \"expr=%{REMOTE_ADDR}\"\n\tRequestHeader set X-Forwarded-Host \"expr=%{HTTP_HOST}\"\n"
             ."\tRequestHeader set X-Forwarded-Proto \"expr=%{REQUEST_SCHEME}\"\n";
         foreach ($httpsHosts as $h) {
-            $out .= "\tRequestHeader set X-Forwarded-Proto https \"expr=%{HTTP_HOST} == '$h'\"\n";
+            // HTTP_HOST keeps the port and the client's case; the other three targets match the bare name
+            $out .= "\tRequestHeader set X-Forwarded-Proto https \"expr=%{HTTP_HOST} =~ m#^".preg_quote($h)."(:[0-9]+)?$#i\"\n";
         }
         $out .= "\tRequestHeader set X-Laneshift-Lane \"%{LANESHIFT_LANE}e\"\n\tRequestHeader set X-Laneshift-Request-Id \"%{UNIQUE_ID}e\"\n"
             ."\tHeader unset X-Laneshift-Lane\n\tHeader unset X-Laneshift-Cache-Tags\n\tHeader always set X-Laneshift-Lane \"%{LANESHIFT_LANE}e\"\n"

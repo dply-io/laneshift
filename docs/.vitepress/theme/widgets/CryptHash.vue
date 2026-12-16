@@ -29,7 +29,7 @@ const later = (fn: () => void) => { clearTimeout(tm); tm = window.setTimeout(fn,
 async function doEncrypt() {
   const cookie = mode.value === 'cookie'
   if (liveOn.value && !cookie) {
-    const h = await lpost(eLane.value, eLane.value === 'go' ? 'crypt' : 'crypt/encrypt', { text: plain.value, value: plain.value })
+    const h = await lpost(eLane.value, 'crypt/encrypt', { text: plain.value, value: plain.value })
     eFail.value = h ? '' : 'the stack did not answer, so the browser model was used instead'
     if (h?.ok && h.json?.payload) { token.value = h.json.payload; plainShown.value = plain.value; eSeen.value = `${h.lane} · ${h.status} · ${h.json.cipher ?? 'cipher from lane config'}`; return }
     if (h) { eFail.value = `the ${h.lane} lane answered HTTP ${h.status}`; eSeen.value = `${h.lane} · ${h.status} ${h.text.slice(0, 80)}`; return }
@@ -42,7 +42,7 @@ async function doDecrypt() {
   if (!token.value || !key.value) return
   const cookie = mode.value === 'cookie'
   if (liveOn.value && !cookie) {
-    const h = await lpost(dLane.value, dLane.value === 'go' ? 'crypt/decrypt' : 'crypt/decrypt', { payload: token.value.trim() })
+    const h = await lpost(dLane.value, 'crypt/decrypt', { payload: token.value.trim() })
     dFail.value = h ? '' : 'the stack did not answer, so the browser model was used instead'
     if (h) {
       dSeen.value = `${h.lane} · ${h.status}`; prefixNote.value = ''; if (!h.ok && !h.json?.error) dFail.value = `the ${h.lane} lane answered HTTP ${h.status}`
@@ -141,13 +141,13 @@ const ph = computed(() => {
 function pickHash(id: string) { hPreset.value = id; hash.value = HASHES[id]; hActed.value = true; hLive.value = '' }
 const hOut = ref(''), hMs = ref(''), hSeen = ref(''), hLive = ref(''), hActed = ref(false)
 async function liveMake() {
-  const h = await lpost(hLane.value, hLane.value === 'go' ? 'hash' : 'hash/make', { plain: plain.value })
+  const h = await lpost(hLane.value, 'hash/make', { plain: plain.value })
   if (!h) { hLive.value = 'The request failed: the stack did not answer.'; return }
   hLive.value = h.json?.hash ? `The ${h.lane} lane made a new hash from the plaintext above in ${Math.round(h.json.ms ?? h.ms)}ms; it is in the box below.` : `The request failed: the ${h.lane} lane answered HTTP ${h.status}.`
   hSeen.value = `make on ${h.lane} · ${h.status}`; if (h.json?.hash) { hash.value = h.json.hash; hPreset.value = ''; hMs.value = h.json.ms ? ` · ${Math.round(h.json.ms)}ms` : ` · ${h.ms}ms` } else hMs.value = ' ' + h.text.slice(0, 100)
 }
 async function liveCheck() {
-  const h = await lpost(cLane.value, cLane.value === 'go' ? 'hash/check' : 'hash/check', { plain: plain.value, hash: hash.value, hashed: hash.value })
+  const h = await lpost(cLane.value, 'hash/check', { plain: plain.value, hash: hash.value, hashed: hash.value })
   if (!h) { hLive.value = 'The request failed: the stack did not answer.'; return }
   const j = h.json ?? {}
   const m = j.check ?? j.match

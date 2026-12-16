@@ -104,6 +104,7 @@ The lane URLs inside the stack are `http://rust:<port>` and `http://go:<port>`, 
 - `REDIS_URL` names the server. The database and key prefixes come from `config.json`, so `/0` is right even though Laravel's cache is on database 1.
 - The proxy restarts until the `php` service has written `config.json` on first boot (`restart: on-failure`).
 - `APP_KEY` and `DATABASE_URL` are filled in by Compose from the app's `.env`, so no secret is written into the file. A SQLite database inside the app is mounted into each lane and gets its `DATABASE_URL` for you. Anything else a lane reads from the environment has to be added to the service's `environment:` by hand.
+- With `SESSION_DRIVER=file`, the lanes also mount `storage/framework/sessions` writable. Run `laneshift:compose` again after you switch drivers.
 - Existing files are never overwritten without `--force`, so hand edits survive a re-run.
 :::
 

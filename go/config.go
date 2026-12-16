@@ -46,6 +46,7 @@ type Config struct {
 	Shadow Shadow          `json:"shadow"`
 
 	App     AppConfig     `json:"app"`
+	Cipher  string        `json:"cipher"` // app.cipher; APP_CIPHER, default AES-256-CBC
 	Redis   RedisConfig   `json:"redis"`
 	Session SessionConfig `json:"session"`
 	Cache   CacheConfig   `json:"cache"`
@@ -87,7 +88,7 @@ type RedisConfig struct {
 
 // SessionConfig describes the Laravel session store.
 type SessionConfig struct {
-	Driver        string `json:"driver"`        // SESSION_DRIVER: redis | database
+	Driver        string `json:"driver"`        // SESSION_DRIVER: redis | database | file | cookie
 	Cookie        string `json:"cookie"`        // SESSION_COOKIE
 	Table         string `json:"table"`         // sessions
 	Serialization string `json:"serialization"` // php | json
@@ -97,6 +98,19 @@ type SessionConfig struct {
 	// only while its password_hash_<guard> matches the user's password. No Users: nobody can be checked.
 	AuthenticateSession bool       `json:"authenticate_session"`
 	Users               *UserTable `json:"users"`
+	// session.encrypt: the stored payload is Crypt::encrypt(payload), in every store.
+	Encrypt bool `json:"encrypt"`
+	// file driver: session.files, on the filesystem PHP writes (LANESHIFT_SESSION_FILES overrides the path,
+	// e.g. for another mount point), and session.lottery, the odds of sweeping expired files (empty: never).
+	Files   string `json:"files"`
+	Lottery []int  `json:"lottery"`
+	// cookie driver: the attributes of the cookie that holds the session. Secure nil: when the request came
+	// over https.
+	Path          string `json:"path"`
+	Domain        string `json:"domain"`
+	Secure        *bool  `json:"secure"`
+	SameSite      string `json:"same_site"`
+	ExpireOnClose bool   `json:"expire_on_close"`
 }
 
 // UserTable is where the guard's users keep their password.
@@ -193,7 +207,18 @@ func (c *Config) applyEnv(redisPrefix, cachePrefix bool) {
 			r.Prefix = slug(c.App.Name, "-") + "-database-"
 		}
 	}
+	c.Cipher = envOr(c.Cipher, "APP_CIPHER")
 	s := &c.Session
+	if v := os.Getenv("LANESHIFT_SESSION_FILES"); v != "" {
+		s.Files = v
+	}
+	if s.Files == "" {
+		s.Files = "storage/framework/sessions"
+	}
+	// Absent, not null (which the export writes for an app without SameSite): Laravel's default.
+	if s.SameSite == "" && s.Path == "" {
+		s.SameSite = "lax"
+	}
 	s.Driver = envOr(s.Driver, "SESSION_DRIVER")
 	if s.Driver == "" {
 		s.Driver = "database"

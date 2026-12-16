@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -234,8 +235,11 @@ func containsStr(list []string, s string) bool {
 	return false
 }
 
+var validHost = regexp.MustCompile(`^[A-Za-z0-9._:\[\]-]+$`)
+
 // RequestURL rebuilds the absolute URL of r the way Laravel sees it behind the proxy:
-// X-Forwarded-Proto/Host win over the connection (the proxy keeps them from loopback peers).
+// X-Forwarded-Proto/Host win over the connection (the proxy keeps them from loopback peers). A forwarded host that
+// Laravel would refuse (Symfony's getHost: a path or query smuggled into it) is ignored.
 func RequestURL(r *http.Request) string {
 	scheme := "http"
 	if r.TLS != nil {
@@ -245,8 +249,8 @@ func RequestURL(r *http.Request) string {
 		scheme = strings.TrimSpace(strings.Split(v, ",")[0])
 	}
 	host := r.Host
-	if v := r.Header.Get("X-Forwarded-Host"); v != "" {
-		host = strings.TrimSpace(strings.Split(v, ",")[0])
+	if v := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Host"), ",")[0]); validHost.MatchString(v) {
+		host = v
 	}
 	u := scheme + "://" + host + r.URL.EscapedPath()
 	if r.URL.RawQuery != "" {

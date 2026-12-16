@@ -1,10 +1,17 @@
-//! Laravel session sharing: encrypted cookie -> session id -> Redis/database payload -> user + CSRF token.
+//! Laravel session sharing: encrypted cookie -> session id -> payload (redis, database, file or cookie store)
+//! -> user + CSRF token.
 use crate::{php, Error, Laneshift, Result, Value};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use hmac::{Hmac, Mac};
 use http::HeaderMap;
 use sha2::Sha256;
 use sqlx::Row;
+use std::{
+    io::Read,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::{SystemTime, UNIX_EPOCH},
+};
 use subtle::ConstantTimeEq;
 
 /// `SessionGuard::getName()` of the default `web` guard: `login_web_` + sha1 of the guard class.
@@ -17,12 +24,25 @@ pub struct Session {
     pub exists: bool,
     pub user_id: Option<i64>,
     pub csrf_token: Option<String>,
-    data: Value,
+    pub(crate) data: Value,
+    /// `cookie` store only: the data as this request has changed it so far, which the next `Set-Cookie` carries.
+    pub(crate) pending: Arc<Mutex<Option<Vec<(Value, Value)>>>>,
+    pub(crate) json: bool,
+    https: bool,
 }
 
 impl Session {
     fn guest() -> Self {
-        Self { id: String::new(), exists: false, user_id: None, csrf_token: None, data: Value::Array(vec![]) }
+        Self {
+            id: String::new(),
+            exists: false,
+            user_id: None,
+            csrf_token: None,
+            data: Value::Array(vec![]),
+            pending: Default::default(),
+            json: false,
+            https: false,
+        }
     }
 
     pub fn get(&self, key: &str) -> Option<&Value> {
@@ -33,15 +53,18 @@ impl Session {
         let cfg = ls.config();
         let Some(raw) = cookie(headers, &cfg.session.cookie) else { return Ok(Self::guest()) };
         let Some(id) = ls.encrypter().decrypt_cookie(&cfg.session.cookie, &raw) else { return Ok(Self::guest()) };
-        if id.len() != 40 || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        if !valid_id(&id) {
             return Ok(Self::guest());
         }
         let payload = match cfg.session.driver.as_str() {
             "redis" | "cache" => redis_payload(ls, &id).await?,
             "database" => db_payload(ls, &id).await?,
-            d => return Err(Error::Config(format!("session driver '{d}' not supported (redis, database)"))),
+            "file" => file_payload(ls, &id)?,
+            "cookie" => cookie_payload(ls, headers, &id),
+            d => return Err(Error::Config(format!("session driver '{d}' not supported (redis, database, file, cookie)"))),
         };
-        let Some(data) = payload else { return Ok(Self::guest()) };
+        let Some(raw) = payload else { return Ok(Self::guest()) };
+        let Some((data, _, json)) = open(ls, &raw)? else { return Ok(Self::guest()) };
         let mut user_id = data.get(LOGIN_KEY).and_then(|v| v.as_i64());
         if let Some(id) = user_id {
             let stored = data.get("password_hash_web").and_then(|v| v.as_str()).unwrap_or("");
@@ -50,7 +73,8 @@ impl Session {
             }
         }
         let csrf_token = data.get("_token").and_then(|v| v.as_str()).map(String::from);
-        Ok(Session { id, exists: true, user_id, csrf_token, data })
+        let https = headers.get("x-forwarded-proto").is_some_and(|v| v.as_bytes() == b"https");
+        Ok(Session { id, exists: true, user_id, csrf_token, data, pending: Default::default(), json, https })
     }
 }
 
@@ -97,13 +121,28 @@ pub(crate) fn decode_payload(raw: &[u8]) -> Result<(Value, bool, bool)> {
     })
 }
 
-async fn redis_payload(ls: &Laneshift, id: &str) -> Result<Option<Value>> {
-    let mut c = ls.session_redis()?;
-    let raw: Option<Vec<u8>> = redis::cmd("GET").arg(ls.config().cache_key(id)).query_async(&mut c).await?;
-    raw.map(|r| decode_payload(&r).map(|d| d.0)).transpose()
+/// Stored bytes -> `(data, wrapped, json)`, decrypting first when `session.encrypt` is on. `None` when an
+/// encrypted payload does not decrypt, which Laravel reads as an empty session.
+pub(crate) fn open(ls: &Laneshift, raw: &[u8]) -> Result<Option<(Value, bool, bool)>> {
+    if !ls.config().session.encrypt {
+        return decode_payload(raw).map(Some);
+    }
+    let (body, wrapped) = match php::unserialize(raw) {
+        Ok(Value::Str(s)) => (s, true),
+        _ => (raw.to_vec(), false),
+    };
+    let Some(plain) = std::str::from_utf8(&body).ok().and_then(|b| ls.encrypter().decrypt(b).ok()) else { return Ok(None) };
+    let Value::Str(plain) = php::unserialize(&plain)? else { return Ok(None) };
+    let (data, _, json) = decode_payload(&plain)?;
+    Ok(Some((data, wrapped, json)))
 }
 
-async fn db_payload(ls: &Laneshift, id: &str) -> Result<Option<Value>> {
+async fn redis_payload(ls: &Laneshift, id: &str) -> Result<Option<Vec<u8>>> {
+    let mut c = ls.session_redis()?;
+    Ok(redis::cmd("GET").arg(ls.config().cache_key(id)).query_async(&mut c).await?)
+}
+
+async fn db_payload(ls: &Laneshift, id: &str) -> Result<Option<Vec<u8>>> {
     let pool = ls.db().ok_or_else(|| Error::Config("database.url (or DATABASE_URL) not set".into()))?;
     let table = &ls.config().session.table;
     if !table.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
@@ -112,12 +151,113 @@ async fn db_payload(ls: &Laneshift, id: &str) -> Result<Option<Value>> {
     let sql = format!("SELECT payload, last_activity FROM {table} WHERE id = {}", ls.ph(1));
     let Some(row) = sqlx::query(&sql).bind(id.to_string()).fetch_optional(pool).await? else { return Ok(None) };
     let last: i64 = row.try_get::<i64, _>(1).or_else(|_| row.try_get::<i32, _>(1).map(i64::from))?;
-    if last < chrono::Utc::now().timestamp() - ls.config().session.lifetime * 60 {
+    if last < now() - ls.config().session.lifetime * 60 {
         return Ok(None);
     }
     let payload: String = row.try_get(0)?;
-    let body = B64.decode(payload.trim()).map_err(|e| Error::Php(format!("session payload base64: {e}")))?;
-    Ok(Some(decode_payload(&body)?.0))
+    Ok(Some(B64.decode(payload.trim()).map_err(|e| Error::Php(format!("session payload base64: {e}")))?))
+}
+
+fn now() -> i64 {
+    chrono::Utc::now().timestamp()
+}
+
+fn unix(t: std::io::Result<SystemTime>) -> i64 {
+    t.ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs() as i64)
+}
+
+/// `Store::isValidId`: 40 ASCII alphanumerics.
+fn valid_id(id: &str) -> bool {
+    id.len() == 40 && id.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// `<session.files>/<id>`, only for a well-formed id, so it cannot leave the directory.
+pub(crate) fn file_path(ls: &Laneshift, id: &str) -> Result<PathBuf> {
+    if !valid_id(id) {
+        return Err(Error::Config("not a session id".into()));
+    }
+    Ok(Path::new(&ls.config().session.files).join(id))
+}
+
+/// The body of a session file that has not expired (`FileSessionHandler::read`: mtime within the lifetime).
+/// The caller holds the lock.
+pub(crate) fn read_fresh(f: &mut std::fs::File, lifetime: i64) -> Result<Option<Vec<u8>>> {
+    if unix(f.metadata()?.modified()) < now() - lifetime * 60 {
+        return Ok(None);
+    }
+    let mut body = Vec::new();
+    f.read_to_end(&mut body)?;
+    Ok((!body.is_empty()).then_some(body))
+}
+
+// ponytail: blocking file IO on the async thread; session files are tiny. spawn_blocking if a slow network
+// filesystem ever shows up in traces.
+fn file_payload(ls: &Laneshift, id: &str) -> Result<Option<Vec<u8>>> {
+    let s = &ls.config().session;
+    sweep(ls);
+    match std::fs::File::open(file_path(ls, id)?) {
+        Ok(mut f) => {
+            f.lock_shared()?; // PHP writes under LOCK_EX, truncating first
+            read_fresh(&mut f, s.lifetime)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && Path::new(&s.files).is_dir() => Ok(None),
+        Err(e) => Err(Error::Config(format!("session file in '{}': {e} (file sessions need the filesystem PHP writes to)", s.files))),
+    }
+}
+
+/// Laravel's garbage collection lottery, so expired files still go when most traffic is on lanes. Only names
+/// shaped like a session id are touched.
+fn sweep(ls: &Laneshift) {
+    let s = &ls.config().session;
+    let [hits, total] = s.lottery[..] else { return };
+    if total == 0 || rand::Rng::gen_range(&mut rand::thread_rng(), 1..=total) > hits {
+        return;
+    }
+    let (dir, cutoff) = (s.files.clone(), now() - s.lifetime * 60);
+    tokio::task::spawn_blocking(move || {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let name = e.file_name();
+            let session = name.len() == 40 && name.to_str().is_some_and(|n| n.bytes().all(|b| b.is_ascii_alphanumeric()));
+            if session && e.metadata().is_ok_and(|m| m.is_file() && unix(m.modified()) <= cutoff) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    });
+}
+
+/// `CookieSessionHandler`: a second cookie named after the session id holds `{"data": payload, "expires": unix}`.
+fn cookie_payload(ls: &Laneshift, headers: &HeaderMap, id: &str) -> Option<Vec<u8>> {
+    let json = ls.encrypter().decrypt_cookie(id, &cookie(headers, id)?)?;
+    let v: serde_json::Value = serde_json::from_str(&json).ok()?;
+    if now() > v["expires"].as_i64()? {
+        return None;
+    }
+    v["data"].as_str().filter(|d| !d.is_empty()).map(|d| d.as_bytes().to_vec())
+}
+
+/// The `Set-Cookie` for a `cookie` store session holding `payload`, with the attributes Laravel's cookie jar uses.
+pub(crate) fn session_set_cookie(ls: &Laneshift, session: &Session, payload: Vec<u8>) -> Result<String> {
+    let s = &ls.config().session;
+    let data = String::from_utf8(payload).map_err(|_| Error::Php("cookie session payload is not UTF-8".into()))?;
+    let json = serde_json::to_string(&serde_json::json!({"data": data, "expires": now() + s.lifetime * 60}))?;
+    let value = ls.encrypter().encrypt_cookie(&session.id, &json)?;
+    let value = percent_encoding::utf8_percent_encode(&value, percent_encoding::NON_ALPHANUMERIC);
+    let mut c = format!("{}={value}", session.id);
+    if !s.expire_on_close {
+        c += &format!("; Max-Age={}", s.lifetime * 60);
+    }
+    c += &format!("; Path={}", if s.path.is_empty() { "/" } else { &s.path });
+    if let Some(d) = s.domain.as_deref().filter(|d| !d.is_empty()) {
+        c += &format!("; Domain={d}");
+    }
+    if s.secure.unwrap_or(session.https) {
+        c += "; Secure";
+    }
+    c += "; HttpOnly";
+    if let Some(v) = s.same_site.as_deref().filter(|v| !v.is_empty()) {
+        c += &format!("; SameSite={v}");
+    }
+    Ok(c)
 }
 
 fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {

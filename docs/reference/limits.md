@@ -6,7 +6,7 @@ What laneshift does not do, and what must be true for a feature to work. Each li
 
 - Lanes must start with the same `APP_KEY` and `REDIS_URL` as Laravel. `export-config` does not write them. [Quick start](/quick-start#before-you-start)
 - Run `laneshift:export-config` again after you change a route, `REDIS_DB`, `REDIS_CACHE_DB`, a Redis connection or the session settings. [Quick start](/quick-start#before-you-start)
-- Lanes read the `redis` and `database` session stores only. `file`, `cookie`, `array`, `dynamodb` and `memcached` are not supported. [Compatibility](/compatibility#sessions)
+- Lanes read the `redis`, `database`, `file` and `cookie` session stores. `array`, `dynamodb` and `memcached` are not supported. `file` needs a shared filesystem. [Compatibility](/compatibility#sessions)
 - A `CACHE_PREFIX` or `REDIS_PREFIX` override must match Laravel's, in every lane and in the proxy. [Compatibility](/compatibility#cache)
 - Middleware does not follow a route to a lane. Carry over what the PHP route had. [Move a route](/move-a-route#_3-implement-it-in-the-lane)
 
@@ -14,7 +14,7 @@ Everything else is below, one section per feature.
 
 ## Quick start
 
-- Needs PHP 8.2+, Laravel 11, 12 or 13, Redis or the database session driver, and Go to build the proxy. A Rust lane needs a Rust toolchain. [Quick start](/quick-start)
+- Needs PHP 8.2+, Laravel 11, 12 or 13, a `redis`, `database`, `file` or `cookie` session driver, and Go to build the proxy. A Rust lane needs a Rust toolchain. [Quick start](/quick-start)
 - Lanes must start with the same `APP_KEY` and `REDIS_URL` as Laravel. `export-config` does not write them. [Quick start](/quick-start#before-you-start)
 - Run `laneshift:export-config` again after you change a route, `REDIS_DB`, `REDIS_CACHE_DB`, a Redis connection or the session settings. [Quick start](/quick-start#before-you-start)
 - `laneshift-proxy` must be built and on your `PATH`. [Commands](/reference/commands)
@@ -55,7 +55,10 @@ Everything else is below, one section per feature.
 
 ## Shared sessions, auth, CSRF
 
-- Lanes read the `redis` and `database` stores only. `file`, `cookie`, `array`, `dynamodb` and `memcached` are not supported. [Compatibility](/compatibility#sessions)
+- Lanes read the `redis`, `database`, `file` and `cookie` stores. `array`, `dynamodb` and `memcached` are not supported. [Compatibility](/compatibility#sessions)
+- `file` sessions need a filesystem that PHP and every lane share, with write access. A lane on another disk cannot see the login. [Sessions](/features/sessions#which-session-stores-work)
+- `cookie` sessions must fit in a browser cookie (about 4 KB), and a copy of an old cookie works until it expires, even after logout. [Sessions](/features/sessions#which-session-stores-work)
+- A visitor who only uses lane pages does not extend a `database`, `file` or `cookie` session by reading it. [Sessions](/features/sessions)
 - The `database` store also needs `DATABASE_URL`. [Sessions](/features/sessions)
 - A lane needs the same `APP_KEY` and any `APP_PREVIOUS_KEYS`. Rotating keys in only one place logs everyone out of the lane. [Compatibility](/compatibility#sessions)
 - `SESSION_PATH` and `SESSION_DOMAIN` must cover the lane routes. [Compatibility](/compatibility#sessions)
@@ -151,7 +154,7 @@ Everything else is below, one section per feature.
 - Scroll and live props take explicit page numbers, channels and event names; lanes cannot read them from a paginator or a PHP event class. [Inertia](/features/inertia#scroll-props)
 - `config/inertia.php` is not read by lanes. [Inertia](/features/inertia#settings)
 - The previous-url store covers Inertia visits only, not full page loads. [Inertia](/features/inertia#settings)
-- Session writes need the Redis session driver. With the database driver reads work and writes return an error. [Inertia](/features/inertia#session-flash-and-errors)
+- Session writes work with the `redis`, `file` and `cookie` drivers. With the database driver reads work and writes return an error. The cookie driver needs `flash_to` / `commit_to` (Rust) or `SessionState.WriteFlash` / `Commit` (Go). [Inertia](/features/inertia#session-flash-and-errors)
 - `X-Inertia-Version` is compared on GET only. [Inertia](/features/inertia#protocol)
 - Run the lane from your Laravel app folder, so it finds `public/build/manifest.json`. [Inertia](/features/inertia)
 

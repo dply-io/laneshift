@@ -33,10 +33,39 @@ pub struct SessionCfg {
     /// while its `password_hash_web` matches the user's password. No `users`: nobody can be checked.
     pub authenticate_session: bool,
     pub users: Option<UsersTable>,
+    /// `session.encrypt`: the stored payload is `Crypt::encrypt(payload)`, in every store.
+    pub encrypt: bool,
+    /// `file` driver: `session.files`, which must be the same filesystem PHP writes (`LANESHIFT_SESSION_FILES`
+    /// overrides the path, e.g. for another mount point).
+    pub files: String,
+    /// `file` driver: `session.lottery`, the odds of sweeping expired files on a request. Empty: never.
+    pub lottery: Vec<u32>,
+    /// `cookie` driver: the attributes of the cookie that holds the session.
+    pub path: String,
+    pub domain: Option<String>,
+    /// null: `Secure` when the request came over https.
+    pub secure: Option<bool>,
+    pub same_site: Option<String>,
+    pub expire_on_close: bool,
 }
 impl Default for SessionCfg {
     fn default() -> Self {
-        Self { driver: "redis".into(), cookie: "laravel_session".into(), table: "sessions".into(), lifetime: 120, authenticate_session: false, users: None }
+        Self {
+            driver: "redis".into(),
+            cookie: "laravel_session".into(),
+            table: "sessions".into(),
+            lifetime: 120,
+            authenticate_session: false,
+            users: None,
+            encrypt: false,
+            files: "storage/framework/sessions".into(),
+            lottery: vec![],
+            path: "/".into(),
+            domain: None,
+            secure: None,
+            same_site: Some("lax".into()),
+            expire_on_close: false,
+        }
     }
 }
 
@@ -274,6 +303,9 @@ impl Config {
         }
         if self.previous_keys.is_empty() {
             self.previous_keys = env("APP_PREVIOUS_KEYS").map(|v| v.split(',').map(str::to_string).collect()).unwrap_or_default();
+        }
+        if let Some(f) = env("LANESHIFT_SESSION_FILES") {
+            self.session.files = f;
         }
         if let Some(f) = env("LANESHIFT_DOWN_FILE") {
             self.maintenance.file = f;

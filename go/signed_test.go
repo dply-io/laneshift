@@ -2,6 +2,8 @@ package laneshift
 
 import (
 	"net/http/httptest"
+	"os"
+	"os/exec"
 	"testing"
 	"time"
 )
@@ -177,4 +179,33 @@ func flipLast(u string) string {
 		return u[:len(u)-1] + "b"
 	}
 	return u[:len(u)-1] + "a"
+}
+
+// A forwarded host carrying a path or query would move it inside the signed string: Laravel refuses such a host.
+func TestRequestURLIgnoresAHostLaravelRefuses(t *testing.T) {
+	for _, c := range []struct {
+		host string
+		ok   bool
+	}{{"cdn.example:8443", true}, {"[::1]:8080", true}, {"a.test/private/f?x=", false}, {"a.test?x=", false}, {"a.test#x", false}, {"a b", false}, {"user@a.test", false}} {
+		r := httptest.NewRequest("GET", "http://shop.test/dl?signature=x", nil)
+		r.Header.Set("X-Forwarded-Host", c.host)
+		want := "http://shop.test/dl?signature=x"
+		if c.ok {
+			want = "http://" + c.host + "/dl?signature=x"
+		}
+		if got := RequestURL(r); got != want {
+			t.Errorf("%q: got %s, want %s", c.host, got, want)
+		}
+		t.Run("laravel "+c.host, func(t *testing.T) {
+			code := `require getenv("V")."/autoload.php"; Illuminate\Http\Request::setTrustedProxies(["127.0.0.1"], Illuminate\Http\Request::HEADER_X_FORWARDED_HOST);
+$r = Illuminate\Http\Request::create("http://shop.test/", server: ["REMOTE_ADDR" => "127.0.0.1", "HTTP_X_FORWARDED_HOST" => getenv("H")]);
+try { $r->getHost(); echo "ok"; } catch (Throwable $e) { echo "refused"; }`
+			cmd := exec.Command("php", "-r", code)
+			cmd.Env = append(os.Environ(), "V="+laravelVendor(t), "H="+c.host)
+			out, err := cmd.Output()
+			if err != nil || (string(out) == "ok") != c.ok {
+				t.Errorf("Laravel says %q (%v), this test expects ok=%v", out, err, c.ok)
+			}
+		})
+	}
 }

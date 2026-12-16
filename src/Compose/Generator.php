@@ -22,12 +22,16 @@ class Generator
             // compose fills ${...} from the app's .env, so no secret is written here
             ."      APP_KEY: \"\${APP_KEY:-}\"\n"
             .'      DATABASE_URL: '.($sqlite ? "sqlite:///laravel/$sqlite" : '"${DATABASE_URL:-}"')."\n";
-        $volumes = ['./storage:/laravel/storage:ro'];
+        $volumes = '"./storage:/laravel/storage:ro"';
         if ($sqlite) {
             $dir = dirname($sqlite); // the directory, for SQLite's journal files
-            $volumes[] = "./$dir:/laravel/$dir";
+            $volumes .= ", \"./$dir:/laravel/$dir\"";
         }
-        $volumes = json_encode($volumes, JSON_UNESCAPED_SLASHES);
+        // file sessions: lanes see the files where storage is mounted, and write them
+        if (config('session.driver') === 'file') {
+            $env .= "      LANESHIFT_SESSION_FILES: /laravel/storage/framework/sessions\n";
+            $volumes .= ', "./storage/framework/sessions:/laravel/storage/framework/sessions"';
+        }
         $phpEnv = $reverb ? "      REVERB_HOST: reverb\n      REVERB_PORT: \"8080\"\n      REVERB_SCHEME: http\n" : '';
         $svc = '';
         $urls = ['      LANESHIFT_PHP_URL: http://php:8000'];
@@ -36,7 +40,7 @@ class Generator
             $files["docker/$kind.Dockerfile"] = $kind === 'rust' ? self::rust($l['dir'], (string) $l['bin']) : self::go($l['dir']);
             $urls[] = '      LANESHIFT_'.strtoupper($kind)."_URL: http://$kind:$port";
             $svc .= "  $kind:\n    build: {context: ., dockerfile: docker/$kind.Dockerfile}\n    environment:\n      PORT: \"$port\"\n$env"
-                ."    volumes: $volumes\n"
+                ."    volumes: [$volumes]\n"
                 // config.json (cookie, Redis databases) is read once at boot, so wait for php to have written it
                 ."    depends_on: {redis: {condition: service_started}, php: {condition: service_healthy}}\n    restart: on-failure\n";
         }
