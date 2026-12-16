@@ -35,7 +35,7 @@ bc.Event(ctx, []string{"orders"}, "OrderShipped", map[string]any{"id": 7}, "")
 `Storage::disk('uploads')->exists('reports/q3.csv')` is `true` in PHP after a lane saved the file. A browser listening with `Echo.channel('orders').listen('.OrderShipped', ...)` receives the lane's event.
 
 ::: warning Common mistakes
-- **Local disk URL fails to verify** — in Rust give the disk an absolute `url` and verify the same URL you signed. [Gotchas](#gotchas)
+- **Local disk URL fails to verify** — the link signs its path and query, so verify against the same disk `url` path and `APP_KEY`. [Gotchas](#gotchas)
 - **Upload gets no extension, or Go stores it as `application/octet-stream`** — only a few passive types are kept. Set `allowed_extensions` (Rust) or `AllowedExtensions` (Go) to refuse the rest. [Accept an upload](#accept-an-upload)
 :::
 
@@ -107,7 +107,8 @@ mux.Handle("/storage/", disk)          // Disk.ServeHTTP serves a local disk
 
 * **S3** disks return a SigV4 presigned URL, byte for byte what the AWS SDK for PHP (and so Laravel) produces. Works with a custom `endpoint` and `use_path_style_endpoint` (MinIO and friends).
 * **Local** disks return a Laravel signed URL (`?expires=...&signature=...`, HMAC-SHA256 with `APP_KEY`, see [Signed URLs](/features/signed-urls)) under the disk's serve path (`/storage/...`, or the path of the disk's `url`). `APP_PREVIOUS_KEYS` are accepted when verifying.
-* In Go, `Disk.ServeHTTP` serves a local disk: public disks are open, private ones need a valid, unexpired signature.
+* In Go, `Disk.ServeHTTP` serves a local disk: public disks are open, private ones need a valid, unexpired signature. It sends `nosniff`, and `application/octet-stream` for a file with no known extension.
+* If your lane checks CSRF on an upload route, cap the body first (`http.MaxBytesReader`): without a token header, Go's `VerifyCSRF` reads up to 8 MiB of it to find `_token`.
 
 ### Accept an upload
 
@@ -245,7 +246,7 @@ err = laneshift.VerifyEventRequest(r, body, key, secret, time.Now())
 ### Gotchas
 
 * Rust has no static `Storage::disk("s3")`: use `ls.disk("s3")` or `Storage::disk(&config, "s3")`. `temporary_url` takes a unix timestamp, Go takes a `time.Time`.
-* A local disk's signed URL covers the host. In Rust, give the disk an absolute `url` and verify the same URL you signed. In Go the signature covers the path and query, and `APP_URL` (or `Storage.BaseURL`) is only prepended.
+* A local disk's signed URL covers the path and query, not the host, as in Laravel, so each language accepts the others' links. The host differs: Go prepends `APP_URL` (or `Storage.BaseURL`) as Laravel uses the app's root; Rust uses the disk `url`'s own host, or none.
 * `Upload::from_multipart` (Rust) takes the whole body in memory; the caller still caps the request body, because `max_size` is checked after the body has been read.
 * S3: large `Put`s go out as a multipart upload (16 MiB threshold, 8 MiB parts, aborted if a part fails).
 * The Rust and Go presence user types are `PresenceUser` and `ChannelUser` respectively; `info` is omitted when empty.

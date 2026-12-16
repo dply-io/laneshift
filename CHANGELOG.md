@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0 - 2026-12-16
+
+- **Breaking, security (Rust):** `authenticate` now takes the request method: `ls.authenticate(&method, &headers)`.
+  It accepted the session cookie on any method without a CSRF check. On anything but `GET`, `HEAD` and `OPTIONS` the
+  cookie now counts only with a matching `X-CSRF-TOKEN` or `X-XSRF-TOKEN` header; otherwise the bearer token is tried,
+  then `Guest`. A `_token` form field is not read, so send the header. `router.web` and `Ctx` are not affected.
+- Security (Go): `Disk.ServeHTTP` sends `X-Content-Type-Options: nosniff`, and serves a file with no known extension as
+  `application/octet-stream` instead of guessing from its contents.
+- Go `VerifyCSRF` reads the request body only when no header or query token matches, so a handler's size limit applies
+  first for requests that send `X-CSRF-TOKEN` or `X-XSRF-TOKEN`.
+- Rust signs a local disk link over its path and query, as Laravel and Go do; with an absolute disk `url` Go refused
+  Rust's links. Rust links already issued for such a disk, and URLs signed over the full URL (Laravel's
+  `temporarySignedRoute` default), no longer verify with `verify_signed_url`.
+
 ## 0.4.1 - 2026-12-16
 
 - The Rust crate is on crates.io, now with a README, the license file and a link to the repository. No code changes.

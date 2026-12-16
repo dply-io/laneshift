@@ -4,7 +4,7 @@ Crate [`laneshift`](https://crates.io/crates/laneshift) (`crates/laneshift`). Tu
 
 ```toml
 [dependencies]
-laneshift = { version = "0.4", features = ["axum"] }
+laneshift = { version = "0.5", features = ["axum"] }
 ```
 
 Everything hangs off one cheap-to-clone handle:
@@ -23,7 +23,7 @@ let ls = laneshift::Laneshift::connect(cfg).await?;              // Redis and th
 | `Laneshift::connect(config)` | Async. Connects Redis (`redis.url`, `REDIS_URL`, on the databases `export-config` wrote) and the database (`database.url`, `DATABASE_URL`) when set. |
 | `.config()`, `.encrypter()`, `.db()` | Config, the Laravel-compatible `Encrypter` (AES-128/256-CBC or GCM, `APP_PREVIOUS_KEYS`), the `sqlx::AnyPool`. |
 | `.cache()`, `.queue()`, `.rate_limiter()`, `.flags()` | Sub-handles, each `Result`. |
-| `.authenticate(&headers)` | Sanctum guard: session cookie first, then bearer token. Returns `Auth`. |
+| `.authenticate(&method, &headers)` | Sanctum guard: session cookie (with a CSRF header on unsafe methods) first, then bearer token. Returns `Auth`. |
 | `health_json()` | The body for `GET /__laneshift/health` (`ok`, `lane`, `maintenance`). |
 
 ## Sessions and CSRF

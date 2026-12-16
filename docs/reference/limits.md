@@ -131,7 +131,7 @@ Everything else is below, one section per feature.
 
 - Rust takes the extension and stored type from the file's content (png, jpg, gif, webp, pdf, zip, txt). Anything else gets no extension. [Storage](/features/storage#accept-an-upload)
 - Only `private-` and `presence-` channels are authorised. Channel names must match `[-a-zA-Z0-9_=@,.;]+`, 164 chars max. [Storage](/features/storage#authorise-a-private-or-presence-channel)
-- In Rust, give a local disk an absolute `url` and verify the same URL you signed. In Go the signature covers the path and query. [Storage](/features/storage#gotchas)
+- A local disk's signed URL covers the path and query, not the host. [Storage](/features/storage#gotchas)
 - In Go, private local disks need a valid, unexpired signature. [Storage](/features/storage#temporary-urls)
 
 ## SSE and WebSocket passthrough

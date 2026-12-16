@@ -1,6 +1,6 @@
 [package]
 name = "laneshift"
-version = "0.4.1"
+version = "0.5.0"
 edition = "2021"
 description = "Serve Laravel routes from Rust: shared sessions, cache, locks and queue"
 license = "MIT"

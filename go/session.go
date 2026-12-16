@@ -318,12 +318,16 @@ func (m *SessionManager) VerifyCSRF(r *http.Request, s *Session) bool {
 	if s == nil || s.CSRFToken == "" {
 		return false
 	}
+	match := func(tok string) bool {
+		return tok != "" && subtle.ConstantTimeCompare([]byte(tok), []byte(s.CSRFToken)) == 1
+	}
 	for _, tok := range m.requestTokens(r) {
-		if tok != "" && subtle.ConstantTimeCompare([]byte(tok), []byte(s.CSRFToken)) == 1 {
+		if match(tok) {
 			return true
 		}
 	}
-	return false
+	// The body last: reading it here happens before the handler's own size limit.
+	return match(bodyToken(r))
 }
 
 // VerifyCSRF is the package-level form for callers holding only an Encrypter
@@ -335,9 +339,6 @@ func VerifyCSRF(enc *Encrypter, r *http.Request, s *Session) bool {
 func (m *SessionManager) requestTokens(r *http.Request) []string {
 	var out []string
 	if t := r.Header.Get("X-CSRF-TOKEN"); t != "" {
-		out = append(out, t)
-	}
-	if t := bodyToken(r); t != "" {
 		out = append(out, t)
 	}
 	if t := r.URL.Query().Get("_token"); t != "" {

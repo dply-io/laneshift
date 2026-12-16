@@ -5,7 +5,7 @@
 //! Sanctum requires) and not be soft-deleted. Not checked: other tokenable models' rows, UUID/ULID tokenable ids.
 //! Timestamps are written and compared as `app.timezone` wall clock (from the export; UTC if absent).
 use crate::{Error, Laneshift, Result, Session};
-use http::HeaderMap;
+use http::{HeaderMap, Method};
 use sha2::{Digest, Sha256};
 use sqlx::Row;
 use subtle::ConstantTimeEq;
@@ -213,10 +213,12 @@ pub async fn revoke_all(ls: &Laneshift, tokenable_type: &str, tokenable_id: i64)
     Ok(sqlx::query(&q).bind(tokenable_type).bind(tokenable_id).execute(pool).await?.rows_affected())
 }
 
-/// Sanctum guard: session cookie first, then bearer token.
-pub async fn authenticate(ls: &Laneshift, headers: &HeaderMap) -> Result<Auth> {
+/// Sanctum guard: session cookie first, then bearer token. As with `VerifyCsrfToken`, the cookie counts on an unsafe
+/// `method` only with a matching `X-CSRF-TOKEN` / `X-XSRF-TOKEN` header.
+pub async fn authenticate(ls: &Laneshift, method: &Method, headers: &HeaderMap) -> Result<Auth> {
     let session = Session::load(ls, headers).await?;
-    if session.user_id.is_some() {
+    let reading = matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS);
+    if session.user_id.is_some() && (reading || crate::verify_csrf(ls, headers, None, &session)) {
         return Ok(Auth::Session(session));
     }
     if let Some(b) = bearer_token(headers) {

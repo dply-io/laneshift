@@ -137,9 +137,9 @@ impl Laneshift {
     pub fn rate_limiter(&self) -> Result<RateLimiter> {
         RateLimiter::new(self)
     }
-    /// Sanctum guard: session cookie, else bearer token.
-    pub async fn authenticate(&self, headers: &http::HeaderMap) -> Result<Auth> {
-        sanctum::authenticate(self, headers).await
+    /// Sanctum guard: session cookie (with CSRF proof on unsafe methods), else bearer token.
+    pub async fn authenticate(&self, method: &http::Method, headers: &http::HeaderMap) -> Result<Auth> {
+        sanctum::authenticate(self, method, headers).await
     }
     /// `createToken()`: returns the plain text (`<id>|<token>`, shown once) and the stored token.
     pub async fn create_token(
