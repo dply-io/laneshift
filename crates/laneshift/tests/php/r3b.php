@@ -46,13 +46,13 @@ switch ($argv[1]) {
         $d = disk(['driver' => 'local', 'root' => $a['root'], 'url' => $a['url'] ?? null]);
         echo json_encode(['url' => $a['url'] ? $d->url($a['path']) : null]);
         break;
-    case 'signed_route': // temporarySignedRoute('storage.local')
+    case 'signed_route': // Storage::temporaryUrl for a local disk: a relative signature, then URL::to()
         $g = urlgen($a['key']); // as RoutingServiceProvider: config('app.key') as is
-        echo json_encode(['url' => $g->temporarySignedRoute('storage.local', \Carbon\Carbon::createFromTimestamp($a['expires']), ['path' => $a['path']])]);
+        echo json_encode(['url' => $g->to($g->temporarySignedRoute('storage.local', \Carbon\Carbon::createFromTimestamp($a['expires']), ['path' => $a['path']], false))]);
         break;
     case 'has_valid_signature':
         $g = urlgen($a['key']);
-        echo json_encode(['valid' => $g->hasValidSignature(Request::create($a['url']))]);
+        echo json_encode(['valid' => $g->hasValidRelativeSignature(Request::create($a['url']))]);
         break;
     case 'multipart': // a real client-built multipart body (Guzzle), files from base64
         $parts = [];

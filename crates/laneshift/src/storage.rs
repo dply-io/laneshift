@@ -206,7 +206,7 @@ impl Disk {
         Ok(format!("/storage/{path}"))
     }
 
-    /// Local disks: a feature-24 signed URL (`hmac_sha256(url, APP_KEY)` over the URL including `expires`, keyed
+    /// Local disks: a signed URL like Laravel's (`hmac_sha256` over the path and query including `expires`, keyed
     /// with `config('app.key')` as written, `base64:` and all).
     /// S3: SigV4 query presign. `expires_at` is a unix timestamp.
     pub fn temporary_url(&self, path: &str, expires_at: i64) -> Result<String> {
@@ -220,20 +220,20 @@ impl Disk {
             return Ok(self.s3_presign("GET", &path, now, secs as u64));
         }
         let url = format!("{}/{}?expires={expires_at}", self.url_base().trim_end_matches('/'), route_path(&path));
-        Ok(format!("{url}&signature={}", hex::encode(hmac(&self.app_key, url.as_bytes()))))
+        Ok(format!("{url}&signature={}", hex::encode(hmac(&self.app_key, path_and_query(&url).as_bytes()))))
     }
 
     fn url_base(&self) -> String {
         if self.cfg.url.is_empty() { "/storage".into() } else { self.cfg.url.clone() }
     }
 
-    /// Check a URL made by `temporary_url` (or Laravel's `hasValidSignature`): signature over everything but
-    /// `signature` under `APP_KEY` or any `APP_PREVIOUS_KEYS`, constant-time compare, then `expires` must be in the future.
+    /// Check a URL made by `temporary_url` here, in Go or by Laravel (`hasValidRelativeSignature`): signature over the
+    /// path and query but `signature` (a scheme and host are ignored) under `APP_KEY` or any `APP_PREVIOUS_KEYS`, constant-time compare, then `expires` must be in the future.
     pub fn verify_signed_url(&self, url: &str) -> std::result::Result<(), &'static str> {
         let (head, sig) = url.rfind("&signature=").map(|i| (&url[..i], &url[i + 11..])).ok_or("invalid")?;
         use subtle::ConstantTimeEq;
         let all: Vec<&[u8]> = std::iter::once(self.app_key.as_slice()).chain(self.previous_keys.iter().map(|k| k.as_slice())).collect();
-        if !all.iter().any(|k| hex::encode(hmac(k, head.as_bytes())).as_bytes().ct_eq(sig.as_bytes()).into()) {
+        if !all.iter().any(|k| hex::encode(hmac(k, path_and_query(head).as_bytes())).as_bytes().ct_eq(sig.as_bytes()).into()) {
             return Err("invalid");
         }
         let exp = head.split(['?', '&']).find_map(|p| p.strip_prefix("expires=")).and_then(|v| v.parse::<i64>().ok());
@@ -351,6 +351,13 @@ fn enc(s: &str) -> String {
 }
 fn encode_path(p: &str) -> String {
     p.split('/').map(enc).collect::<Vec<_>>().join("/")
+}
+/// What a local disk link signs: an absolute URL without its scheme and host, anything else unchanged.
+fn path_and_query(url: &str) -> &str {
+    match url.split_once("://") {
+        Some((scheme, rest)) if !scheme.contains(['/', '?']) => rest.find('/').map_or("", |i| &rest[i..]),
+        _ => url,
+    }
 }
 /// `UrlGenerator::route()` parameter encoding: `rawurlencode`, then Laravel's `$dontEncode` characters put back.
 fn route_path(p: &str) -> String {
