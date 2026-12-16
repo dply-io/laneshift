@@ -52,3 +52,10 @@ it('includes both lanes, honors configured ports, builds the proxy locally when 
         ->expectsOutputToContain('COPY proxy .')->expectsOutputToContain('FROM golang:1 AS build')->assertSuccessful();
     exec('rm -rf '.escapeshellarg(config_path('laneshift.php')));
 });
+
+it('gives lanes the session files, writable, when sessions are files', function () {
+    config(['session.driver' => 'file']);
+    $y = \Laneshift\Compose\Generator::generate(app(\Laneshift\RouteMap::class), ['rust' => ['dir' => 'lanes/rust', 'bin' => 'lane']], false)[\Laneshift\Compose\Generator::COMPOSE];
+    expect($y)->toContain('LANESHIFT_SESSION_FILES: /laravel/storage/framework/sessions')
+        ->toContain('volumes: ["./storage:/laravel/storage:ro", "./storage/framework/sessions:/laravel/storage/framework/sessions"]');
+});

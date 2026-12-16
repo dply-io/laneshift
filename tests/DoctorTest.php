@@ -37,10 +37,10 @@ it('fails on wrong lane, missing columns, unsupported session driver and stale e
         '127.0.0.1:7001/*' => Http::response(['ok' => true, 'lane' => 'go']),
         '127.0.0.1:7002/*' => Http::response('boom', 500),
     ]);
-    config(['session.driver' => 'file']);
+    config(['session.driver' => 'memcached']);
     file_put_contents(storage_path('laneshift/config.json'), '{}');
     $this->artisan('laneshift:doctor')
-        ->expectsOutputToContain("session driver 'file'")
+        ->expectsOutputToContain("session driver 'memcached'")
         ->expectsOutputToContain('missing exception')
         ->expectsOutputToContain('lane rust health')
         ->expectsOutputToContain('stale or missing')
@@ -63,4 +63,17 @@ it('fails when a lane is unreachable', function () {
     config(['laneshift.lanes.rust.url' => 'http://127.0.0.1:1', 'laneshift.lanes.go.url' => 'http://127.0.0.1:1']);
     app()->forgetInstance(Laneshift\RouteMap::class);
     $this->artisan('laneshift:doctor')->expectsOutputToContain('unreachable')->assertFailed();
+});
+
+it('accepts file and cookie sessions, saying what each needs', function () {
+    goodSchema();
+    healthy();
+    config(['session.driver' => 'file', 'session.files' => sys_get_temp_dir()]);
+    $this->artisan('laneshift:export-config');
+    $this->artisan('laneshift:doctor')->expectsOutputToContain('shared filesystem')->assertSuccessful();
+    config(['session.files' => '/nonexistent']);
+    $this->artisan('laneshift:doctor')->expectsOutputToContain('/nonexistent is missing')->assertFailed();
+    config(['session.driver' => 'cookie']);
+    $this->artisan('laneshift:export-config');
+    $this->artisan('laneshift:doctor')->expectsOutputToContain('4 KB')->assertSuccessful();
 });

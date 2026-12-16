@@ -18,7 +18,7 @@ beforeEach(function () {
 it('exports the session cookie, serialization and driver a lane needs', function () {
     expect(ExportExtras::all()['session'])->toBe([
         'driver' => 'redis', 'cookie' => 'laravel-session', 'table' => 'sessions', 'lifetime' => 120, 'serialization' => 'json',
-        'authenticate_session' => false,
+        'encrypt' => false, 'authenticate_session' => false,
     ]);
 });
 
@@ -49,4 +49,16 @@ it('names no database for what does not live in Redis', function () {
 it('exports the app timezone lanes need to read timestamps', function () {
     config(['app.timezone' => 'Asia/Tokyo']);
     expect(ExportExtras::all()['app'])->toBe(['timezone' => 'Asia/Tokyo']);
+});
+
+it('exports what the file store needs', function () {
+    config(['session.driver' => 'file', 'session.files' => '/srv/sessions', 'session.lottery' => [2, 100], 'session.encrypt' => true]);
+    expect(ExportExtras::all()['session'])->toMatchArray(['driver' => 'file', 'lifetime' => 120, 'files' => '/srv/sessions', 'lottery' => [2, 100], 'encrypt' => true]);
+});
+
+it('exports the cookie attributes the cookie store writes with, and the cipher', function () {
+    config(['session.driver' => 'cookie', 'session.path' => '/', 'session.domain' => null, 'session.secure' => null,
+        'session.same_site' => 'lax', 'session.expire_on_close' => false, 'app.cipher' => 'AES-256-GCM']);
+    expect(ExportExtras::all()['session'])->toMatchArray(['path' => '/', 'domain' => null, 'secure' => null, 'same_site' => 'lax', 'expire_on_close' => false]);
+    expect(ExportExtras::all()['cipher'])->toBe('AES-256-GCM');
 });

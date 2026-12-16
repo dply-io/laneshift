@@ -50,7 +50,7 @@ func (s *Session) UserIDInt() (int64, bool) {
 	return n, err == nil
 }
 
-// SessionManager loads sessions from the Laravel store (redis or database).
+// SessionManager loads sessions from the Laravel store (redis, database, file or cookie).
 type SessionManager struct {
 	Enc    *Encrypter
 	Cfg    SessionConfig
@@ -80,6 +80,7 @@ func NewSessionManager(cfg *Config, rdb redis.Cmdable, db *sql.DB) (*SessionMana
 	if err != nil {
 		return nil, err
 	}
+	enc.GCM = strings.HasSuffix(strings.ToUpper(cfg.Cipher), "-GCM")
 	return &SessionManager{Enc: enc, Cfg: cfg.Session, Redis: redisFor(rdb, cfg.Redis.SessionDB), DB: db, Prefix: cfg.Redis.Prefix + cfg.Cache.Prefix, HashKey: cfg.App.Key}, nil
 }
 
@@ -108,11 +109,15 @@ func (m *SessionManager) Load(r *http.Request) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	return m.LoadByID(r.Context(), id)
+	return m.load(r.Context(), r, id)
 }
 
-// LoadByID reads a session by raw id.
+// LoadByID reads a session by raw id. The cookie store lives in the request: use Load.
 func (m *SessionManager) LoadByID(ctx context.Context, id string) (*Session, error) {
+	return m.load(ctx, nil, id)
+}
+
+func (m *SessionManager) load(ctx context.Context, r *http.Request, id string) (*Session, error) {
 	var raw []byte
 	var err error
 	switch m.Cfg.Driver {
@@ -120,8 +125,15 @@ func (m *SessionManager) LoadByID(ctx context.Context, id string) (*Session, err
 		raw, err = m.readRedis(ctx, id)
 	case "database":
 		raw, err = m.readDB(ctx, id)
+	case "file":
+		raw, err = m.readFile(id)
+	case "cookie":
+		raw, err = m.readCookie(r, id)
 	default:
 		return nil, fmt.Errorf("laneshift: unsupported session driver %q", m.Cfg.Driver)
+	}
+	if err == nil {
+		raw, err = m.open(raw)
 	}
 	if err != nil {
 		return nil, err
@@ -238,15 +250,7 @@ func (m *SessionManager) readDB(ctx context.Context, id string) ([]byte, error) 
 		return nil, err
 	}
 	// Laravel's DatabaseSessionHandler::expired(): last_activity older than the lifetime.
-	life := m.Cfg.Lifetime
-	if life <= 0 {
-		life = 120
-	}
-	now := time.Now()
-	if m.Now != nil {
-		now = m.Now()
-	}
-	if last <= now.Add(-time.Duration(life)*time.Minute).Unix() {
+	if last <= m.now().Add(-m.lifetime()).Unix() {
 		return nil, ErrNoSession
 	}
 	b, err := base64.StdEncoding.DecodeString(payload)

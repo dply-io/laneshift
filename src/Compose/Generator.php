@@ -18,6 +18,12 @@ class Generator
         $files = ['docker/php.Dockerfile' => self::php(), 'docker/proxy.Dockerfile' => self::proxy($localProxy)];
         $env = "      LANESHIFT_CONFIG: /laravel/storage/laneshift/config.json\n      LANESHIFT_DOWN_FILE: /laravel/storage/framework/down\n"
             ."      REDIS_URL: redis://redis:6379/0\n      HOST: 0.0.0.0\n";
+        // file sessions: lanes see the files where storage is mounted, and write them
+        $volumes = '"./storage:/laravel/storage:ro"';
+        if (config('session.driver') === 'file') {
+            $env .= "      LANESHIFT_SESSION_FILES: /laravel/storage/framework/sessions\n";
+            $volumes .= ', "./storage/framework/sessions:/laravel/storage/framework/sessions"';
+        }
         $svc = '';
         $urls = ['      LANESHIFT_PHP_URL: http://php:8000'];
         foreach ($lanes as $kind => $l) {
@@ -25,7 +31,7 @@ class Generator
             $files["docker/$kind.Dockerfile"] = $kind === 'rust' ? self::rust($l['dir'], (string) $l['bin']) : self::go($l['dir']);
             $urls[] = '      LANESHIFT_'.strtoupper($kind)."_URL: http://$kind:$port";
             $svc .= "  $kind:\n    build: {context: ., dockerfile: docker/$kind.Dockerfile}\n    environment:\n      PORT: \"$port\"\n$env"
-                ."    volumes: [\"./storage:/laravel/storage:ro\"]\n"
+                ."    volumes: [$volumes]\n"
                 // config.json (cookie, Redis databases) is read once at boot, so wait for php to have written it
                 ."    depends_on: {redis: {condition: service_started}, php: {condition: service_healthy}}\n    restart: on-failure\n";
         }

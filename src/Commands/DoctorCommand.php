@@ -33,7 +33,15 @@ class DoctorCommand extends Command
         $this->check(strlen((string) config('app.key')) > 0, 'APP_KEY present', 'APP_KEY is empty; run `php artisan key:generate`');
 
         $driver = config('session.driver');
-        $this->check(in_array($driver, ['redis', 'database'], true), "session driver '$driver' supported", "lanes can only read redis|database sessions, not '$driver'");
+        $this->check(in_array($driver, ['redis', 'database', 'file', 'cookie'], true), "session driver '$driver' supported", "lanes can only read redis|database|file|cookie sessions, not '$driver'");
+        if ($driver === 'file') {
+            $dir = (string) config('session.files');
+            $this->check(is_dir($dir) && is_writable($dir), 'session files directory writable', "$dir is missing or not writable");
+            $this->caution("file sessions need a shared filesystem: every lane must read and write $dir (set LANESHIFT_SESSION_FILES where it is mounted elsewhere)");
+        }
+        if ($driver === 'cookie') {
+            $this->caution('cookie sessions: browsers drop a cookie over 4 KB, and a copy of an old cookie stays valid until it expires, after logout too');
+        }
 
         $needs = ['failed_jobs' => true, 'migrations' => true,
             'jobs' => config('queue.default') === 'database', 'sessions' => $driver === 'database'];

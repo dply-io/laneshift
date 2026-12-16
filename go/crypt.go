@@ -24,6 +24,8 @@ var ErrDecrypt = errors.New("laneshift: could not decrypt payload")
 // AES-128/256-CBC (HMAC-SHA256) and AES-128/256-GCM, plus previous keys.
 type Encrypter struct {
 	keys [][]byte // current key first, then APP_PREVIOUS_KEYS
+	// GCM makes Encrypt write AES-GCM, for apps whose app.cipher is one. Decrypt reads both.
+	GCM bool
 }
 
 // ParseKey decodes a Laravel key ("base64:..." or raw).
@@ -124,14 +126,29 @@ func (e *Encrypter) Decrypt(payload string) ([]byte, error) {
 	return nil, ErrDecrypt
 }
 
-// Encrypt encrypts plaintext with the current key (AES-CBC, as Laravel's
-// default cipher), producing a payload Laravel's Encrypter::decrypt accepts.
-// The caller serializes first if the consumer expects a serialized value.
+// Encrypt encrypts plaintext with the current key (AES-CBC, Laravel's default
+// cipher, unless GCM is set), producing a payload Laravel's Encrypter::decrypt
+// accepts. The caller serializes first if the consumer expects a serialized value.
 func (e *Encrypter) Encrypt(plain []byte) (string, error) {
 	key := e.keys[0]
 	blk, err := aes.NewCipher(key)
 	if err != nil {
 		return "", err
+	}
+	if e.GCM {
+		g, err := cipher.NewGCM(blk)
+		if err != nil {
+			return "", err
+		}
+		iv := make([]byte, g.NonceSize())
+		if _, err := rand.Read(iv); err != nil {
+			return "", err
+		}
+		out := g.Seal(nil, iv, plain, nil)
+		ct, tag := out[:len(out)-g.Overhead()], out[len(out)-g.Overhead():]
+		b64 := base64.StdEncoding.EncodeToString
+		j, _ := json.Marshal(encPayload{IV: b64(iv), Value: b64(ct), Tag: b64(tag)})
+		return b64(j), nil
 	}
 	iv := make([]byte, aes.BlockSize)
 	if _, err := rand.Read(iv); err != nil {
