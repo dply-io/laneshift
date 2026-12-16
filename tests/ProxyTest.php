@@ -6,7 +6,8 @@ use Laneshift\RouteMap;
 it('generates caddy rules', function () {
     $o = Generator::caddy(app(RouteMap::class), '127.0.0.1:8080');
     expect($o)->toContain('path /search*')->toContain('method GET POST')->toContain('reverse_proxy 127.0.0.1:7002')
-        ->toContain('X-Laneshift-Lane rust')->toContain("handle {\n\t\treverse_proxy 127.0.0.1:8000");
+        ->toContain('header_down X-Laneshift-Lane rust')->toContain('header_up X-Laneshift-Lane php')
+        ->toContain('header_up -X-Laneshift-Force-Lane')->toContain("handle {\n\t\t\treverse_proxy 127.0.0.1:8000");
 });
 
 it('generates nginx config that nginx accepts', function () {
@@ -25,8 +26,45 @@ it('generates nginx config that nginx accepts', function () {
 
 it('generates traefik rules in route order', function () {
     $o = Generator::traefik(app(RouteMap::class));
-    expect($o)->toContain('PathRegexp(`^/search.*$`)')->toContain('Method(`GET`, `POST`)')->toContain('priority: 1')
+    expect($o)->toContain('PathRegexp(`^/search.*$`)')->toContain('(Method(`GET`) || Method(`POST`))')->toContain("    lane-php:\n")->toContain('priority: 1')
         ->and(strpos($o, 'lane0'))->toBeLessThan(strpos($o, 'lane1'));
+});
+
+it('generates apache rules that httpd accepts', function () {
+    $conf = Generator::apache(app(RouteMap::class), '127.0.0.1:8080');
+    expect($conf)->toContain('RewriteCond %{REQUEST_METHOD} ^(GET|POST)$')->toContain('E=LANESHIFT_LANE:rust]')
+        ->toContain('RequestHeader set X-Forwarded-For "expr=%{REMOTE_ADDR}"')->toContain('RequestHeader unset X-Laneshift-Force-Lane early')
+        ->toContain('"http://127.0.0.1:8000%1" [P,L,NE,E=proxy-nocanon:1,E=LANESHIFT_LANE:php]')
+        ->toContain('RequestHeader unset X_Laneshift_Force-Lane early')->toContain('RequestHeader unset X-Forwarded_For early')->not->toContain('X-Forwarded-Proto https');
+    expect(strpos($conf, 'NC,E=proxy-nocanon:1,E=LANESHIFT_LANE:php'))->toBeLessThan(strpos($conf, 'E=LANESHIFT_LANE:rust'));
+    if (! ($bin = trim((string) shell_exec('which httpd')))) {
+        $this->markTestSkipped('httpd not installed');
+    }
+    $dir = $this->tmp.'/apache';
+    @mkdir($dir, 0775, true);
+    // Homebrew, Debian and macOS each keep the modules somewhere else
+    $modules = dirname(glob('{'.dirname($bin, 2).'/lib/httpd/modules,/usr/lib/apache2/modules,/usr/libexec/apache2}/mod_proxy.so', GLOB_BRACE)[0] ?? '');
+    $load = implode('', array_map(fn ($m) => "<IfModule !{$m}_module>\nLoadModule {$m}_module $modules/mod_$m.so\n</IfModule>\n",
+        ['mpm_prefork', 'unixd', 'authz_core', 'proxy', 'proxy_http', 'headers', 'rewrite', 'unique_id']));
+    file_put_contents("$dir/laneshift.conf", $conf);
+    file_put_contents("$dir/httpd.conf", $load."ServerName localhost\nPidFile $dir/h.pid\nErrorLog $dir/e.log\nInclude $dir/laneshift.conf\n");
+    exec("$bin -t -f $dir/httpd.conf 2>&1", $out, $code);
+    expect($code)->toBe(0, implode("\n", $out));
+});
+
+it('tells the lanes https only for the named TLS hosts', function () {
+    foreach (array_keys(Generator::FILES) as $target) {
+        expect(Generator::generate($target, app(RouteMap::class), ':80', ['shop.test']))->toContain('shop.test')
+            ->and(Generator::generate($target, app(RouteMap::class), ':80'))->not->toContain('shop.test');
+    }
+    expect(fn () => Generator::generate('nginx', app(RouteMap::class), ':80', ['a"; evil']))->toThrow(InvalidArgumentException::class);
+});
+
+it('keeps doctor in step with rules written for TLS hosts', function () {
+    config(['laneshift.proxy.https_hosts' => ['shop.test']]);
+    $this->artisan('laneshift:proxy nginx --write')->assertSuccessful();
+    expect(file_get_contents(storage_path('laneshift/proxy/laneshift.nginx.conf')))->toContain('"shop.test" https;');
+    $this->artisan('laneshift:doctor')->expectsOutputToContain('nginx rules in sync');
 });
 
 it('prints and writes snippets via the command', function () {

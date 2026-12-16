@@ -71,8 +71,14 @@ It hot-reloads on config change, never drops to an invalid config, falls back to
 ### Caddy, Nginx, Traefik
 
 ```bash
-php artisan laneshift:proxy caddy   # or nginx, traefik
+php artisan laneshift:proxy caddy   # or nginx, traefik, apache
 ```
+
+Apache (httpd 2.4.47+) is also supported: include the file at server level, with `mod_proxy`, `mod_proxy_http`, `mod_headers`, `mod_rewrite` and `mod_unique_id` loaded.
+
+All four overwrite or remove the `X-Forwarded-*` and laneshift headers a client sends. If a TLS front (a load balancer, say) sits before them, name its hosts in `LANESHIFT_HTTPS_HOSTS=shop.example` (comma-separated) so the lanes are told `https`. Behind a front, the lanes see the front's address as the client IP.
+
+To try all four in Docker against the running demo: `node scripts/servers.mjs up` (ports 9101 to 9104), `node scripts/servers-check.mjs`, then `node scripts/servers.mjs down`.
 
 ::: code-group
 ```caddy [Caddy]
@@ -93,6 +99,6 @@ http:
 ```
 :::
 
-Generated snippets cannot do shadow requests, and non-prefix globs are approximated. `laneshift:doctor` reports when the generated rules are out of sync with the route map.
+Generated snippets cannot do shadow requests, canaries, rate limits, response caching, the live fallback switch, failover to PHP, non-auth pins or hot reload; and non-prefix globs are approximated. `laneshift:doctor` reports when the generated rules are out of sync with the route map.
 
 ::::
