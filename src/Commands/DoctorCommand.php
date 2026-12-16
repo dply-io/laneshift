@@ -61,12 +61,25 @@ class DoctorCommand extends Command
                 $this->check(...$this->health($name, $lane['url']));
             }
             $this->livewireChecks($map);
+            $this->middlewareWarning($map); // before syncChecks: it builds the HTTP kernel
             $this->syncChecks($map);
             $this->fallbackWarnings($map);
         }
         $this->line($this->failures ? "<error>{$this->failures} check(s) failed</error>" : '<info>All good</info>');
 
         return $this->failures ? self::FAILURE : self::SUCCESS;
+    }
+
+    /** A warning only: see laneshift:middleware --fail-on-uncovered for a gate. */
+    private function middlewareWarning(RouteMap $map): void
+    {
+        try {
+            if ($n = MiddlewareCommand::uncovered($map)) {
+                $this->caution("$n route middleware not covered on lanes; run `php artisan laneshift:middleware`");
+            }
+        } catch (Throwable $e) {
+            $this->caution('middleware not checked: '.$e->getMessage());
+        }
     }
 
     private function livewireChecks(RouteMap $map): void
