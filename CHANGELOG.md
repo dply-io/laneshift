@@ -135,8 +135,8 @@ Proxy and PHP:
 
 ### Performance
 
-Figures were measured on the speed work before it was merged with the fixes above (Mac mini), not against 0.5.0 on the
-final tree.
+Figures were measured while the speed work sat on 0.5.0 alone (Mac mini), each against the commit before it. They have
+not been re-measured with the fixes above merged in.
 
 - Proxy: route and pin matching no longer allocates (12 allocations a request to 0), the `Server-Timing` header and
   Redis replies are not copied (cache hit of 4 KiB: 38.4 to 12.5 KiB allocated; of 256 KiB: 1669 to 609 KiB).
