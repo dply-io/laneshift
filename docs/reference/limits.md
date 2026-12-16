@@ -202,7 +202,6 @@ Everything else is below, one section per feature.
 
 ## Rust API and Go API
 
-- The Rust crate is not on crates.io yet. Depend on it by path. [Rust API](/reference/rust)
 - Rust `Ctx`, `Auth` and `Csrf` need `web()` / `web_api()` upstream. `sanctum()` and `throttle()` need the session layer outside them. [Helpers](/reference/helpers)
 - Rust helpers read Redis lazily. With no `REDIS_URL`, calls return a config error. [Helpers](/reference/helpers)
 - In Go the database only opens when a SQL driver is linked in or you pass `helpers.WithDB(db)`. Without one, `app.Sanctum()` answers 500. [Helpers](/reference/helpers)

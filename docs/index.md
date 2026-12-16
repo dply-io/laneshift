@@ -29,6 +29,6 @@ Follow the [Quick start](/quick-start): install, add one rule per lane, run `php
 
 ## Before you rely on it
 
-- It is early: nothing is published to Packagist or crates.io. Test it yourself before production traffic.
+- It is early (0.x), though it is on Packagist and crates.io. Test it yourself before production traffic.
 - Laravel middleware does not run on lane routes. Auth, throttling, policies and logging have to be done in the lane.
 - Read [Before you start](/quick-start#before-you-start): shared keys, and which session stores work.
