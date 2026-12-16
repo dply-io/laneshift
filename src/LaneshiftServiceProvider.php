@@ -14,6 +14,7 @@ use Laneshift\Commands\InstallCommand;
 use Laneshift\Commands\ComposeCommand;
 use Laneshift\Commands\FlagsCommand;
 use Laneshift\Commands\MakeLaneCommand;
+use Laneshift\Commands\MiddlewareCommand;
 use Laneshift\Commands\ModelsCommand;
 use Laneshift\Commands\ProxyCommand;
 use Laneshift\Commands\ShadowReportCommand;
@@ -54,7 +55,7 @@ class LaneshiftServiceProvider extends ServiceProvider
             InstallCommand::class, ExportConfigCommand::class, DevCommand::class, ModelsCommand::class,
             DoctorCommand::class, ProxyCommand::class, ShadowReportCommand::class,
             MakeLaneCommand::class, SuggestCommand::class, FlagsCommand::class, ComposeCommand::class,
-            CanaryCommand::class, CacheForgetCommand::class, TopCommand::class, RoutesCommand::class, ContractsGenerateCommand::class, ContractsDiffCommand::class, ContractsTestCommand::class, \Laneshift\Commands\FallbackCommand::class,
+            CanaryCommand::class, CacheForgetCommand::class, TopCommand::class, RoutesCommand::class, MiddlewareCommand::class, ContractsGenerateCommand::class, ContractsDiffCommand::class, ContractsTestCommand::class, \Laneshift\Commands\FallbackCommand::class,
         ]);
     }
 

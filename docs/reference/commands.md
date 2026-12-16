@@ -13,6 +13,7 @@ Verified against `php artisan list laneshift` and each command's `--help`.
 | `laneshift:models` | Generate Rust and Go structs from Eloquent models and the schema. |
 | `laneshift:shadow:report` | Summarize the shadow JSONL report. |
 | `laneshift:doctor` | Run checks; non-zero exit on failure. |
+| `laneshift:middleware` | List the middleware of moved routes and what covers it on a lane. |
 | `laneshift:fallback` | `[php\|rust\|go\|status] [--clear]`: show or set the lane that serves every unmatched request (live, Redis override). |
 | `laneshift:canary` | `list`, `set <route> <percent>`, `promote`, `rollback` the live canary of a route. |
 | `laneshift:cache:forget` | Drop cached responses by `--tag=` or `--all`. |
@@ -27,6 +28,7 @@ Verified against `php artisan list laneshift` and each command's `--help`.
 | `laneshift:models` | Generate Rust and Go structs from Eloquent models and the schema. | [Model import](/features/models) |
 | `laneshift:shadow:report` | Summarize the shadow JSONL report. | [Shadow](/features/shadow#shadow-requests) |
 | `laneshift:doctor` | Run checks; non-zero exit on failure. | [Doctor](/features/doctor) |
+| `laneshift:middleware` | List the middleware of every moved route and mark what covers it on a lane. | [Move a route](/move-a-route#check-middleware) |
 | `laneshift:make:lane` | Scaffold a Rust or Go lane project at `lanes/<name>`. | [make:lane](/features/make-lane) |
 | `laneshift:suggest` | Rank routes by how safe and valuable they are to move. | [suggest](/features/make-lane#laneshift-suggest) |
 | `laneshift:compose` | Write `docker-compose.laneshift.yml` and Dockerfiles. | [Compose](/features/compose) |
@@ -43,6 +45,7 @@ Arguments and options:
 | `laneshift:models` | | `--model=*` model class (repeatable) instead of scanning `models.paths`; `--stdout` print instead of writing |
 | `laneshift:shadow:report` | | `--file=` report file; `--json`; `--fail-on-diff` exit 1 on any diff |
 | `laneshift:doctor` | | none |
+| `laneshift:middleware` | | `--fail-on-uncovered` exit 1 if a moved route has middleware nothing covers |
 | `laneshift:make:lane` | `kind` = `rust` or `go`; `name` = project name | `--route=` glob such as `/reports/*` (default `/<name>/*`); `--force`; `--dry-run` prints the files and config wiring without writing |
 | `laneshift:suggest` | | `--limit=` (default 15); `--json`; `--file=` shadow report |
 | `laneshift:compose` | | `--force`; `--stdout` |
