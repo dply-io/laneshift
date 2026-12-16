@@ -103,7 +103,9 @@ func main() {
 	go watchConfig(ctx, p, *cfgPath, *php, *every, hup)
 
 	srv := &http.Server{Addr: *listen, Handler: p, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
+	drained := make(chan struct{})
 	go func() {
+		defer close(drained)
 		<-ctx.Done()
 		sh, c := context.WithTimeout(context.Background(), 10*time.Second)
 		defer c()
@@ -114,4 +116,5 @@ func main() {
 	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
+	<-drained // requests still in flight log their line before the deferred Close flushes
 }

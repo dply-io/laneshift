@@ -125,7 +125,15 @@ func (r *Reporter) Append(path string, rep Report) error {
 
 var shadowClient = &http.Client{
 	Timeout:       30 * time.Second,
+	Transport:     shadowTransport(),
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
+// shadowTransport is the default one, but keeps enough idle connections to reuse under concurrent replays.
+func shadowTransport() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.MaxIdleConnsPerHost = 64
+	return t
 }
 
 // shadowBaseline picks the lane a request is compared against ("" = do not replay).

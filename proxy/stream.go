@@ -45,6 +45,14 @@ func newTransport(t Timeouts) *http.Transport {
 	}
 }
 
+// copyBuffers reuses ReverseProxy's 32 KiB copy buffers instead of allocating one per response.
+var copyBuffers = &bufferPool{sync.Pool{New: func() any { return new([32 << 10]byte) }}}
+
+type bufferPool struct{ p sync.Pool }
+
+func (b *bufferPool) Get() []byte  { return b.p.Get().(*[32 << 10]byte)[:] }
+func (b *bufferPool) Put(s []byte) { b.p.Put((*[32 << 10]byte)(s)) }
+
 func headerHasToken(h http.Header, name, token string) bool {
 	for _, v := range h.Values(name) {
 		for _, p := range strings.Split(v, ",") {

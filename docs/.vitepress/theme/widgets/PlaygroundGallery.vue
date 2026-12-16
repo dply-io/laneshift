@@ -19,7 +19,7 @@ const items = [...widgetMeta].sort((a: any, b: any) => a.title.localeCompare(b.t
   </p>
   <div class="pg-grid">
     <a v-for="w in items" :key="w.name" class="pg-card" :href="withBase(w.link)">
-      <img :src="withBase('/widget-shots/' + w.name + '.png')" :alt="w.title + ' screenshot'" loading="lazy" width="640" height="400" />
+      <img :src="withBase('/widget-shots/' + w.name + '.webp')" :alt="w.title + ' screenshot'" loading="lazy" width="640" height="400" />
       <span class="pg-meta"><span class="pg-feat">{{ w.feature }}</span><b>{{ w.title }}</b><span class="pg-blurb">{{ w.blurb }}</span></span>
     </a>
   </div>

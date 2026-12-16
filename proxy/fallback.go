@@ -104,7 +104,8 @@ func (p *Proxy) failover(w http.ResponseWriter, r *http.Request, cfg *Config, fr
 	w.Header().Set("X-Laneshift-Failover", from)
 	target := cfg.Lanes["php"]
 	(&httputil.ReverseProxy{
-		Transport: p.transport,
+		Transport:  p.transport,
+		BufferPool: copyBuffers,
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			pr.Out.Host = pr.In.Host

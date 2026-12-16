@@ -89,7 +89,7 @@ func (c *Config) MatchPinned(method, urlPath string) (Route, bool) {
 	bare = path.Clean(strings.TrimSuffix(bare, path.Ext(bare)))
 	for _, p := range c.Pins {
 		if (len(p.Methods) == 0 || p.Methods[strings.ToUpper(method)]) &&
-			(p.re.MatchString(urlPath) || p.re.MatchString(clean) || p.re.MatchString(bare)) {
+			(p.re.MatchString(urlPath) || (clean != urlPath && p.re.MatchString(clean)) || (bare != clean && p.re.MatchString(bare))) {
 			pinned := Route{Pattern: p.Pattern, Lane: "php", Pinned: p.Reason, Guarded: true}
 			if rt, ok := c.Match(method, urlPath); ok { // the hidden rule's rate limit still applies (§30)
 				pinned.Limit = rt.Limit
