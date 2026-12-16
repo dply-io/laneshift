@@ -80,7 +80,7 @@ Measure your own route the same way: see [Benchmarks](/features/bench) for the t
 | Rust | 1.96.0, release build |
 | Go | 1.26.4 |
 | Code | v0.3.0, commit `7113ba6` |
-| Load average | 36 to 83 during the main runs, 36 to 64 during the proxy comparison |
+| Load average | 36 to 83 during the main runs, 50 to 81 during the proxy comparison |
 
 ## Exact commands
 

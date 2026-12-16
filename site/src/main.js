@@ -239,7 +239,9 @@ const AT = 16
   const get = (lane, via) => ping.results.find(r => r.lane === lane && r.via === via && r.concurrency === AT)
   const num = v => Math.round(v).toLocaleString('en'), ms = v => (v >= 10 ? v.toFixed(1) : v.toFixed(2)) + ' ms'
   $('#bench-body').innerHTML = `<div class="tablewrap"><table class="results"><thead><tr><th>lane</th><th>req/s via proxy</th><th>p99 via proxy</th><th>req/s direct</th></tr></thead><tbody>${['php', 'rust', 'go'].map(l => `<tr><td><span class="tag ${l}">${l}</span></td><td>${num(get(l, 'proxy').rps)}</td><td>${ms(get(l, 'proxy').latency_ms.p99)}</td><td>${num(get(l, 'direct').rps)}</td></tr>`).join('')}</tbody></table></div>`
-  $('#bench-note').innerHTML = `${esc(when)}, ${AT} requests at once, median of ${m.runs} runs on one ${esc(ping.machine.cpu)} that was busy with other work (load ${esc(m.load_average)}): a ping route with no database, PHP on <code>artisan serve</code>, so compare lanes and do not read these as capacity. <a href="../docs/reference/benchmarks">All numbers, commands and caveats</a>`
+  const rows = ['php', 'rust', 'go'].flatMap(l => [get(l, 'proxy'), get(l, 'direct')])
+  const worst = f => Math.round(100 * Math.max(...rows.map(f)))
+  $('#bench-note').innerHTML = `${esc(when)}, ${AT} requests at once, median of ${m.runs} runs on one ${esc(ping.machine.cpu)} that was busy with other work (load ${esc(m.load_average)}), and in this table the runs differed by up to ${worst(r => r.spread.rps)}% in req/s and ${worst(r => r.via === 'proxy' ? r.spread.p99 : 0)}% in p99: a ping route with no database, PHP on <code>artisan serve</code>, so compare lanes and do not read these as capacity. <a href="../docs/reference/benchmarks">All numbers, commands and caveats</a>`
 }
 
 /* ---------- command bar ---------- */
