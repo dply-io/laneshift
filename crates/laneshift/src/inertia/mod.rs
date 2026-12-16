@@ -509,7 +509,8 @@ impl Inertia {
             }
         };
         if status.as_u16() >= 400 {
-            eprintln!("laneshift inertia: SSR failed: HTTP {status}: {text}");
+            // the body can echo the page props (user data), so it is not logged
+            eprintln!("laneshift inertia: SSR failed: HTTP {status}");
             return None;
         }
         let data: J = serde_json::from_str(&text).ok()?;

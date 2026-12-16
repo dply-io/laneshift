@@ -10,6 +10,7 @@
   Rust: `flags().active_for(name, user_id)`.
 - Generated nginx, Apache and Caddy rules keep the listen host.
 - Docs: safer rate limit and channel auth samples, what a front must do with `X-Forwarded-For`, `go install`.
+- Go and Rust Inertia: a failed SSR render logs the status only, not the response body (it can hold user data).
 - CI on GitHub Actions: PHP, Go and Rust tests, docs and site builds, and dependency audits.
 - Docs: the proxy config widget also generates Apache, and its in-browser Caddy, nginx and Traefik output matches
   `laneshift:proxy` again.
