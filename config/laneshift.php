@@ -61,6 +61,9 @@ return [
     // Proxy console. `token` is exported for the proxy and used by laneshift:top; null = loopback only.
     'console' => ['token' => env('LANESHIFT_CONSOLE_TOKEN')],
 
+    // Middleware your lane code does itself (class names, with or without :params); laneshift:middleware stops warning.
+    'middleware_handled' => [],
+
     // laneshift:suggest skips routes whose path (no leading /) matches any of these regexes.
     'suggest' => ['ignore' => []],
 

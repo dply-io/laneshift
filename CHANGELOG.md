@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `laneshift:middleware` lists the middleware of routes moved to a lane and what covers each (`--fail-on-uncovered` for CI); `laneshift:doctor` warns about uncovered ones.
+
 ## v0.3.0 (2026-12-15)
 
 **Upgrading:** re-run `php artisan laneshift:export-config` (it now writes `app.timezone`) and redeploy the proxy and
