@@ -35,7 +35,7 @@ Chart the benchmark numbers per lane: p50, p95, p99 and requests per second.
 
 </TryIt>
 
-The chart and these tables show the numbers from `docs/bench/results.json`.
+The chart and these tables show the numbers from `docs/bench/results.json`: the `products` route on v0.3.0, the median of 3 runs on one machine that was busy (load average 36 to 83 on 10 CPUs). In 4 of the 18 measurements the runs were more than 20% apart in requests per second. The `ping` route is on [Benchmark results](/reference/benchmarks).
 
 <BenchResults />
 
@@ -59,7 +59,7 @@ cd proxy && go build -o laneshift-bench ./cmd/bench
 Before measuring, the tool probes each lane and checks the `X-Laneshift-Lane` response header, so a row is only recorded for the lane that really answered. Each row also records `php_server`, the `X-Laneshift-Php-Server` header the PHP lane answered with (`demo/run.sh` sets it from `PHP_SERVER=artisan|fpm|octane`), so the numbers say which PHP server was measured; a lane that does not send it is recorded as not recorded. `--direct` also needs the lane URLs, from `--config` (and `--php` for PHP). Flags are listed in the [command reference](/reference/commands#laneshift-bench).
 
 ::: warning Never hand-edit the file
-`results.json` carries the machine, toolchains, commit and methodology next to the numbers. Editing one value breaks that link. The landing page and `/demo/bench` render the same file.
+`results.json` carries the machine, toolchains, commit and methodology next to the numbers. The published one is the median of 3 tool runs (`scripts/bench-median.mjs`, raw runs in `docs/bench/runs/`). Editing one value breaks that link. The landing page and `/demo/bench` render the same file.
 :::
 
 ::::
