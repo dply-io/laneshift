@@ -46,13 +46,13 @@ X-Laneshift-Request-Id: 387f03a02a3836a3c975178435d0bed9
 
 ::: warning Common mistakes
 - **`/api*` also catches `/apiary`** — glob `*` crosses `/`. Use `/api/*`. [Compatibility](/compatibility#other)
-- **Shadow does nothing behind Caddy, Nginx or Traefik** — their snippets cannot shadow requests. Use `laneshift-proxy`. [Caddy, Nginx, Traefik](#caddy-nginx-traefik)
+- **Shadow does nothing behind Caddy, Nginx, Traefik or Apache** — their snippets cannot shadow requests. Use `laneshift-proxy`. [Caddy, Nginx, Traefik](#caddy-nginx-traefik)
 - **URLs use the wrong host** — configure Laravel's trusted proxies for `X-Forwarded-*`. [Compatibility](/compatibility#other)
 :::
 
 ## Try it
 
-Edit a route map and get the proxy, Caddy, Nginx and Traefik config.
+Edit a route map and get the proxy, Caddy, Nginx, Traefik and Apache config.
 
 <TryIt>
 
