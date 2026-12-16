@@ -113,7 +113,7 @@ function route(rules, method, path) {
 
 /* ---------- hero platform: each tile is a route; click cycles its lane, the route map below follows ---------- */
 const TILES = [
-  ['/search', '/search', '/search*'], ['/export', '/export/orders', '/export/*', 'GET'], ['/api/v2/products', '/api/v2/products', '/api/v2/*'], ['/webhooks', '/webhooks/stripe', '/webhooks/*', 'POST'],
+  ['/search', '/search', '/search*'], ['/export', '/export/products.json', '/export/*', 'GET'], ['/api/v2/products', '/api/v2/products', '/api/v2/*'], ['/webhooks', '/webhooks/stripe', '/webhooks/*', 'POST'],
   ['/shop', '/shop/desk-lamp', '/shop/*'], ['/login', '/login', '/login', 'POST'], ['/cart', '/cart/add', '/cart*', 'POST'], ['/lane/rust/ping', '/lane/rust/ping', '/lane/rust/ping'],
 ].map(([label, sample, pattern, method = 'GET'], i) => ({ label, sample, pattern, method, i, lane: 'php', gx: .3 + (i % 2) * 3.1, gy: .4 + Math.floor(i / 2) * 1.3 }))
 const platEl = $('#plat'), tip = $('#ptip'), rtEl = $('#rt'), NEXT = { php: 'rust', rust: 'go', go: 'php' }
@@ -143,7 +143,7 @@ function cycle(t) { // tile -> map text
   el.value = lines.join('\n').replace(/\n+$/, ''); el.dispatchEvent(new Event('input', { bubbles: true }))
 }
 // Real request through the proxy this page is served from: safe GETs only (a tile's POST route is probed with a GET on a route that answers one).
-const REAL = ['/search?q=lamp', '/export/orders', '/api/v2/products', '/lane/go/ping', '/shop', '/login', '/cart', '/lane/rust/tagged']
+const REAL = ['/search?q=lamp', '/export/products.json', '/api/v2/products', '/lane/go/ping', '/shop', '/login', '/cart', '/lane/rust/tagged']
 async function probe(t) {
   const path = REAL[t.i], li = document.createElement('li'); li.className = 'new'
   const row = (lane, status, ms, id) => { li.innerHTML = `<span class="dot ${lane}"></span><span class="m">GET</span><span title="${esc(id)}">${esc(path)}${id ? ' · ' + esc(id.slice(0, 8)) : ''}</span><span class="tag ${lane}">${lane}</span><b>${status ? status + ' · ' : ''}${ms}</b>` }
@@ -169,7 +169,7 @@ platEl.addEventListener('pointerleave', () => (tip.hidden = true))
 platEl.addEventListener('focusin', e => { const g = e.target.closest('.tile'); if (g) showTip(g) }); platEl.addEventListener('focusout', () => (tip.hidden = true))
 
 // ambient traffic: a request lands on its tile (port flashes, tile lifts) and is logged below
-const STREAM = [['GET', '/search?q=lamp'], ['GET', '/shop/desk-lamp'], ['GET', '/export/orders'], ['POST', '/cart/add'], ['GET', '/api/v2/products'], ['GET', '/search?q=desk'], ['POST', '/webhooks/stripe'], ['POST', '/login']]
+const STREAM = [['GET', '/search?q=lamp'], ['GET', '/shop/desk-lamp'], ['GET', '/export/products.json'], ['POST', '/cart/add'], ['GET', '/api/v2/products'], ['GET', '/search?q=desk'], ['POST', '/webhooks/stripe'], ['POST', '/login']]
 let routed = 0
 function tick(i) {
   const [m, p] = STREAM[i % STREAM.length], { rules } = parseMap($('#map').value), { hit } = route(rules, m, p), lane = hit ? hit.lane : 'php'
