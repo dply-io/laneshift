@@ -181,6 +181,14 @@ async fn session_layer(State((app, enforce)): State<(App, bool)>, mut req: Reque
     if !enforce && !csrf_passed {
         session.user_id = None;
     }
+    // statefulApi() runs Sanctum's password check on the api group, whether or not the route needs a user
+    if !enforce {
+        match crate::session::sanctum_current(app.raw(), h, &session).await {
+            Ok(true) => {}
+            Ok(false) => return msg(401, "Unauthenticated."),
+            Err(e) => return server_error(&trace, &e),
+        }
+    }
     let token = match bearer_token(h) {
         Some(b) if session.user_id.is_none() => find_token(app.raw(), &b).await.ok().flatten().filter(|t| t.user_id.is_some()),
         _ => None,

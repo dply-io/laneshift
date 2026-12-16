@@ -146,10 +146,7 @@ func (m *SessionManager) load(ctx context.Context, r *http.Request, id string) (
 	if t, ok := data.Get("_token"); ok {
 		s.CSRFToken, _ = t.(string)
 	}
-	guard := m.Cfg.Guard
-	if guard == "" {
-		guard = "web"
-	}
+	guard := m.guard()
 	// Exact key, as SessionGuard::getName(): login_<guard>_sha1(SessionGuard::class)
 	if v, ok := data.Get("login_" + guard + "_" + sessionGuardHash); ok && v != nil {
 		s.UserID = fmt.Sprint(v)
@@ -201,28 +198,82 @@ func (m *SessionManager) userExists(ctx context.Context, id string) (bool, error
 
 // passwordCurrent is AuthenticateSession's check, made read-only.
 func (m *SessionManager) passwordCurrent(ctx context.Context, s *Session) (bool, error) {
-	u := m.Cfg.Users
-	if u == nil {
-		return false, nil
-	}
-	if m.DB == nil {
-		return false, errors.New("laneshift: this app uses AuthenticateSession: checking password_hash needs a *sql.DB")
-	}
-	if !identOK(u.Table) || !identOK(u.ID) || !identOK(u.Password) {
-		return false, errors.New("laneshift: bad users table or column name")
-	}
-	var hash sql.NullString
-	err := m.DB.QueryRowContext(ctx, "SELECT "+u.Password+" FROM "+u.Table+" WHERE "+u.ID+" = "+m.ph(1), s.UserID).Scan(&hash)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
+	hash, found, err := m.storedPassword(ctx, s.UserID)
+	if err != nil || !found {
 		return false, err
 	}
-	if hash.String == "" { // no password: Laravel skips the check, and login() stored no hash
+	if hash == "" { // no password: Laravel skips the check, and login() stored no hash
 		return s.PasswordHash == "", nil
 	}
-	return passwordMatches(m.HashKey, hash.String, s.PasswordHash), nil
+	return passwordMatches(m.HashKey, hash, s.PasswordHash), nil
+}
+
+// storedPassword reads the user's password hash. found is false when there is no such user, or the export could
+// not describe where users are.
+func (m *SessionManager) storedPassword(ctx context.Context, id string) (hash string, found bool, err error) {
+	u := m.Cfg.Users
+	if u == nil {
+		return "", false, nil
+	}
+	if m.DB == nil {
+		return "", false, errors.New("laneshift: this app uses AuthenticateSession: checking password_hash needs a *sql.DB")
+	}
+	if !identOK(u.Table) || !identOK(u.ID) || !identOK(u.Password) {
+		return "", false, errors.New("laneshift: bad users table or column name")
+	}
+	var v sql.NullString
+	err = m.DB.QueryRowContext(ctx, "SELECT "+u.Password+" FROM "+u.Table+" WHERE "+u.ID+" = "+m.ph(1), id).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return v.String, err == nil, err
+}
+
+func (m *SessionManager) guard() string {
+	if m.Cfg.Guard == "" {
+		return "web"
+	}
+	return m.Cfg.Guard
+}
+
+// sanctumCurrent is Sanctum's AuthenticateSession: it runs only for a stateful frontend, and only a session that
+// holds a password hash can fail it (a user without a password is compared as the empty string, as PHP does).
+func (m *SessionManager) sanctumCurrent(r *http.Request, s *Session) (bool, error) {
+	if !fromStatefulFrontend(m.Cfg.SanctumAuthenticateSession, r) {
+		return true, nil
+	}
+	if v, ok := s.Data.Get("password_hash_" + m.guard()); !ok || v == nil {
+		return true, nil
+	}
+	hash, found, err := m.storedPassword(r.Context(), s.UserID)
+	if err != nil || !found {
+		return false, err
+	}
+	return passwordMatches(m.HashKey, hash, s.PasswordHash), nil
+}
+
+// fromStatefulFrontend is EnsureFrontendRequestsAreStateful::fromFrontend over the exported list.
+func fromStatefulFrontend(stateful []string, r *http.Request) bool {
+	domain := r.Header.Get("Referer")
+	if domain == "" || domain == "0" {
+		domain = r.Header.Get("Origin")
+	}
+	if domain == "" {
+		return false
+	}
+	domain = strings.Replace(strings.Replace(domain, "https://", "", 1), "http://", "", 1)
+	if !strings.HasSuffix(domain, "/") {
+		domain += "/"
+	}
+	for _, uri := range stateful {
+		if uri == "__SANCTUM_CURRENT_REQUEST_HOST__" {
+			uri = r.Host
+		}
+		if uri != "" && GlobMatch(strings.TrimSpace(uri)+"/*", domain) {
+			return true
+		}
+	}
+	return false
 }
 
 // passwordMatches is AuthenticateSession::validatePasswordHash: the HMAC, or (older Laravel) the hash itself.
@@ -468,6 +519,17 @@ func (m *SessionManager) CookieNeedsCSRF(next http.Handler) http.Handler {
 				guest := *s
 				guest.UserID = ""
 				r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, &guest))
+			}
+		}
+		// statefulApi() runs Sanctum's password check on the api group, whether or not the route needs a user.
+		if s := FromContext(r.Context()); s != nil && s.Authenticated() {
+			switch ok, err := m.sanctumCurrent(r, s); {
+			case err != nil:
+				writeMessage(w, http.StatusInternalServerError, "Server Error")
+				return
+			case !ok:
+				writeMessage(w, http.StatusUnauthorized, "Unauthenticated.")
+				return
 			}
 		}
 		next.ServeHTTP(w, r)

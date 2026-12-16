@@ -299,8 +299,8 @@ func (s *Sanctum) userLive(ctx context.Context, id string) (bool, error) {
 // Authenticate resolves the caller: a logged-in Laravel session first (when Sessions is set),
 // then the bearer token. It returns ErrUnauthenticated for anything else.
 func (s *Sanctum) Authenticate(r *http.Request) (*AccessToken, error) {
-	if at := s.sessionToken(r); at != nil {
-		return at, nil
+	if at, err := s.sessionToken(r); at != nil || err != nil {
+		return at, err
 	}
 	tok := BearerToken(r)
 	if !validBearerShape(tok) {
@@ -352,31 +352,37 @@ func (s *Sanctum) fromFrontend(r *http.Request) bool {
 	return false
 }
 
-func (s *Sanctum) sessionToken(r *http.Request) *AccessToken {
+func (s *Sanctum) sessionToken(r *http.Request) (*AccessToken, error) {
 	if s.Sessions == nil || len(s.StatefulDomains) == 0 || !s.fromFrontend(r) {
-		return nil
+		return nil, nil
 	}
 	if s.TokenableType != "" && orUserModel(s.SessionTokenableType) != s.TokenableType {
-		return nil
+		return nil, nil
 	}
 	sess := FromContext(r.Context())
 	if sess == nil {
 		var err error
 		if sess, err = s.Sessions.Load(r); err != nil {
-			return nil
+			return nil, nil
 		}
 	}
 	if !sess.Authenticated() {
-		return nil
+		return nil, nil
 	}
 	switch r.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
 	default:
 		if !s.Sessions.VerifyCSRF(r, sess) {
-			return nil // cookie auth without CSRF proof is not accepted (falls through to bearer)
+			return nil, nil // cookie auth without CSRF proof is not accepted (falls through to bearer)
 		}
 	}
-	return &AccessToken{TokenableType: orUserModel(s.SessionTokenableType), TokenableID: sess.UserID, Transient: true}
+	// A changed password ends the request here: no bearer fallback, as the middleware throws.
+	if ok, err := s.Sessions.sanctumCurrent(r, sess); err != nil {
+		return nil, err
+	} else if !ok {
+		return nil, ErrUnauthenticated
+	}
+	return &AccessToken{TokenableType: orUserModel(s.SessionTokenableType), TokenableID: sess.UserID, Transient: true}, nil
 }
 
 const randAlnum = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"

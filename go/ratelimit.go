@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/redis/go-redis/v9"
 )
 
 // RateLimiter is Laravel's Illuminate\Cache\RateLimiter on the shared Redis
@@ -97,13 +99,16 @@ func (l *RateLimiter) Increment(ctx context.Context, key string, decay time.Dura
 	ttl := time.Duration(math.Floor(decay.Seconds())) * time.Second // as Add and Put round it
 	name := l.Cache.Prefix + key
 	pipe := l.Cache.rdb.Pipeline()
-	pipe.SetNX(ctx, name+":timer", strconv.FormatInt(l.now().Add(decay).Unix(), 10), ttl)
-	add := pipe.SetNX(ctx, name, "0", ttl)
+	var add *redis.BoolCmd
+	if ttl > 0 { // as Cache::add, which stores nothing for no time at all
+		pipe.SetNX(ctx, name+":timer", strconv.FormatInt(l.now().Add(decay).Unix(), 10), ttl)
+		add = pipe.SetNX(ctx, name, "0", ttl)
+	}
 	incr := pipe.IncrBy(ctx, name, amount)
 	if _, err := pipe.Exec(ctx); err != nil {
 		return 0, err
 	}
-	added, hits := add.Val(), incr.Val()
+	added, hits := add != nil && add.Val(), incr.Val()
 	if !added && hits == amount {
 		if err := l.Cache.Put(ctx, key, amount, decay); err != nil {
 			return 0, err

@@ -64,7 +64,16 @@ func (u Upload) FromMultipart(ctx context.Context, r *http.Request, field string
 	if r.MultipartForm != nil {
 		defer r.MultipartForm.RemoveAll()
 	}
-	f, h, err := r.FormFile(field)
+	// The last file of a repeated field name, as PHP keeps it (FormFile gives the first).
+	var files []*multipart.FileHeader
+	if r.MultipartForm != nil {
+		files = r.MultipartForm.File[field]
+	}
+	if len(files) == 0 {
+		return "", http.ErrMissingFile
+	}
+	h := files[len(files)-1]
+	f, err := h.Open()
 	if err != nil {
 		return "", err
 	}

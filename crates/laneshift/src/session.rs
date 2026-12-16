@@ -116,20 +116,53 @@ async fn user_exists(ls: &Laneshift, users: &crate::config::UsersTable, id: &str
 
 /// `AuthenticateSession`'s check against the stored password, made read-only.
 async fn password_current(ls: &Laneshift, user_id: &str, stored: &str) -> Result<bool> {
-    let cfg = ls.config();
-    let Some(users) = &cfg.session.users else { return Ok(false) };
+    let Some(hash) = stored_password(ls, user_id).await? else { return Ok(false) };
+    Ok(if hash.is_empty() {
+        stored.is_empty() // no password: Laravel skips the check, and login() stored no hash
+    } else {
+        password_matches(&ls.config().app_key, &hash, stored)
+    })
+}
+
+/// The user's password hash (`""` for none). `None` when there is no such user, or the export could not describe
+/// where users are.
+async fn stored_password(ls: &Laneshift, user_id: &str) -> Result<Option<String>> {
+    let Some(users) = &ls.config().session.users else { return Ok(None) };
     let pool = ls.db().ok_or_else(|| Error::Config("this app uses AuthenticateSession: checking password_hash_web needs database.url (or DATABASE_URL)".into()))?;
     if ![&users.table, &users.id, &users.password].iter().all(|n| column(n)) {
         return Err(Error::Config("bad users table or column name".into()));
     }
     let Some(ph) = id_placeholder(ls, &users.table, &users.id).await? else { return Err(Error::Config("bad users table or column name".into())) };
     let sql = format!("SELECT {} FROM {} WHERE {} = {ph}", users.password, users.table, users.id);
-    let Some(row) = sqlx::query(&sql).bind(user_id.to_string()).fetch_optional(pool).await? else { return Ok(false) };
-    let hash = row.try_get::<Option<String>, _>(0)?.unwrap_or_default();
-    Ok(if hash.is_empty() {
-        stored.is_empty() // no password: Laravel skips the check, and login() stored no hash
-    } else {
-        password_matches(&cfg.app_key, &hash, stored)
+    let Some(row) = sqlx::query(&sql).bind(user_id.to_string()).fetch_optional(pool).await? else { return Ok(None) };
+    Ok(Some(row.try_get::<Option<String>, _>(0)?.unwrap_or_default()))
+}
+
+/// Sanctum's `AuthenticateSession`: it runs only for a stateful frontend, and only a session that holds a password
+/// hash can fail it (a user without a password is compared as the empty string, as PHP does).
+pub(crate) async fn sanctum_current(ls: &Laneshift, headers: &HeaderMap, session: &Session) -> Result<bool> {
+    let Some(user_id) = &session.user_id else { return Ok(true) };
+    if !from_stateful_frontend(&ls.config().session.sanctum_authenticate_session, headers) {
+        return Ok(true);
+    }
+    let stored = match session.data.get("password_hash_web") {
+        None | Some(Value::Null) => return Ok(true),
+        Some(v) => v.as_str().unwrap_or(""),
+    };
+    Ok(stored_password(ls, user_id).await?.is_some_and(|hash| password_matches(&ls.config().app_key, &hash, stored)))
+}
+
+/// `EnsureFrontendRequestsAreStateful::fromFrontend` over the exported list.
+fn from_stateful_frontend(stateful: &[String], headers: &HeaderMap) -> bool {
+    let header = |n| headers.get(n).and_then(|v: &http::HeaderValue| v.to_str().ok()).filter(|v| !v.is_empty() && *v != "0");
+    let Some(domain) = header(http::header::REFERER).or_else(|| header(http::header::ORIGIN)) else { return false };
+    let mut domain = domain.replacen("https://", "", 1).replacen("http://", "", 1);
+    if !domain.ends_with('/') {
+        domain.push('/');
+    }
+    stateful.iter().any(|uri| {
+        let uri = if uri == "__SANCTUM_CURRENT_REQUEST_HOST__" { header(http::header::HOST).unwrap_or("") } else { uri };
+        !uri.is_empty() && crate::maintenance::str_is(format!("{}/*", uri.trim()).as_bytes(), domain.as_bytes())
     })
 }
 

@@ -56,6 +56,10 @@ impl Cache {
     pub(crate) async fn add_add_increment(&self, timer: &str, until: i64, key: &str, ttl: Duration, by: i64) -> Result<(bool, i64)> {
         let secs = ttl.as_secs_f64().ceil().max(1.0) as u64;
         let key = self.key(key);
+        if ttl.is_zero() {
+            // as `add`, which stores nothing for no time at all
+            return Ok((false, redis::cmd("INCRBY").arg(&key).arg(by).query_async(&mut self.conn.clone()).await?));
+        }
         let (_, added, hits): (Option<String>, Option<String>, i64) = redis::pipe()
             .cmd("SET").arg(self.key(timer)).arg(until).arg("EX").arg(secs).arg("NX")
             .cmd("SET").arg(&key).arg(0).arg("EX").arg(secs).arg("NX")

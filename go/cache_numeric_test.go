@@ -1,16 +1,15 @@
 package laneshift
 
-import (
-	"strconv"
-	"testing"
-)
+import "testing"
 
-// The shortcut in isNumeric may only rule out what ParseFloat refuses.
+// The shortcut in isNumeric may only rule out what PHP's is_numeric refuses: these are PHP's answers.
 func TestIsNumericShortcut(t *testing.T) {
-	for _, s := range []string{"", "0", "-1", "+1", ".5", "5.", "1e9", "inf", "Infinity", "-Inf", "nan", "NaN", "0x1p4", "1_000",
-		"i:1;", "s:1:\"a\";", "a:0:{}", "N;", "b:1;", "d:1.5;", "n", "i", " 1", "1 ", "abc", "1:2", "1;"} {
-		_, err := strconv.ParseFloat(s, 64)
-		want := s != "" && err == nil && s[0] != '+' && !(len(s) > 1 && s[len(s)-1] == '.')
+	for s, want := range map[string]bool{
+		"0": true, "-1": true, "+1": true, ".5": true, "5.": true, "1e9": true, " 1": true, "1 ": true,
+		"": false, "inf": false, "Infinity": false, "-Inf": false, "nan": false, "NaN": false, "0x1p4": false, "1_000": false,
+		"i:1;": false, "s:1:\"a\";": false, "a:0:{}": false, "N;": false, "b:1;": false, "d:1.5;": false,
+		"n": false, "i": false, "abc": false, "1:2": false, "1;": false,
+	} {
 		if got := isNumeric(s); got != want {
 			t.Errorf("isNumeric(%q) = %v, want %v", s, got, want)
 		}

@@ -96,8 +96,11 @@ type SessionConfig struct {
 	Lifetime      int    `json:"lifetime"`      // minutes; SESSION_LIFETIME, default 120 (database driver expiry)
 	// Written by export-config when the app uses AuthenticateSession: a logged-in session then counts
 	// only while its password_hash_<guard> matches the user's password. No Users: nobody can be checked.
-	AuthenticateSession bool       `json:"authenticate_session"`
-	Users               *UserTable `json:"users"`
+	AuthenticateSession bool `json:"authenticate_session"`
+	// SanctumAuthenticateSession is config('sanctum.stateful'), written by export-config when Sanctum runs its
+	// password check: it then applies to requests from these frontends only, on the api group and Sanctum routes.
+	SanctumAuthenticateSession []string   `json:"sanctum_authenticate_session"`
+	Users                      *UserTable `json:"users"`
 	// Written by export-config when the app runs Laravel 13's PreventRequestForgery: an unsafe request the
 	// browser marks Sec-Fetch-Site: same-origin then needs no token. Nil: tokens only.
 	OriginCheck *OriginCheck `json:"origin_check"`

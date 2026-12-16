@@ -64,6 +64,19 @@ it('names no table it cannot be sure of: lanes then treat logged-in users as gue
     expect(ExportExtras::all()['session'])->toHaveKey('authenticate_session', true)->not->toHaveKey('users');
 });
 
+// Sanctum runs its check for stateful requests only: lanes get the list of frontends, not the every-request switch
+it("exports Sanctum's password check apart from AuthenticateSession", function () {
+    $class = 'App\Fake\EnsureFrontendRequestsAreStateful';
+    class_exists($class) || class_alias((new class {})::class, $class);
+    config(['sanctum.middleware.authenticate_session' => 'x', 'sanctum.stateful' => ['app.test', '', 'localhost:3000'], 'sanctum.guard' => ['web']]);
+    Route::get('/api/me', fn () => 1)->middleware($class);
+    expect(ExportExtras::all()['session'])->toHaveKey('authenticate_session', false)
+        ->toHaveKey('sanctum_authenticate_session', ['app.test', 'localhost:3000'])->toHaveKey('users');
+
+    config(['sanctum.middleware.authenticate_session' => null]);
+    expect(ExportExtras::all()['session'])->not->toHaveKey('sanctum_authenticate_session');
+});
+
 it('keeps the password_hash_web vector the lanes test against in step with real Laravel', function () {
     $v = json_decode(file_get_contents(__DIR__.'/Fixtures/password_hash.json'), true);
     config(['app.key' => $v['app_key'], 'session.driver' => 'array', 'auth.providers.users' => ['driver' => 'database', 'table' => 'users']]);

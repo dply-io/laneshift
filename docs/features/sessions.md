@@ -75,6 +75,8 @@ With the cookie store, a change to the session has to go back to the browser on 
 
 If the app uses `AuthenticateSession` (the `auth.session` middleware), the export says so and lanes check `password_hash_web` against the user's password, so "log out other devices" works on them too. That is one query per logged-in request and needs `DATABASE_URL`; a mismatch, a missing user or a custom user provider reads as a guest. Lanes never end the session or log anyone in or out.
 
+Sanctum's own `sanctum.middleware.authenticate_session` is separate, as in Laravel: the export writes your `sanctum.stateful` list, and lanes check the password only for requests whose `Referer` or `Origin` is on it, in Go's `Sanctum` and `Api()`, and Rust's `authenticate()` and `web_api`. A session with no stored hash passes; a changed password answers 401. Web routes are not affected.
+
 ## Check it works
 
 Log in on a PHP page. Then run this in the browser console on the same site:

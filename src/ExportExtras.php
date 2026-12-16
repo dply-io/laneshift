@@ -5,6 +5,7 @@ namespace Laneshift;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Contracts\Session\Middleware\AuthenticatesSessions;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Arr;
 use Illuminate\Support\ConfigurationUrlParser;
 
 /** Config sections the lanes read besides the route map: disks, broadcast, console, session, redis, cache (ARCHITECTURE §3, §23, §28). */
@@ -95,7 +96,7 @@ class ExportExtras
      */
     private static function passwordCheck(): array
     {
-        $check = self::authenticatesSessions();
+        [$check, $sanctum] = self::authenticatesSessions();
         $users = null;
         $provider = config('auth.providers.'.config('auth.guards.web.provider'), []);
         if (($provider['driver'] ?? null) === 'database') {
@@ -103,13 +104,14 @@ class ExportExtras
         } elseif (($provider['driver'] ?? null) === 'eloquent' && class_exists($provider['model'] ?? '')) {
             $m = new $provider['model'];
             // a lane has one database: users on another connection cannot be looked up for existence alone
-            if ($check || in_array($m->getConnectionName(), [null, config('database.default')], true)) {
+            if ($check || $sanctum || in_array($m->getConnectionName(), [null, config('database.default')], true)) {
                 $users = ['table' => $m->getConnection()->getTablePrefix().$m->getTable(), 'id' => $m->getAuthIdentifierName(), 'password' => $m->getAuthPasswordName()]
                     + (in_array(SoftDeletes::class, class_uses_recursive($m), true) ? ['deleted_at' => $m->getDeletedAtColumn()] : []);
             }
         }
 
-        return ['authenticate_session' => $check] + ($users ? ['users' => $users] : []);
+        return ['authenticate_session' => $check] + ($sanctum ? ['sanctum_authenticate_session' => $sanctum] : [])
+            + ($users ? ['users' => $users] : []);
     }
 
     /**
@@ -136,8 +138,16 @@ class ExportExtras
         return [];
     }
 
-    private static function authenticatesSessions(): bool
+    /**
+     * Whether a route runs AuthenticateSession, and the stateful frontends for which Sanctum runs its own. Sanctum's
+     * runs inside EnsureFrontendRequestsAreStateful, out of the router's sight and only for those requests.
+     *
+     * @return array{bool, list<string>}
+     */
+    private static function authenticatesSessions(): array
     {
+        $stateful = config('sanctum.middleware.authenticate_session') && in_array('web', Arr::wrap(config('sanctum.guard', 'web')), true)
+            ? array_values(array_filter((array) config('sanctum.stateful', []))) : [];
         try {
             // Groups and aliases (`web`, `auth.session`) reach the router only once the HTTP kernel is built, which
             // artisan does not do by itself. Building it replaces the groups, so read what providers added first.
@@ -149,18 +159,16 @@ class ExportExtras
                 array_push($used, ...array_values($router->gatherRouteMiddleware($route)));
             }
         } catch (\Throwable) {
-            return true; // cannot tell, so check
+            return [true, $stateful]; // cannot tell, so check
         }
+        $check = $sanctum = false;
         foreach (array_unique(array_filter($used, 'is_string')) as $middleware) {
             $class = explode(':', $middleware)[0];
-            if (is_a($class, AuthenticatesSessions::class, true)
-                // Sanctum runs its own inside this one, out of the router's sight
-                || (str_ends_with($class, '\\EnsureFrontendRequestsAreStateful') && config('sanctum.middleware.authenticate_session'))) {
-                return true;
-            }
+            $check = $check || is_a($class, AuthenticatesSessions::class, true);
+            $sanctum = $sanctum || str_ends_with($class, '\\EnsureFrontendRequestsAreStateful');
         }
 
-        return false;
+        return [$check, $sanctum ? $stateful : []];
     }
 
     /** The cache prefix Laravel puts in front of session and cache keys (a store may name its own). */

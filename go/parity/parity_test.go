@@ -40,7 +40,11 @@ var (
 
 func TestMain(m *testing.M) {
 	port = os.Getenv("PARITY_REDIS_PORT")
-	if port == "" || port == "6379" {
+	if port == "" { // needs tests/parity/php and a throwaway redis: skipped by a plain `go test ./...`
+		fmt.Fprintln(os.Stderr, "parity skipped: set PARITY_REDIS_PORT to a throwaway redis")
+		os.Exit(0)
+	}
+	if port == "6379" {
 		fmt.Fprintln(os.Stderr, "set PARITY_REDIS_PORT to a throwaway redis (not 6379)")
 		os.Exit(1)
 	}

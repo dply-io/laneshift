@@ -220,6 +220,10 @@ pub async fn authenticate(ls: &Laneshift, method: &Method, headers: &HeaderMap) 
     let session = Session::load(ls, headers).await?;
     let reading = matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS);
     if session.user_id.is_some() && (reading || crate::verify_csrf(ls, headers, None, &session)) {
+        // A changed password ends the request here: no bearer fallback, as the middleware throws.
+        if !crate::session::sanctum_current(ls, headers, &session).await? {
+            return Ok(Auth::Guest);
+        }
         return Ok(Auth::Session(session));
     }
     if let Some(b) = bearer_token(headers) {

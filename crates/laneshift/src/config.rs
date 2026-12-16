@@ -33,6 +33,9 @@ pub struct SessionCfg {
     /// Written by `export-config` when the app uses `AuthenticateSession`: a logged-in session then counts only
     /// while its `password_hash_web` matches the user's password. No `users`: nobody can be checked.
     pub authenticate_session: bool,
+    /// `config('sanctum.stateful')`, written by `export-config` when Sanctum runs its password check: it then
+    /// applies to requests from these frontends only, in `authenticate` and the `web_api` group.
+    pub sanctum_authenticate_session: Vec<String>,
     pub users: Option<UsersTable>,
     /// Written by `export-config` when the app runs Laravel 13's `PreventRequestForgery`: an unsafe request the
     /// browser marks `Sec-Fetch-Site: same-origin` then needs no token. None: tokens only.
@@ -60,6 +63,7 @@ impl Default for SessionCfg {
             table: "sessions".into(),
             lifetime: 120,
             authenticate_session: false,
+            sanctum_authenticate_session: vec![],
             users: None,
             origin_check: None,
             encrypt: false,
