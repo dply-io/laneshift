@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## v0.2.0 (2026-12-15)
+
+### Added
+
+- Rust: Sanctum token create and revoke, upload limits (size, allowed types), more validation rules (`present`,
+  `filled`, `declined`, `digits_between`, `exists`, `unique`), AES-128 `APP_KEY`, and OTLP tracing over https with
+  headers and a skip list.
+- Docs: a Limits page, a Benchmarks page, and real command output on the Check it works sections.
+- Demo: a shop whose pages are answered by PHP, Rust and Go.
+
+### Fixed
+
+- The proxy sends one `X-Laneshift-Request-Id` (and trace id and lane) when a lane echoes it.
+- Go maintenance mode always lets the health check through, as Rust does.
+- Rust caps the bcrypt cost it will check, as Go does.
+
 ### Removed (breaking): Rails, AdonisJS and "any to any"
 
 laneshift is for Laravel with Rust, Go and PHP lanes. The removed code is kept on the `archive/rails-adonis` branch.
