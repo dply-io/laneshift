@@ -1,7 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-16
 
+**Breaking: PHP 8.2 and Laravel 11 are dropped.** Laneshift now requires PHP 8.3+ and Laravel 12 or 13; Go 1.26.12+.
+
+- Security: `#[PinnedToPhp]` now exports a pin (reason `attribute`), so a broader lane rule or the force-lane header
+  cannot move the action; the generated nginx, Apache, Caddy and Traefik rules honour it and `laneshift:doctor` warns.
+  Re-run `laneshift:export-config` and `laneshift:proxy`.
+- Security: Rust and Go `not_in` check every element of lists and objects and match numerically equal strings (`01` is
+  `1`); Rust `in` compares strings and takes a list only next to an `array` rule. Go `array|in` accepts an object.
+- Security: Rust and Go `exists` / `unique` bind numbers and bools as strings, as Laravel does, so on MySQL and MariaDB
+  `0` or `false` no longer match any non-numeric string.
+- Rust `exists` / `unique` on Postgres read each value as its column's type, so a string id matches an integer column
+  and a number matches a text column.
+- Security: Symfony updated in the composer locks (25 advisories); `golang.org/x/crypto` 0.62.0.
+- `laneshift:dev` starts the proxy once PHP and the lanes accept connections, or after `dev.wait` seconds (60), naming
+  the slow one. The demo's `run.sh` waits the same way.
+- CI adds PHP 8.6 with Laravel 13, and Go 1.27.
 - Generated models decode on `ls.db()` and on SQLite in Rust and Go, and print dates, decimals, booleans and JSON as
   Eloquent does. Field types changed: regenerate, and select `Model::COLUMNS` through `sqlx::Any`.
 - Compose: the `laneshift:install` lanes listen on `HOST`, so the stack gets healthy; the port is published on

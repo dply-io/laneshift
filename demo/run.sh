@@ -117,6 +117,18 @@ start reaper bash -c 'while sleep 5; do [ -n "$(find storage/framework/down -mmi
 start rust env PORT="$RUST_PORT" lanes/rust/target/release/laneshift-demo-rust
 start go env PORT="$GO_PORT" lanes/go/bin/lane-go
 mkdir -p storage/laneshift; : > storage/laneshift/access.jsonl
+# The proxy must not listen before PHP and the lanes do: an on-demand front (Paddock) sends the first visit at once.
+# wait_for SECONDS name:port ...
+wait_for() {
+  local end=$((SECONDS + $1)) s; shift
+  for s in "$@"; do
+    until (: </dev/tcp/127.0.0.1/"${s#*:}") 2>/dev/null; do
+      [ "$SECONDS" -lt "$end" ] || { echo "  still waiting for ${s%:*}; starting the proxy anyway"; break; }
+      sleep 0.2
+    done
+  done
+}
+wait_for 60 "php:$PHP_PORT" ${FPM_PORT:+"fpm:$FPM_PORT"} "rust:$RUST_PORT" "go:$GO_PORT"
 start proxy lanes/bin-laneshift-proxy --listen "127.0.0.1:$PORT" --config "$LANESHIFT_CONFIG" --php "http://127.0.0.1:$PHP_PORT" --access-log "$DEMO/storage/laneshift/access.jsonl"
 
 for i in $(seq 1 40); do curl -fs "http://127.0.0.1:$PORT/__laneshift/health" >/dev/null 2>&1 && break; sleep 0.5; done

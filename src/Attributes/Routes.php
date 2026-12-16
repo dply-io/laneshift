@@ -33,6 +33,27 @@ final class Routes
         return $self;
     }
 
+    /**
+     * The `pins` entries for every #[PinnedToPhp] action, config rules or not. The reason is fixed: the proxy sends
+     * it to the client, so the attribute's own text stays in PHP.
+     *
+     * @return list<array{path:string,methods?:list<string>,reason:string}>
+     */
+    public static function pins(): array
+    {
+        if (! (config('laneshift.attributes') ?? true)) {
+            return [];
+        }
+        $out = [];
+        foreach (self::collect(app('router'), config('laneshift.lanes') ?? [])->pins as $p) {
+            $methods = in_array('GET', $p['methods'], true) ? [...$p['methods'], 'HEAD'] : $p['methods'];
+            $out[$p['path'].'|'.implode(',', $methods)] = array_filter(['path' => $p['path'], 'methods' => $methods, 'reason' => 'attribute']);
+        }
+        ksort($out);
+
+        return array_values($out);
+    }
+
     private function route(Route $route, array $lanes): void
     {
         [$class, $method] = self::action($route);

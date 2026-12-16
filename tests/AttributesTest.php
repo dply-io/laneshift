@@ -86,3 +86,25 @@ it('suggests attribute lines', function () {
     expect(Artisan::call('laneshift:suggest', ['--attributes' => true]))->toBe(0)
         ->and(Artisan::output())->toContain("#[Lane('rust', shadow: true)]")->toContain('Controllers.php:');
 });
+
+it('exports a pin for #[PinnedToPhp], so a broader lane rule cannot move the action', function () {
+    config()->set('laneshift.routes', [['path' => '/shop/*', 'lane' => 'go']]);
+    $pins = json_decode(\Laneshift\ExportExtras::json(RouteMap::fromConfig()), true)['pins'] ?? [];
+    expect($pins)->toContain(['path' => '/shop/products', 'methods' => ['POST'], 'reason' => 'attribute']);
+
+    Artisan::call('laneshift:doctor');
+    expect(Artisan::output())->toContain('#[PinnedToPhp] path /shop/products');
+
+    // the generated static proxies match first, so the pin goes in front of the config rule
+    $nginx = \Laneshift\Proxy\Generator::generate('nginx', RouteMap::fromConfig(), '127.0.0.1:8080');
+    $pin = strpos($nginx, '"~^(POST):/shop/products$" php;');
+    expect($pin)->not->toBeFalse()->and($pin)->toBeLessThan(strpos($nginx, ':/shop/.*$" go;'));
+});
+
+it('pins HEAD with GET, and every method for Route::any', function () {
+    Route::get('pin/get', [ProductController::class, 'store']);
+    Route::any('pin/any', [ProductController::class, 'store']);
+    $pins = array_column(\Laneshift\Attributes\Routes::pins(), null, 'path');
+    expect($pins['/pin/get']['methods'])->toBe(['GET', 'HEAD'])
+        ->and($pins['/pin/any'])->not->toHaveKey('methods');
+});

@@ -179,7 +179,7 @@ class ExportExtras
 
     public static function all(): array
     {
-        return array_filter(['disks' => self::disks() ?: null, 'broadcast' => self::broadcast(), 'console' => self::console(), 'pins' => [...AuthPins::pins(), ...Livewire::pins()] ?: null,
+        return array_filter(['disks' => self::disks() ?: null, 'broadcast' => self::broadcast(), 'console' => self::console(), 'pins' => [...AuthPins::pins(), ...Livewire::pins(), ...Attributes\Routes::pins()] ?: null,
             // the zone timestamps are stored in: lanes need it to read token expiry
             'app' => ['timezone' => (string) config('app.timezone', 'UTC')],
             // what lanes encrypt with when they write (cookie store, session.encrypt)

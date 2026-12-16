@@ -1,6 +1,6 @@
 # Quick start
 
-Requirements: PHP 8.2+, Laravel 11, 12 or 13 (see [compatibility](compatibility.md#a-new-laravel-13-app) for what a new 13 app needs), a `redis`, `database`, `file` or `cookie` session driver, Go (to build the proxy)
+Requirements: PHP 8.3+, Laravel 12 or 13 (PHP 8.6 with Laravel 13 only; see [compatibility](compatibility.md#a-new-laravel-13-app) for what a new 13 app needs), a `redis`, `database`, `file` or `cookie` session driver, Go (to build the proxy)
 and a Rust toolchain if you use a Rust lane.
 
 Limits: see [Limits](/reference/limits).
@@ -58,6 +58,8 @@ One command starts PHP, the lanes you use and the proxy with a single multiplexe
 ```bash
 php artisan laneshift:dev     # exports the config, then runs artisan serve, the lanes and the proxy
 ```
+
+The proxy starts once PHP and the lanes accept connections. After `dev.wait` seconds (60) it starts anyway and says which one is slow.
 
 Or start each piece in its own terminal:
 

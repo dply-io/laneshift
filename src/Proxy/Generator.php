@@ -3,12 +3,13 @@
 namespace Laneshift\Proxy;
 
 use InvalidArgumentException;
+use Laneshift\Attributes\Routes;
 use Laneshift\AuthPins;
 use Laneshift\RouteMap;
 
 /**
- * Static-proxy snippets equivalent to the route map (for people not using laneshift-proxy). Auth paths stay on PHP
- * (AuthPins); other pins are laneshift-proxy only.
+ * Static-proxy snippets equivalent to the route map (for people not using laneshift-proxy). Auth paths (AuthPins)
+ * and #[PinnedToPhp] actions stay on PHP; other pins are laneshift-proxy only.
  *
  * Forwarded and laneshift headers are always overwritten or removed: a client cannot set them. `$httpsHosts` are host
  * names that a TLS front serves, where the lanes must be told `X-Forwarded-Proto: https`.
@@ -45,6 +46,9 @@ class Generator
                 throw new InvalidArgumentException("Invalid host name '$h'");
             }
         }
+        // first match wins: #[PinnedToPhp] goes in front of every lane rule
+        $pins = array_map(fn ($p) => ['lane' => 'php'] + $p, Routes::pins());
+        $map = new RouteMap(['routes' => [...$pins, ...$map->routes()]] + $map->config);
 
         return match ($target) {
             'caddy' => self::caddy($map, $listen, $httpsHosts),

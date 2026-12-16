@@ -561,8 +561,8 @@ func (v *Validator) run(attr string, rs ruleSpec, value any, present bool) bool 
 		b := v.compare(attr, value, p[1:2], 1, func(c int) bool { return c <= 0 })
 		return a && b
 	case "in":
-		if arr, ok := value.([]any); ok && v.hasRule(attr, "array") {
-			for _, e := range arr {
+		if elems, ok := arrayValues(value); ok && v.hasRule(attr, "array") {
+			for _, e := range elems {
 				switch e.(type) {
 				case []any, map[string]any:
 					return false
@@ -579,12 +579,12 @@ func (v *Validator) run(attr string, rs ruleSpec, value any, present bool) bool 
 		}
 		return containsStr(p, phpString(value))
 	case "not_in":
-		elems := []any{value}
-		if arr, ok := value.([]any); ok {
-			elems = arr
+		elems, ok := arrayValues(value)
+		if !ok {
+			elems = []any{value}
 		}
 		for _, e := range elems {
-			if containsStr(p, phpString(e)) {
+			if matchesAny(e, p) {
 				return false
 			}
 		}
@@ -765,6 +765,45 @@ func phpFloat(f float64) string {
 }
 
 var numericRe = regexp.MustCompile(`^[ \t\n\r]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r]*$`)
+
+// phpNumericRe is PHP's is_numeric on a string, which also takes \v and \f around the number.
+var phpNumericRe = regexp.MustCompile(`^[ \t\n\r\x0B\x0C]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\x0B\x0C]*$`)
+
+// arrayValues is the elements of what PHP would see as an array: a JSON list or object.
+func arrayValues(v any) ([]any, bool) {
+	switch x := v.(type) {
+	case []any:
+		return x, true
+	case map[string]any:
+		out := make([]any, 0, len(x))
+		for _, e := range x {
+			out = append(out, e)
+		}
+		return out, true
+	}
+	return nil, false
+}
+
+// matchesAny is Laravel's valueMatchesAnyParameter (not_in): the same string, or both numeric and equal.
+func matchesAny(v any, params []string) bool {
+	if _, ok := arrayValues(v); ok {
+		return false
+	}
+	s := phpString(v)
+	for _, p := range params {
+		if s == p {
+			return true
+		}
+		if phpNumericRe.MatchString(s) && phpNumericRe.MatchString(p) {
+			a, _ := strconv.ParseFloat(strings.TrimSpace(s), 64)
+			b, _ := strconv.ParseFloat(strings.TrimSpace(p), 64)
+			if a == b {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 // vIsNumeric is Laravel's vIsNumeric(): is_numeric without the \x0B \x0C quirk.
 func vIsNumeric(v any) bool {

@@ -53,6 +53,8 @@ return [
             'go' => ['command' => 'go run .', 'cwd' => base_path('lanes/go')],
         ],
         'proxy' => ['command' => 'laneshift-proxy -config {config} -listen {listen} -php {php}', 'cwd' => base_path()],
+        // seconds the proxy waits for PHP and the lanes to accept connections before it starts anyway
+        'wait' => 60,
     ],
 
     // Feature flags shared with the lanes live in this Laravel cache store (null = default); must be Redis for lanes to see them.

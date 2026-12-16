@@ -19,8 +19,12 @@ jobs:
       fail-fast: false
       matrix:
         # testbench 10 = Laravel 12, 11 = Laravel 13. PHP 8.2 and Laravel 11 are not here: Pest 4 and testbench 10+ cannot install on them.
-        php: ['8.3', '8.4', '8.5']
+        php: ['8.3', '8.4', '8.5', '8.6']
         testbench: ['^10.14', '^11.0']
+        exclude:
+          # PHP 8.6 is supported with Laravel 13 only
+          - php: '8.6'
+            testbench: '^10.14'
     services:
       redis:
         image: redis:7
@@ -31,20 +35,25 @@ jobs:
         with: { php-version: '${{ matrix.php }}', extensions: redis, coverage: none }
       - uses: actions/setup-go@v7
         with: { go-version: '${{ env.GO_VERSION }}', check-latest: true, cache-dependency-path: go/go.sum }
-      - run: composer update --no-interaction --no-progress --with "orchestra/testbench:${{ matrix.testbench }}"
+      # Pest's runner (paratest) does not declare PHP 8.6 yet, so that job ignores PHP upper limits.
+      - run: composer update --no-interaction --no-progress --with "orchestra/testbench:${{ matrix.testbench }}" ${{ matrix.php == '8.6' && '--ignore-platform-req=php+' || '' }}
       - run: vendor/bin/pest
         env:
           LANESHIFT_TEST_REDIS: '127.0.0.1:6379'
 
   go:
-    name: Go (go/ and proxy/)
+    name: Go ${{ matrix.go }} (go/ and proxy/)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ['1.26.x', '1.27.x']
     steps:
       - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with: { php-version: '8.4', extensions: redis, coverage: none }
       - uses: actions/setup-go@v7
-        with: { go-version: '${{ env.GO_VERSION }}', check-latest: true, cache-dependency-path: go/go.sum }
+        with: { go-version: '${{ matrix.go }}', check-latest: true, cache-dependency-path: go/go.sum }
       - run: sudo apt-get update && sudo apt-get install -y redis-server
       # real Laravel for the cross-language tests; without these they skip
       - run: composer install --no-interaction --no-progress --working-dir=go/testdata
