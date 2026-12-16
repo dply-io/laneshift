@@ -91,7 +91,7 @@ class MiddlewareCommand extends Command
             }
         }
         $fallback = $map->fallbackLane();
-        $pins = Livewire::pins();
+        $pins = [...AuthPins::pins(), ...Livewire::pins()]; // once: each call walks every route
 
         foreach ($router->getRoutes()->getRoutes() as $route) {
             $byRule = [];
@@ -131,12 +131,12 @@ class MiddlewareCommand extends Command
     }
 
     /** Auth and Livewire paths stay on PHP whatever the map says, so their middleware still runs. */
-    private static function pinned(string $path, string $method, array $livewire): bool
+    private static function pinned(string $path, string $method, array $pins): bool
     {
         if (preg_match('#^(?:'.AuthPins::PATTERN.')$#i', $path)) {
             return true;
         }
-        foreach ([...AuthPins::pins(), ...$livewire] as $pin) {
+        foreach ($pins as $pin) {
             $pin = is_array($pin) ? $pin : ['path' => $pin];
             if (preg_match(RouteMap::regex($pin['path']), $path)
                 && (empty($pin['methods']) || in_array($method, array_map('strtoupper', $pin['methods']), true))) {
@@ -210,8 +210,14 @@ class MiddlewareCommand extends Command
 
     private static function bindsModels(?Route $route): bool
     {
+        if (! $route) {
+            return false;
+        }
         try {
-            return $route && $route->signatureParameters(['subClass' => UrlRoutable::class]) !== [];
+            // type-hinted models and enums, plus Route::model() / Route::bind() by name
+            return $route->signatureParameters(['subClass' => UrlRoutable::class]) !== []
+                || $route->signatureParameters(['backedEnum' => true]) !== []
+                || array_filter($route->parameterNames(), fn ($name) => app('router')->getBindingCallback($name) !== null) !== [];
         } catch (\Throwable) {
             return true; // cannot tell
         }

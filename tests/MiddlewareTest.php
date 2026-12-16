@@ -37,7 +37,15 @@ it('marks what helpers and the proxy cover, and skips PHP and pinned routes', fu
     $this->artisan('laneshift:middleware --fail-on-uncovered')->assertSuccessful();
 });
 
+it('sees explicit route bindings', function () {
+    Route::bind('thing', fn ($v) => $v);
+    Route::middleware(Illuminate\Routing\Middleware\SubstituteBindings::class)->get('/export/{thing}', fn () => 1);
+
+    expect(middlewareStatuses()['GET /export/{thing}'][Illuminate\Routing\Middleware\SubstituteBindings::class])->toBe('NOT COVERED');
+});
+
 it('warns about uncovered middleware, fails CI, and lets the app list what its lane handles', function () {
+    Illuminate\Support\Facades\Http::fake(); // doctor must not call a running lane
     Route::middleware(['can:see-reports', 'verified'])->get('/search', fn () => 1);
 
     expect(MiddlewareCommand::uncovered(app(Laneshift\RouteMap::class)))->toBe(2);
