@@ -65,6 +65,7 @@ type Route struct {
 	Pinned  string     // non-empty: why this route is on php (a pin, or a `pinned` rule)
 	Guarded bool       // matched a pin (pins.go): not even the forced lane moves it
 	Limit   *RateLimit // nil = inherit RateLimitDefault
+	Also    *RateLimit // second bucket a dirty path must pass too (pins.go match)
 	Canary  *Canary    // ARCHITECTURE.md §21
 	Cache   *CacheCfg  // ARCHITECTURE.md §22
 	Key     string     // md5("<METHODS>|<path>"): canary state key and metrics id
