@@ -104,7 +104,8 @@ func TestConsoleTokenMode(t *testing.T) {
 	if r, _ := get(t, u+"/__laneshift/stats", "Authorization", "Bearer s3cret"); r.StatusCode != 200 {
 		t.Errorf("bearer = %d", r.StatusCode)
 	}
-	if r, _ := get(t, u+"/__laneshift/console?token=s3cret"); r.StatusCode != 200 {
+	// with a token the page must leave no link to the stats: a new tab cannot send the header
+	if r, page := get(t, u+"/__laneshift/console?token=s3cret"); r.StatusCode != 200 || !strings.Contains(page, "removeAttribute('href')") {
 		t.Errorf("page ?token = %d", r.StatusCode)
 	}
 	if r, _ := get(t, u+"/__laneshift/stats?token=s3cret"); r.StatusCode != 401 {
