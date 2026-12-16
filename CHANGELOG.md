@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## v0.3.0 (2026-12-15)
+
+**Upgrading:** re-run `php artisan laneshift:export-config` (it now writes `app.timezone`) and redeploy the proxy and
+lanes together. Rust apps using `throttle` must serve with `into_make_service_with_connect_info::<SocketAddr>()`.
+Read the **Behaviour change** lines under Security.
+
+### Added
+
+- `laneshift:proxy apache`, and `scripts/servers.mjs` to run Caddy, nginx, Traefik and Apache in Docker against the demo.
+
+### Fixed
+
+- Generated Caddy, nginx and Traefik configs: client forwarding headers no longer reach lanes, responses carry
+  `X-Laneshift-Lane`, Caddy keeps route order, Traefik defines the PHP lane, nginx passes websockets.
+
 ### Performance
 
 - The proxy reuses its response copy buffers, and the access log is flushed every 100 ms (and on shutdown, which now
