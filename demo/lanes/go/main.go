@@ -49,20 +49,9 @@ func (a *app) products(ctx context.Context, where string, args ...any) ([]models
 	var out []models.Product
 	for rows.Next() {
 		var p models.Product
-		var tags string
-		var price any
-		if err := rows.Scan(&p.ID, &p.Name, &p.Slug, &p.Description, &price, &p.Stock, &p.Featured, &tags, &p.ReleasedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Slug, &p.Description, &p.Price, &p.Stock, &p.Featured, &p.Tags, &p.ReleasedAt); err != nil {
 			return nil, err
 		}
-		switch v := price.(type) {
-		case string:
-			p.Price = v
-		case float64:
-			p.Price = strconv.FormatFloat(v, 'f', 2, 64)
-		case int64:
-			p.Price = strconv.FormatInt(v, 10) + ".00"
-		}
-		p.Tags = json.RawMessage(tags)
 		out = append(out, p)
 	}
 	return out, rows.Err()
@@ -373,7 +362,7 @@ func (a *app) exportCSV(w http.ResponseWriter, r *http.Request) {
 	c := csv.NewWriter(w)
 	c.Write([]string{"id", "name", "slug", "price", "stock", "featured", "tags", "released"})
 	for _, p := range ps {
-		c.Write([]string{strconv.FormatInt(p.ID, 10), p.Name, p.Slug, p.Price, strconv.FormatInt(p.Stock, 10), strconv.FormatBool(p.Featured), joinTags(p.Tags), p.ReleasedAt.Format("2006-01-02")})
+		c.Write([]string{strconv.FormatInt(p.ID, 10), p.Name, p.Slug, string(p.Price), strconv.FormatInt(p.Stock, 10), strconv.FormatBool(p.Featured), joinTags(json.RawMessage(p.Tags)), p.ReleasedAt.Format("2006-01-02")})
 	}
 	c.Flush()
 }

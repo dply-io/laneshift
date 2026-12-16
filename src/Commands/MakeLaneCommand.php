@@ -50,7 +50,8 @@ class MakeLaneCommand extends Command
             '__NAME__' => $name, '__SLUG__' => $name, '__ROUTE__' => $route, '__PREFIX__' => rtrim($route, '*'),
             '__MODELS_MOD__' => $classes && $kind === 'rust' ? 'mod models;' : '',
             '__MODELS_DEPS__' => $classes && $kind === 'rust'
-                ? "serde = { version = \"1\", features = [\"derive\"] }\nchrono = { version = \"0.4\", features = [\"serde\"] }\nsqlx = { version = \"0.8\", default-features = false, features = [\"derive\", \"chrono\", \"json\"] }"
+                ? "serde = { version = \"1\", features = [\"derive\"] }\nchrono = \"0.4\"\nsqlx = { version = \"0.8\", default-features = false, features = [\"derive\"] }"
+                    .(in_array(config('app.timezone'), ['', 'UTC', null], true) ? '' : "\nchrono-tz = \"0.10\"")
                 : '',
         ];
         $stubs = dirname(__DIR__, 2).'/stubs/lane/'.$kind;

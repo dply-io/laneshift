@@ -40,7 +40,7 @@ ENTRYPOINT ["/laneshift-proxy"]
 
 export function generate(lanes: Lanes, localProxy: boolean, listen = '0.0.0.0:8080'): Record<string, string> {
   const files: Record<string, string> = { 'docker/php.Dockerfile': php(), 'docker/proxy.Dockerfile': proxy(localProxy) }
-  const env = '      LANESHIFT_CONFIG: /laravel/storage/laneshift/config.json\n      LANESHIFT_DOWN_FILE: /laravel/storage/framework/down\n      REDIS_URL: redis://redis:6379/0\n      HOST: 0.0.0.0\n'
+  const env = '      LANESHIFT_CONFIG: /laravel/storage/laneshift/config.json\n      LANESHIFT_DOWN_FILE: /laravel/storage/framework/down\n      REDIS_URL: redis://redis:6379/0\n      HOST: 0.0.0.0\n      APP_KEY: "${APP_KEY:-}"\n      DATABASE_URL: "${DATABASE_URL:-}"\n'
   let svc = ''
   const urls = ['      LANESHIFT_PHP_URL: http://php:8000']
   for (const [kind, l] of Object.entries(lanes)) {
@@ -70,7 +70,7 @@ ${u}    command: sh -c "php artisan laneshift:export-config && php artisan serve
 ${svc}  proxy:
     build: {context: ., dockerfile: docker/proxy.Dockerfile}
     command: ["-config", "/laravel/storage/laneshift/config.json", "-listen", "${listen}", "-php", "http://php:8000"]
-    ports: ["8080:8080"]
+    ports: ["127.0.0.1:\${LANESHIFT_PORT:-8080}:8080"]
     environment:
       REDIS_URL: redis://redis:6379/0
     volumes: ["./storage:/laravel/storage:ro"]

@@ -199,7 +199,7 @@ Verified from a clean clone on macOS 27 (arm64) with PHP 8.5, Go 1.26.4, Rust 1.
 
 ## Add it to your app
 
-**Needs:** Laravel 11, 12 or 13. On a new Laravel 13 app, lanes that read sessions need [two settings changed](docs/compatibility.md#sessions-on-a-new-laravel-13-app). Install it from [Packagist](https://packagist.org/packages/dply-io/laneshift):
+**Needs:** Laravel 11, 12 or 13. On a new Laravel 13 app, lanes that read sessions need [`laneshift:export-config` run first](docs/compatibility.md#a-new-laravel-13-app). Install it from [Packagist](https://packagist.org/packages/dply-io/laneshift):
 
 ```bash
 composer require dply-io/laneshift

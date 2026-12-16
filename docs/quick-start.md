@@ -29,6 +29,8 @@ Install the package:
 composer require dply-io/laneshift
 php artisan laneshift:install
 (cd vendor/dply-io/laneshift/proxy && go build -o ~/.local/bin/laneshift-proxy .)   # any directory on your PATH
+# or without vendor/: `go install` names the binary `proxy`, so rename it
+#   go install github.com/dply-io/laneshift/proxy@latest && mv "$(go env GOPATH)/bin/proxy" "$(go env GOPATH)/bin/laneshift-proxy"
 ```
 
 `laneshift:install` writes `config/laneshift.php` and scaffolds `lanes/rust` and `lanes/go`. Export the route

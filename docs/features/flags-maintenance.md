@@ -175,6 +175,13 @@ func checkout(cache *laneshift.Cache) http.Handler {
 }
 ```
 
+With the Rust crate (not a `make:lane` project, which has `laneshift::flag_enabled`):
+
+```rust
+let on = ls.flags()?.active("new-checkout").await?;             // as a guest
+let on = ls.flags()?.active_for("new-checkout", 42).await?;     // as user 42
+```
+
 ::: warning Other gotchas
 - The cache prefix must match. Lanes read `<redis connection prefix><cache.prefix>laneshift:feature:<name>`; see the prefix note in [rate limiting](/features/rate-limit#at-the-edge-in-the-proxy).
 - Guests are only ever on at 100%. Percentage rollouts need a user id.

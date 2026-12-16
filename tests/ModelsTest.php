@@ -24,12 +24,12 @@ it('writes rust and go structs per contract', function () {
     $rs = file_get_contents(storage_path('laneshift/out/models.rs'));
     $go = file_get_contents(storage_path('laneshift/out/models.go'));
     expect($rs)->toContain('pub struct Post')->toContain('pub id: i64,')->toContain('pub user_id: Option<i64>,')
-        ->toContain('pub r#type: String,')->toContain('pub active: bool,')->toContain('pub meta: Option<serde_json::Value>,')
-        ->toContain('pub price: String,')->toContain('pub published_at: Option<DateTime<Utc>>,')->toContain('pub score: Option<f64>,')
-        ->toContain("#[serde(skip_serializing)]\n    pub secret")->toContain('pub created_at: Option<DateTime<Utc>>,')
+        ->toContain('pub r#type: String,')->toContain('pub active: Bool,')->toContain('pub meta: Option<Json>,')
+        ->toContain('pub price: Decimal<2>,')->toContain('pub published_at: Option<DateTime>,')->toContain('pub score: Option<f64>,')
+        ->toContain("#[serde(skip_serializing)]\n    pub secret")->toContain('pub created_at: Option<DateTime>,')
         ->toContain('TABLE: &\'static str = "posts"');
     expect($go)->toContain('ID')->toMatch('/ID\s+int64\s+`db:"id" json:"id"`/')->toContain('*int64')->toContain('`db:"meta" json:"meta"`')
-        ->toContain('json.RawMessage')->toContain('time.Time')->toContain('json:"-"')->toContain('UserID')
+        ->toContain('*DateTime')->toMatch('/Meta\s+JSON\s/')->toContain('json:"-"')->toContain('UserID')
         ->toContain('TableName() string { return "posts" }')->toContain('package models');
 });
 

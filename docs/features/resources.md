@@ -54,7 +54,7 @@ Page through the products and compare the three paginators.
 
 :::: details How it matches Laravel
 
-A lane can answer in the JSON that a Laravel `JsonResource` and the three paginators produce, without Eloquent. You hand over the rows and the total, and get `data`, `links` and `meta` key for key as Laravel 12 sends them, including the `...` page window. You care because a client cannot tell whether Laravel or a lane answered.
+A lane can answer in the JSON that a Laravel `JsonResource` and the three paginators produce, without Eloquent. You hand over the rows and the total, and get `data`, `links` and `meta` key for key as Laravel 12 sends them, including the `...` page window. You care because a client cannot tell whether Laravel or a lane answered. The rows are yours: use the [generated models](/features/models) so that dates and decimals print as Eloquent prints them.
 
 ### Wrap and paginate
 

@@ -40,6 +40,8 @@ argon2 = "0.5"
 regex = "1"
 
 [dev-dependencies]
+# generated models derive sqlx::FromRow (tests/models.rs)
+sqlx = { version = "0.8", default-features = false, features = ["derive"] }
 criterion = { version = "0.5", default-features = false, features = ["async_tokio", "cargo_bench_support"] }
 tower = { version = "0.5", features = ["util"] }
 serde_json = { version = "1", features = ["preserve_order"] }
