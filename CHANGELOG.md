@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - 2026-12-16
 
 - **Breaking, security (Rust):** `authenticate` now takes the request method: `ls.authenticate(&method, &headers)`.
   It accepted the session cookie on any method without a CSRF check. On anything but `GET`, `HEAD` and `OPTIONS` the

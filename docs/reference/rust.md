@@ -4,7 +4,7 @@ Crate [`laneshift`](https://crates.io/crates/laneshift) (`crates/laneshift`). Tu
 
 ```toml
 [dependencies]
-laneshift = { version = "0.4", features = ["axum"] }
+laneshift = { version = "0.5", features = ["axum"] }
 ```
 
 Everything hangs off one cheap-to-clone handle:
