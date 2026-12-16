@@ -18,7 +18,7 @@ session, auth, CSRF, cache, locks and queue (see `ARCHITECTURE.md` §3, §6, §7
 | maintenance + flags (§18) | `Maintenance{File, Cache}.Middleware`; `Features.Get/Set/Delete/Enabled/Require`, `Bucket` |
 
 Sessions: Laravel encrypted cookies (AES-CBC/GCM, `APP_KEY`, `APP_PREVIOUS_KEYS`, HMAC cookie-name
-prefix), `redis` and `database` stores, PHP-`serialize` and `json` session serialization.
+prefix), `redis`, `database`, `file` (shared filesystem needed) and `cookie` stores, PHP-`serialize` and `json` session serialization.
 Config falls back to the same env vars as Laravel (`APP_KEY`, `APP_NAME`, `SESSION_DRIVER`, `SESSION_COOKIE`,
 `CACHE_PREFIX`, `REDIS_*`, `LANESHIFT_CONFIG`). Optional `app/redis/session/cache/queue` sections in
 `config.json` override them.

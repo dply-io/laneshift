@@ -53,7 +53,7 @@ curl -si http://127.0.0.1:8080/users | grep -iE 'x-laneshift-lane|data-page'
 The lane is `rust` or `go`, and the page data is in the HTML. Then click to it in your app: it loads like any other Inertia page.
 
 ::: warning Common mistakes
-- **Flash or errors do not stick on a lane** — session writes need the Redis session driver. With `database` they return an error. [Session, flash and errors](#session-flash-and-errors)
+- **Flash or errors do not stick on a lane** — session writes need the `redis`, `file` or `cookie` driver. With `database` they return an error. With `cookie`, use the calls that take the response. [Session, flash and errors](#session-flash-and-errors)
 - **No server-side rendering in Rust** — `render` never calls the SSR server. Use `render_ssr`. [Server-side rendering](#server-side-rendering)
 - **A setting from `config/inertia.php` has no effect** — lanes do not read that file. Set the same value in `InertiaConfig`. [Settings](#settings)
 :::
@@ -181,7 +181,7 @@ Lanes do not read `config/inertia.php`. Set these to match it:
 
 **Big integers.** Integers outside `±9007199254740991` in props and flash data become `{"$bigint": "..."}`, and the page says `preserveBigIntegers: true`. For one response use `req.preserve_big_integers` (Rust) or `req.PreserveBigIntegers` (Go).
 
-**Previous URL.** An Inertia `GET` sent with `X-Requested-With: XMLHttpRequest`, not a prefetch and not a partial reload, is stored as the session's `_previous.url`, so `back()` in PHP returns there. It is written by `commit` (Rust) or `Send`/`Commit` (Go) and needs the Redis session driver. Set `route_name` / `RouteName` to store `_previous.route` too. Lanes do not store the previous URL for full page loads, which Laravel's session middleware does.
+**Previous URL.** An Inertia `GET` sent with `X-Requested-With: XMLHttpRequest`, not a prefetch and not a partial reload, is stored as the session's `_previous.url`, so `back()` in PHP returns there. It is written by `commit` (Rust) or `Send`/`Commit` (Go) and needs a `redis`, `file` or `cookie` session driver (with `cookie`: `commit_to` in Rust). Set `route_name` / `RouteName` to store `_previous.route` too. Lanes do not store the previous URL for full page loads, which Laravel's session middleware does.
 
 ### Version
 
@@ -201,7 +201,8 @@ The page `version` and the `X-Inertia-Version` comparison use one string:
 
 - `errors` is a PHP `ViewErrorBag`. The shared prop is `{}` when absent. The `default` bag becomes `field: first message` (arrays with `with_all_errors`). With `X-Inertia-Error-Bag: createUser` and a `default` bag it is `{createUser: {...}}`. With only named bags it is a `{bag: {...}}` map of all of them.
 - `flash` and `clearHistory` are pulled from the session when a page is rendered. Redirects, location responses and a version-mismatch `409` put them back, so the next page still shows them.
-- `SessionState::flash` writes `errors`, `_old_input` and `inertia.flash_data` and lists them in `_flash.new`. **Writes need the Redis session driver.** With the database driver reads work and writes return an error.
+- `SessionState::write_flash` (Go `WriteFlash`) writes `errors`, `_old_input` and `inertia.flash_data` and lists them in `_flash.old`. **Writes need the `redis`, `file` or `cookie` session driver.** With the database driver reads work and writes return an error.
+- The `cookie` driver keeps the session in the browser, so changes go on the response. In Rust use `flash_to(&ls, &session, &mut res)` and end with `commit_to(&ls, &session, &mut res)` on every response built after `SessionState::read`. In Go use `st.WriteFlash(ctx, sessions, resp, flash)` and `st.Commit` (which `Inertia.Send` already calls). These also work with `redis` and `file`.
 - The payload is rewritten in the format it was read in (PHP or JSON, wrapped or not). `errors` is written as a `ViewErrorBag` in a PHP session and as `{bag: {format, messages}}` in a JSON one, in both lanes. Other objects in a PHP session keep their private and protected markers when the payload is rewritten.
 
 ### Full examples

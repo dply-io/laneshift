@@ -69,8 +69,17 @@ function sanctumBoot(array $cmd, $container) {
     }
 }
 
+require __DIR__ . '/../../tests/Fixtures/session_stores.php';
+function ssRedis(array $a, $container) { return $a['driver'] === 'redis' ? new CacheBasedSessionHandler(cacheRepo($a, $container), 120) : null; }
+
 $out = [];
 switch ($cmd['op']) {
+case 'store_write':
+    $out = ss_write($cmd, ssRedis($cmd, $container));
+    break;
+case 'store_read':
+    $out = ss_read($cmd, ssRedis($cmd, $container));
+    break;
 case 'make_session':
     $key = keyOf($cmd['app_key']);
     $enc = new Encrypter($key, 'AES-256-CBC');

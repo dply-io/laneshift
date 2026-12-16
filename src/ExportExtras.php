@@ -63,7 +63,28 @@ class ExportExtras
             'table' => (string) config('session.table', 'sessions'),
             'lifetime' => (int) config('session.lifetime', 120),
             'serialization' => (string) config('session.serialization', 'php'),
-        ] + self::passwordCheck();
+            'encrypt' => (bool) config('session.encrypt'),
+        ] + self::store() + self::passwordCheck();
+    }
+
+    /** What only the file or the cookie session store needs. */
+    private static function store(): array
+    {
+        return match (config('session.driver')) {
+            'file' => [
+                'files' => (string) config('session.files'),
+                'lottery' => array_map('intval', array_values((array) config('session.lottery', [2, 100]))),
+            ],
+            // as CookieServiceProvider sets up the jar the cookie store writes through
+            'cookie' => [
+                'path' => (string) config('session.path', '/'),
+                'domain' => config('session.domain'),
+                'secure' => is_bool($secure = config('session.secure')) ? $secure : null,
+                'same_site' => config('session.same_site'),
+                'expire_on_close' => (bool) config('session.expire_on_close'),
+            ],
+            default => [],
+        };
     }
 
     /**
@@ -161,6 +182,8 @@ class ExportExtras
         return array_filter(['disks' => self::disks() ?: null, 'broadcast' => self::broadcast(), 'console' => self::console(), 'pins' => [...AuthPins::pins(), ...Livewire::pins()] ?: null,
             // the zone timestamps are stored in: lanes need it to read token expiry
             'app' => ['timezone' => (string) config('app.timezone', 'UTC')],
+            // what lanes encrypt with when they write (cookie store, session.encrypt)
+            'cipher' => (string) config('app.cipher', 'AES-256-CBC'),
             'session' => self::session(), 'redis' => self::redis() ?: null, 'cache' => self::cache()]);
     }
 }

@@ -2,9 +2,14 @@
 //! `inertia.clear_history`, `inertia.preserve_fragment` (note the dot keys are nested arrays in the payload,
 //! exactly as `Arr::set` stores them), and Laravel's flash aging (`_flash.old` / `_flash.new`).
 use super::InertiaResponse;
-use crate::{php, session::decode_payload, Error, Laneshift, Result, Session, Value};
-use http::HeaderMap;
+use crate::{
+    php,
+    session::{file_path, open, read_fresh, session_set_cookie},
+    Error, Laneshift, Result, Session, Value,
+};
+use http::{header::SET_COOKIE, HeaderMap, HeaderValue};
 use serde_json::{Map, Value as J};
+use std::io::{Seek, Write};
 
 /// `bag name -> field -> messages` in PHP order (a `ViewErrorBag`).
 pub type ErrorBags = Vec<(String, Vec<(String, Vec<String>)>)>;
@@ -121,26 +126,21 @@ impl SessionState {
         st
     }
 
-    /// Load the session, extract the state, then age flash data as the end of this request would
-    /// (Redis driver; other drivers are read-only and are not aged).
+    /// Load the session, extract the state, then age flash data as the end of this request would (redis and file
+    /// stores; the database store is read-only and is not aged). With the cookie store the aged data is only held
+    /// on the returned `Session`: [`Self::commit_to`] puts it on the response.
     pub async fn read(ls: &Laneshift, headers: &HeaderMap) -> Result<(Session, SessionState)> {
         let s = Session::load(ls, headers).await?;
         let st = Self::from_session(&s);
-        if s.exists && matches!(ls.config().session.driver.as_str(), "redis" | "cache") {
-            update(ls, &s.id, |a| {
-                let flash = find(a, "_flash").and_then(|f| if let Value::Array(f) = f { Some(f.clone()) } else { None });
-                let Some(f) = flash else { return false };
-                let (old, new) = (str_list(find(&f, "old")), str_list(find(&f, "new")));
-                if old.is_empty() && new.is_empty() {
-                    return false;
+        // the store is only touched (and a session file only locked for writing) when there is flash to age
+        if let Value::Array(mut a) = s.data.clone() {
+            if age(&mut a) {
+                match ls.config().session.driver.as_str() {
+                    "redis" | "cache" | "file" => update(ls, &s.id, age).await?,
+                    "cookie" => *s.pending.lock().unwrap() = Some(a),
+                    _ => {}
                 }
-                for k in &old {
-                    dot_forget(a, k);
-                }
-                set(a, "_flash", Value::Array(vec![(Value::str("old"), list(&new)), (Value::str("new"), list(&[]))]));
-                true
-            })
-            .await?;
+            }
         }
         Ok((s, st))
     }
@@ -155,33 +155,48 @@ impl SessionState {
         if self.is_empty() {
             return Ok(());
         }
-        update(ls, session_id, |a| {
-            let mut keys = vec![];
-            if !self.errors.is_empty() {
-                set(a, "errors", view_error_bag(&self.errors));
-                keys.push("errors".to_string());
+        update(ls, session_id, |a| self.apply(a)).await
+    }
+
+    /// Put `errors`, `_old_input` and `inertia.flash_data` into the session data and list them in `_flash.old`.
+    fn apply(&self, a: &mut Arr) -> bool {
+        let mut keys = vec![];
+        if !self.errors.is_empty() {
+            set(a, "errors", view_error_bag(&self.errors));
+            keys.push("errors".to_string());
+        }
+        if !self.old.is_empty() {
+            set(a, "_old_input", (&J::Object(self.old.clone())).into());
+            keys.push("_old_input".into());
+        }
+        if !self.flash.is_empty() {
+            let mut merged = json_obj(dot_get(a, "inertia.flash_data"));
+            merged.extend(self.flash.clone());
+            dot_set(a, "inertia.flash_data", (&J::Object(merged)).into());
+            keys.push("inertia.flash_data".into());
+        }
+        let f = find(a, "_flash").and_then(|f| if let Value::Array(f) = f { Some(f.clone()) } else { None }).unwrap_or_default();
+        let mut old = str_list(find(&f, "old"));
+        for k in keys {
+            if !old.contains(&k) {
+                old.push(k);
             }
-            if !self.old.is_empty() {
-                set(a, "_old_input", (&J::Object(self.old.clone())).into());
-                keys.push("_old_input".into());
-            }
-            if !self.flash.is_empty() {
-                let mut merged = json_obj(dot_get(a, "inertia.flash_data"));
-                merged.extend(self.flash.clone());
-                dot_set(a, "inertia.flash_data", (&J::Object(merged)).into());
-                keys.push("inertia.flash_data".into());
-            }
-            let f = find(a, "_flash").and_then(|f| if let Value::Array(f) = f { Some(f.clone()) } else { None }).unwrap_or_default();
-            let mut old = str_list(find(&f, "old"));
-            for k in keys {
-                if !old.contains(&k) {
-                    old.push(k);
-                }
-            }
-            set(a, "_flash", Value::Array(vec![(Value::str("old"), list(&old)), (Value::str("new"), list(&str_list(find(&f, "new"))))]));
-            true
+        }
+        set(a, "_flash", Value::Array(vec![(Value::str("old"), list(&old)), (Value::str("new"), list(&str_list(find(&f, "new"))))]));
+        true
+    }
+
+    /// [`Self::write_flash`] for every store that can be written: the cookie store puts it on `resp`.
+    pub async fn flash_to(&self, ls: &Laneshift, session: &Session, resp: &mut InertiaResponse) -> Result<()> {
+        if ls.config().session.driver != "cookie" {
+            return self.write_flash(ls, &session.id).await;
+        }
+        if self.is_empty() {
+            return Ok(());
+        }
+        put_cookie(ls, session, resp, |a| {
+            self.apply(a);
         })
-        .await
     }
 
     /// After `Inertia::finish`: re-flash what this request consumed when the response asks for it, and drop the
@@ -190,24 +205,36 @@ impl SessionState {
         if resp.reflash {
             self.write_flash(ls, session_id).await?;
         }
-        if let Some((url, route)) = &resp.previous_url {
-            update(ls, session_id, |a| {
-                dot_set(a, "_previous.url", Value::str(url));
-                dot_set(a, "_previous.route", route.as_deref().map_or(Value::Null, Value::str));
-                true
-            })
-            .await?;
+        if let Some(previous) = &resp.previous_url {
+            update(ls, session_id, |a| set_previous(a, previous)).await?;
         }
         if !resp.forget.is_empty() {
-            update(ls, session_id, |a| {
-                for k in &resp.forget {
-                    dot_forget(a, k);
-                }
-                true
-            })
-            .await?;
+            update(ls, session_id, |a| forget(a, &resp.forget)).await?;
         }
         Ok(())
+    }
+
+    /// [`Self::commit`] for every store that can be written: the cookie store puts the result (aging included)
+    /// on `resp`. Call it on every response built after [`Self::read`].
+    pub async fn commit_to(&self, ls: &Laneshift, session: &Session, resp: &mut InertiaResponse) -> Result<()> {
+        if ls.config().session.driver != "cookie" {
+            return self.commit(ls, &session.id, resp).await;
+        }
+        let untouched = session.pending.lock().unwrap().is_none();
+        let reflash = resp.reflash && !self.is_empty();
+        if !session.exists || (untouched && !reflash && resp.forget.is_empty() && resp.previous_url.is_none()) {
+            return Ok(());
+        }
+        let (keys, previous) = (resp.forget.clone(), resp.previous_url.clone());
+        put_cookie(ls, session, resp, |a| {
+            if reflash {
+                self.apply(a);
+            }
+            if let Some(previous) = &previous {
+                set_previous(a, previous);
+            }
+            forget(a, &keys);
+        })
     }
 
     /// Put `inertia.clear_history` (what `Inertia::clearHistory()` does).
@@ -218,6 +245,61 @@ impl SessionState {
         })
         .await
     }
+
+    /// [`Self::set_clear_history`] for every store that can be written.
+    pub async fn clear_history_to(ls: &Laneshift, session: &Session, resp: &mut InertiaResponse) -> Result<()> {
+        if ls.config().session.driver != "cookie" {
+            return Self::set_clear_history(ls, &session.id).await;
+        }
+        put_cookie(ls, session, resp, |a| dot_set(a, "inertia.clear_history", Value::Bool(true)))
+    }
+}
+
+/// Laravel's `ageFlashData`, when there is something to age.
+fn age(a: &mut Arr) -> bool {
+    let Some(Value::Array(f)) = find(a, "_flash") else { return false };
+    let (old, new) = (str_list(find(f, "old")), str_list(find(f, "new")));
+    if old.is_empty() && new.is_empty() {
+        return false;
+    }
+    for k in &old {
+        dot_forget(a, k);
+    }
+    set(a, "_flash", Value::Array(vec![(Value::str("old"), list(&new)), (Value::str("new"), list(&[]))]));
+    true
+}
+
+/// `_previous.url` / `_previous.route`, as `StartSession::storeCurrentUrl` leaves them.
+fn set_previous(a: &mut Arr, (url, route): &(String, Option<String>)) -> bool {
+    dot_set(a, "_previous.url", Value::str(url));
+    dot_set(a, "_previous.route", route.as_deref().map_or(Value::Null, Value::str));
+    true
+}
+
+fn forget(a: &mut Arr, keys: &[&str]) -> bool {
+    for k in keys {
+        dot_forget(a, k);
+    }
+    true
+}
+
+/// Cookie store: change this request's copy of the data and (re)write its one `Set-Cookie` on `resp`.
+fn put_cookie(ls: &Laneshift, session: &Session, resp: &mut InertiaResponse, f: impl FnOnce(&mut Arr)) -> Result<()> {
+    if !session.exists {
+        return Err(Error::Config("no session to write".into()));
+    }
+    let mut pending = session.pending.lock().unwrap();
+    let a = pending.get_or_insert_with(|| if let Value::Array(a) = &session.data { a.clone() } else { vec![] });
+    f(a);
+    let payload = seal(ls, Value::Array(a.clone()), false, session.json)?;
+    let header = HeaderValue::from_str(&session_set_cookie(ls, session, payload)?).map_err(|e| Error::Config(format!("session cookie: {e}")))?;
+    let ours = format!("{}=", session.id);
+    let others: Vec<_> = resp.headers.get_all(SET_COOKIE).iter().filter(|v| !v.as_bytes().starts_with(ours.as_bytes())).cloned().collect();
+    resp.headers.remove(SET_COOKIE);
+    for v in others.into_iter().chain([header]) {
+        resp.headers.append(SET_COOKIE, v);
+    }
+    Ok(())
 }
 
 fn view_error_bag(e: &ErrorBags) -> Value {
@@ -250,26 +332,55 @@ fn plain(v: &Value) -> Value {
     }
 }
 
-/// Read-modify-write of the Redis session payload, keeping Laravel's serialization and wrapping.
+/// The payload as the store holds it: serialized the way it was read, encrypted and wrapped likewise.
+fn seal(ls: &Laneshift, data: Value, wrapped: bool, json: bool) -> Result<Vec<u8>> {
+    let mut out = if json { serde_json::to_vec(&plain(&data).to_json())? } else { php::serialize(&data) };
+    if ls.config().session.encrypt {
+        out = ls.encrypter().encrypt(&php::serialize(&Value::Str(out)))?.into_bytes();
+    }
+    if wrapped {
+        out = php::serialize(&Value::Str(out));
+    }
+    Ok(out)
+}
+
+/// `None` when `f` changed nothing.
+fn rewrite(ls: &Laneshift, raw: &[u8], f: impl FnOnce(&mut Arr) -> bool) -> Result<Option<Vec<u8>>> {
+    let Some((v, wrapped, json)) = open(ls, raw)? else { return Err(Error::Crypt("session payload does not decrypt".into())) };
+    let Value::Array(mut a) = v else { return Err(Error::Php("session payload is not an array".into())) };
+    if !f(&mut a) {
+        return Ok(None);
+    }
+    seal(ls, Value::Array(a), wrapped, json).map(Some)
+}
+
+/// Under the file's exclusive lock, and never creating it: a session PHP destroyed stays destroyed.
+fn update_file(ls: &Laneshift, id: &str, f: impl FnOnce(&mut Arr) -> bool) -> Result<()> {
+    let mut file = std::fs::OpenOptions::new().read(true).write(true).open(file_path(ls, id)?)?;
+    file.lock()?;
+    let Some(raw) = read_fresh(&mut file, ls.config().session.lifetime)? else { return Err(Error::Config("session file expired".into())) };
+    if let Some(out) = rewrite(ls, &raw, f)? {
+        file.rewind()?;
+        file.set_len(0)?;
+        file.write_all(&out)?;
+    }
+    Ok(())
+}
+
+/// Read-modify-write of a stored session, keeping Laravel's serialization and wrapping.
 async fn update(ls: &Laneshift, id: &str, f: impl FnOnce(&mut Arr) -> bool) -> Result<()> {
     let cfg = ls.config();
-    if !matches!(cfg.session.driver.as_str(), "redis" | "cache") {
-        return Err(Error::Config(format!("inertia session writes need the redis session driver, not '{}'", cfg.session.driver)));
+    match cfg.session.driver.as_str() {
+        "redis" | "cache" => {}
+        "file" => return update_file(ls, id, f),
+        "cookie" => return Err(Error::Config("the cookie session store is written on the response: use flash_to / commit_to".into())),
+        d => return Err(Error::Config(format!("inertia session writes need the redis, file or cookie session driver, not '{d}'"))),
     }
     let mut c = ls.session_redis()?;
     let key = cfg.cache_key(id);
     let raw: Option<Vec<u8>> = redis::cmd("GET").arg(&key).query_async(&mut c).await?;
     let Some(raw) = raw else { return Err(Error::Config("session not found in redis".into())) };
-    let (v, double, json) = decode_payload(&raw)?;
-    let Value::Array(mut a) = v else { return Err(Error::Php("session payload is not an array".into())) };
-    if !f(&mut a) {
-        return Ok(());
-    }
-    let data = Value::Array(a);
-    let mut out = if json { serde_json::to_vec(&plain(&data).to_json())? } else { php::serialize(&data) };
-    if double {
-        out = php::serialize(&Value::Str(out));
-    }
+    let Some(out) = rewrite(ls, &raw, f)? else { return Ok(()) };
     // XX: never resurrect a session that logout/expiry deleted since we read it (the read-modify-write is not
     // atomic, as in Laravel's own handler).
     let set: Option<String> = redis::cmd("SET").arg(&key).arg(out).arg("XX").arg("EX").arg(cfg.session.lifetime * 60).query_async(&mut c).await?;

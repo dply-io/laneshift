@@ -34,7 +34,16 @@ function out($v) { echo json_encode($v, JSON_UNESCAPED_SLASHES); }
 $key = isset($a['key']) ? key_bytes($a['key']) : null;
 $enc = $key ? new Encrypter($key, $a['cipher'] ?? 'AES-256-CBC') : null;
 
+require __DIR__.'/../../../../tests/Fixtures/session_stores.php';
+function ss_redis(array $a) { return $a['driver'] === 'redis' ? new CacheBasedSessionHandler(cache_repo($a), 120) : null; }
+
 switch ($cmd) {
+case 'store_write':
+    out(ss_write($a, ss_redis($a)));
+    break;
+case 'store_read':
+    out(ss_read($a, ss_redis($a)));
+    break;
 case 'encrypt_cookie': // what EncryptCookies sends for a cookie
     out(rawurlencode($enc->encrypt(CookieValuePrefix::create($a['name'], $key).$a['value'], false)));
     break;

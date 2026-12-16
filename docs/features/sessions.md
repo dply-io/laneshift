@@ -60,6 +60,19 @@ func update(sessions *laneshift.SessionManager) http.HandlerFunc {
 
 See [Before you start](/quick-start#before-you-start) for the shared keys and the export. The `database` session store also needs `DATABASE_URL`.
 
+## Which session stores work
+
+`redis`, `database`, `file` and `cookie`, with or without `SESSION_ENCRYPT`. After changing `SESSION_DRIVER`, run `export-config` again.
+
+::: warning File sessions need a shared filesystem
+With `SESSION_DRIVER=file` the session is a file on the machine that runs PHP. Every lane must **read and write that same directory**: the same machine, or a shared mount (NFS, a shared volume). A lane on its own disk cannot see anyone's login. If the lane mounts the directory somewhere else, set `LANESHIFT_SESSION_FILES`. The lane also needs the permission to write the files PHP creates. If lanes run on separate machines, use `redis` or `database` instead.
+:::
+
+- **`file`**: a lane answers with an error, not a guest, when the directory is not there. It runs Laravel's garbage collection lottery, so expired files go away even when PHP gets little traffic. It locks files the way PHP does (Unix only).
+- **`cookie`**: nothing to share, the session travels in the request. A browser drops a cookie over about 4 KB. A copy of an old cookie stays valid until it expires, even after logout: that is how Laravel's cookie store works.
+
+With the cookie store, a change to the session has to go back to the browser on the response. Inertia lanes use `flash_to` and `commit_to` in Rust, or `SessionState.WriteFlash` and `Commit` in Go. These work for every store that can be written. [Inertia](/features/inertia#session-flash-and-errors)
+
 If the app uses `AuthenticateSession` (the `auth.session` middleware), the export says so and lanes check `password_hash_web` against the user's password, so "log out other devices" works on them too. That is one query per logged-in request and needs `DATABASE_URL`; a mismatch, a missing user or a custom user provider reads as a guest. Lanes never end the session or log anyone in or out.
 
 ## Check it works
@@ -99,20 +112,21 @@ Lanes read sessions. They never log anyone in or out, and never change a passwor
 
 The Caddy, nginx and Traefik snippets from `laneshift:proxy` keep these paths on PHP too (other pins work only in `laneshift-proxy`).
 
-A logout ends the session in every lane, and a copy of the old cookie is a guest, wherever the session is stored on the server (`redis` or `database`).
+A logout ends the session in every lane, and a copy of the old cookie is a guest, wherever the session is stored on the server (`redis`, `database` or `file`). With the `cookie` store the session lives in the browser, so a saved copy of the old cookies still works until it expires, in PHP and in lanes alike.
 
 :::: details How it matches Laravel
 
 Lanes read the Laravel session directly, so there is no second login.
 
 - **Cookie**: Laravel's encrypted cookie (AES-256-CBC or GCM, per `APP_KEY`). The `base64:` prefix is handled and `APP_PREVIOUS_KEYS` are tried. The decrypted value is the `session_id`, including the HMAC cookie-value prefix used by Laravel 11/12 `EncryptCookies`.
-- **Stores**: `redis` and `database` (the `sessions` table).
+- **Stores**: `redis`, `database` (the `sessions` table), `file` (`<session.files>/<id>`) and `cookie` (a second cookie named after the session id).
+- **Expiry**: as in Laravel, by the row's `last_activity`, the file's modification time, or the cookie's `expires`. A lane that only reads does not extend a session.
 - **Payload**: PHP `serialize` or JSON (`'serialization' => 'json'`, the Laravel 13 default). `login_web_<hash>` holds the user id, `_token` the CSRF token. A lane that flashes validation errors writes them in the format it read.
 - **CSRF**: `X-CSRF-TOKEN` or `X-XSRF-TOKEN` header, or a `_token` form field, compared to the session's `_token`.
 
 In PHP there is nothing to do: it is the reference implementation (`$request->session()->get('_token')`).
 
-Cookie name, driver, table, lifetime and serialization come from the exported `session` section. Without it (no export), Go reads `SESSION_COOKIE` or builds `<app>_session`, and Rust defaults to `laravel_session` and `redis`.
+Cookie name, driver, table, lifetime, serialization, encryption and the file or cookie settings come from the exported `session` section. Without it (no export), Go reads `SESSION_COOKIE` or builds `<app>_session`, and Rust defaults to `laravel_session` and `redis`.
 
 See [Compatibility](/compatibility) for formats that are not supported.
 

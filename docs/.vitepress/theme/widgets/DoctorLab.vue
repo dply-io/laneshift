@@ -34,8 +34,8 @@ const simChecks = computed<Check[]>(() => {
   const errors = s.configBad ? ["routes.1.lane: 'python' is not a configured lane"] : []
   c.push({ ok: !errors.length, label: 'config valid', hint: errors.join('; ') })
   c.push({ ok: s.appKey, label: 'APP_KEY present', hint: 'APP_KEY is empty; run `php artisan key:generate`' })
-  const sup = ['redis', 'database'].includes(s.session)
-  c.push({ ok: sup, label: `session driver '${s.session}' supported`, hint: `lanes can only read redis|database sessions, not '${s.session}'` })
+  const sup = ['redis', 'database', 'file', 'cookie'].includes(s.session)
+  c.push({ ok: sup, label: `session driver '${s.session}' supported`, hint: `lanes can only read redis|database|file|cookie sessions, not '${s.session}'` })
   const needs: Record<string, boolean> = { failed_jobs: true, migrations: true, jobs: s.queue === 'database', sessions: s.session === 'database' }
   for (const t of Object.keys(COLS)) {
     if (!needs[t]) continue
@@ -103,7 +103,7 @@ const ann = computed(() => (fails.value ? `${fails.value} checks failed, exit co
         <legend class="wg-label">environment</legend>
         <label class="wg-check"><input v-model="s.configBad" type="checkbox" /> route points at an unknown lane</label>
         <label class="wg-check"><input v-model="s.appKey" type="checkbox" /> APP_KEY set</label>
-        <label class="wg-row"><span class="wg-label">SESSION_DRIVER</span><Select v-model="s.session"><option>redis</option><option>database</option><option>file</option><option>cookie</option></Select></label>
+        <label class="wg-row"><span class="wg-label">SESSION_DRIVER</span><Select v-model="s.session"><option>redis</option><option>database</option><option>file</option><option>cookie</option><option>memcached</option></Select></label>
         <label class="wg-row"><span class="wg-label">QUEUE_CONNECTION</span><Select v-model="s.queue"><option>redis</option><option>database</option></Select></label>
         <label class="wg-check"><input v-model="s.exportStale" type="checkbox" /> config.json is stale</label>
         <label class="wg-check"><input v-model="s.caddyStale" type="checkbox" /> Caddyfile is stale</label>

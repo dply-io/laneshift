@@ -27,6 +27,9 @@ type SessionState struct {
 	PreserveFragment bool
 
 	double, isJSON bool
+	// cookie store: this request's copy of the data, and whether the browser needs it back
+	cookie       *Array
+	dirty, https bool
 }
 
 // SessionFlash is what WriteFlash stores for the next request.
@@ -36,7 +39,7 @@ type SessionFlash struct {
 	Flash  map[string]any
 }
 
-var errInertiaSessionWrite = errors.New("laneshift: inertia session writes need the redis session driver")
+var errInertiaSessionWrite = errors.New("laneshift: inertia session writes need the redis or file session driver, or SessionState.WriteFlash/Commit for cookie")
 
 // ---- payload (de)serialization: pure, testable without redis ----
 
@@ -367,7 +370,12 @@ func stateFromArray(a *Array) (st *SessionState, changed bool) {
 
 // ---- store access ----
 
-func (m *SessionManager) loadAny(ctx context.Context, id string) (a *Array, isJSON, double bool, err error) {
+func (m *SessionManager) storeWritable() bool {
+	return m.Cfg.Driver == "redis" || m.Cfg.Driver == "file"
+}
+
+// loadAny reads from whichever store; r is only needed by the cookie store.
+func (m *SessionManager) loadAny(ctx context.Context, r *http.Request, id string) (a *Array, isJSON, double bool, err error) {
 	var raw []byte
 	switch m.Cfg.Driver {
 	case "redis":
@@ -378,26 +386,34 @@ func (m *SessionManager) loadAny(ctx context.Context, id string) (a *Array, isJS
 		if errors.Is(err, redis.Nil) {
 			return nil, false, false, ErrNoSession
 		}
-		if err != nil {
-			return nil, false, false, err
+		if err == nil {
+			raw, double = unwrapPayload(raw)
 		}
-		raw, double = unwrapPayload(raw)
 	case "database":
-		if raw, err = m.readDB(ctx, id); err != nil {
-			return nil, false, false, err
-		}
+		raw, err = m.readDB(ctx, id)
+	case "file":
+		raw, err = m.readFile(id)
+	case "cookie":
+		raw, err = m.readCookie(r, id)
 	default:
-		return nil, false, false, fmt.Errorf("laneshift: unsupported session driver %q", m.Cfg.Driver)
+		err = fmt.Errorf("laneshift: unsupported session driver %q", m.Cfg.Driver)
+	}
+	if err == nil {
+		raw, err = m.open(raw)
+	}
+	if err != nil {
+		return nil, false, false, err
 	}
 	a, isJSON, err = m.parseSession(raw)
 	return a, isJSON, double, err
 }
 
+// store writes a redis session; file sessions are rewritten under their lock in mutate.
 func (m *SessionManager) store(ctx context.Context, id string, a *Array, isJSON, double bool) error {
 	if m.Cfg.Driver != "redis" || m.Redis == nil {
 		return errInertiaSessionWrite
 	}
-	b, err := encodeSession(a, isJSON, double)
+	b, err := m.seal(a, isJSON, double)
 	if err != nil {
 		return err
 	}
@@ -413,7 +429,23 @@ func (m *SessionManager) store(ctx context.Context, id string, a *Array, isJSON,
 
 // mutate is read-modify-write (not atomic, same as Laravel's own handler).
 func (m *SessionManager) mutate(ctx context.Context, id string, fn func(a *Array, isJSON bool) error) error {
-	a, isJSON, double, err := m.loadAny(ctx, id)
+	if m.Cfg.Driver == "file" {
+		return m.updateFile(id, func(raw []byte) ([]byte, error) {
+			raw, err := m.open(raw)
+			if err != nil {
+				return nil, err
+			}
+			a, isJSON, err := m.parseSession(raw)
+			if err != nil {
+				return nil, err
+			}
+			if err := fn(a, isJSON); err != nil {
+				return nil, err
+			}
+			return m.seal(a, isJSON, false)
+		})
+	}
+	a, isJSON, double, err := m.loadAny(ctx, nil, id)
 	if err != nil {
 		return err
 	}
@@ -424,20 +456,26 @@ func (m *SessionManager) mutate(ctx context.Context, id string, fn func(a *Array
 }
 
 // ReadSessionState loads the session named by the request cookie. A request
-// without a session yields an empty state, not an error.
+// without a session yields an empty state, not an error. With the cookie store
+// the aged flash data reaches the browser through Commit.
 func ReadSessionState(ctx context.Context, m *SessionManager, r *http.Request) (*SessionState, error) {
 	id, err := m.SessionID(r)
 	if err != nil {
 		return &SessionState{}, nil
 	}
-	return ReadSessionStateByID(ctx, m, id)
+	return readSessionState(ctx, m, r, id)
 }
 
 // ReadSessionStateByID reads errors, old input, Inertia flash data and flags,
-// ages the Laravel flash data and writes it back when it changed (redis only;
-// with the database driver aging is skipped).
+// ages the Laravel flash data and writes it back when it changed (redis and file
+// stores; with the database driver aging is skipped). The cookie store needs the
+// request: use ReadSessionState.
 func ReadSessionStateByID(ctx context.Context, m *SessionManager, id string) (*SessionState, error) {
-	a, isJSON, double, err := m.loadAny(ctx, id)
+	return readSessionState(ctx, m, nil, id)
+}
+
+func readSessionState(ctx context.Context, m *SessionManager, r *http.Request, id string) (*SessionState, error) {
+	a, isJSON, double, err := m.loadAny(ctx, r, id)
 	if errors.Is(err, ErrNoSession) {
 		return &SessionState{}, nil
 	}
@@ -446,8 +484,15 @@ func ReadSessionStateByID(ctx context.Context, m *SessionManager, id string) (*S
 	}
 	st, changed := stateFromArray(a)
 	st.ID, st.isJSON, st.double = id, isJSON, double
-	if changed && m.Cfg.Driver == "redis" {
+	switch {
+	case m.Cfg.Driver == "cookie":
+		st.cookie, st.dirty, st.https = a, changed, r.Header.Get("X-Forwarded-Proto") == "https"
+	case changed && m.Cfg.Driver == "redis":
 		if err := m.store(ctx, id, a, isJSON, double); err != nil {
+			return st, err
+		}
+	case changed && m.Cfg.Driver == "file":
+		if err := m.mutate(ctx, id, func(a *Array, _ bool) error { ageFlash(a); return nil }); err != nil {
 			return st, err
 		}
 	}
@@ -564,25 +609,46 @@ func applyFlash(a *Array, in SessionFlash, isJSON bool) error {
 }
 
 // WriteFlash stores errors, old input and flash data for the next request
-// (redis driver only; other drivers return an error).
+// (redis and file stores; the cookie store needs SessionState.WriteFlash).
 func WriteFlash(ctx context.Context, m *SessionManager, sessionID string, in SessionFlash) error {
-	if m.Cfg.Driver != "redis" {
+	if !m.storeWritable() {
 		return errInertiaSessionWrite
 	}
 	return m.mutate(ctx, sessionID, func(a *Array, isJSON bool) error { return applyFlash(a, in, isJSON) })
 }
 
+// WriteFlash is WriteFlash for every store that can be written: the cookie store puts it on resp.
+func (st *SessionState) WriteFlash(ctx context.Context, m *SessionManager, resp *InertiaResponse, in SessionFlash) error {
+	if m.Cfg.Driver != "cookie" {
+		return WriteFlash(ctx, m, st.ID, in)
+	}
+	if st.cookie == nil {
+		return ErrNoSession
+	}
+	if err := applyFlash(st.cookie, in, st.isJSON); err != nil {
+		return err
+	}
+	return st.putCookie(m, resp)
+}
+
+func (st *SessionState) putCookie(m *SessionManager, resp *InertiaResponse) error {
+	st.dirty = true
+	b, err := m.seal(st.cookie, st.isJSON, false)
+	if err != nil {
+		return err
+	}
+	return m.setSessionCookie(resp.Headers, st.ID, b, st.https)
+}
+
 // Commit applies what a finished response asks of the session: drop the keys it
 // consumed (Forget) and keep the flashed data for the next request (Reflash).
 // A version-change response (X-Inertia-Version set) also keeps errors and old input.
+// With the cookie store this is also what puts the aged data on the response.
 func (st *SessionState) Commit(ctx context.Context, m *SessionManager, resp *InertiaResponse) error {
-	if st == nil || st.ID == "" || m == nil || resp == nil || (!resp.Reflash && len(resp.Forget) == 0 && resp.PreviousURL == "") {
+	if st == nil || st.ID == "" || m == nil || resp == nil || (!resp.Reflash && len(resp.Forget) == 0 && !st.dirty && resp.PreviousURL == "") {
 		return nil
 	}
-	if m.Cfg.Driver != "redis" {
-		return errInertiaSessionWrite
-	}
-	return m.mutate(ctx, st.ID, func(a *Array, isJSON bool) error {
+	apply := func(a *Array, isJSON bool) error {
 		for _, k := range resp.Forget {
 			dotForget(a, k)
 		}
@@ -605,5 +671,18 @@ func (st *SessionState) Commit(ctx context.Context, m *SessionManager, resp *Ine
 			return nil
 		}
 		return applyFlash(a, in, isJSON)
-	})
+	}
+	if m.Cfg.Driver == "cookie" {
+		if st.cookie == nil {
+			return ErrNoSession
+		}
+		if err := apply(st.cookie, st.isJSON); err != nil {
+			return err
+		}
+		return st.putCookie(m, resp)
+	}
+	if !m.storeWritable() {
+		return errInertiaSessionWrite
+	}
+	return m.mutate(ctx, st.ID, apply)
 }

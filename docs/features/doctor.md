@@ -120,7 +120,7 @@ Start with `php artisan laneshift:doctor`.
 
 1. `config/laneshift.php` is valid
 2. `APP_KEY` is present
-3. the session driver is supported (`redis` or `database`)
+3. the session driver is supported (`redis`, `database`, `file` or `cookie`); for `file` the directory is writable and you are reminded that lanes must share it
 4. columns of `failed_jobs`, `jobs`, `sessions`, `migrations`
 5. every lane URL answers `GET /__laneshift/health` with `{"ok":true,"lane":"…"}`
 6. generated proxy rules match the route map

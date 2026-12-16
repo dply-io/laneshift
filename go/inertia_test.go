@@ -573,7 +573,7 @@ func TestInertiaSessionRedisRoundTrip(t *testing.T) {
 	if err := st3.Commit(ctx, m, &InertiaResponse{PreviousURL: "http://localhost/u?a=1", Headers: map[string][]string{}}); err != nil {
 		t.Fatal(err)
 	}
-	a, _, _, err := m.loadAny(ctx, id)
+	a, _, _, err := m.loadAny(ctx, nil, id)
 	if err != nil {
 		t.Fatal(err)
 	}
