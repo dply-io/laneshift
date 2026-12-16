@@ -17,11 +17,14 @@ import (
 	"time"
 )
 
+const maxShadows = 64
+
 type Proxy struct {
 	cfg      atomic.Pointer[Config]
 	reporter *Reporter
 	logf     func(string, ...any)
 	wg       sync.WaitGroup // in-flight shadow replays (for tests / graceful drain)
+	shadows  chan struct{}  // one slot per replay in flight
 	// Rand returns a float in [0,1); replaceable in tests.
 	Rand func() float64
 
@@ -49,7 +52,7 @@ type Proxy struct {
 }
 
 func NewProxy(cfg *Config) *Proxy {
-	p := &Proxy{metrics: NewMetrics(), reporter: &Reporter{}, logf: log.Printf, Rand: mrand.Float64, ctx: context.Background()}
+	p := &Proxy{shadows: make(chan struct{}, maxShadows), metrics: NewMetrics(), reporter: &Reporter{}, logf: log.Printf, Rand: mrand.Float64, ctx: context.Background()}
 	p.cfg.Store(cfg)
 	p.SetTimeouts(DefaultTimeouts())
 	return p
@@ -133,6 +136,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		laneName, route, matched = rt.Lane, rt, true
 	} else {
 		laneName = p.fallbackLane(cfg, r)
+		route.Limit = rt.Limit // a dirty path can dodge the route but not its limit
 	}
 	forced := forcedLane(cfg, r) // §31: dev/test only, replaces routing, canary, cache and shadow
 	if route.Guarded {
@@ -167,7 +171,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			p.metrics.hit(route.Key, canary, route.Canary != nil)
 		}
 		done(ent.Status, time.Since(start), ent.Kind == "http")
-		if ct != nil && proxied {
+		if ct != nil && proxied && r.Context().Err() == nil { // a client abort is not the lane's error
 			if why := ct.record(canary, ent.Status, route.Canary.Rollback); why != "" {
 				p.rolledBack(cfg, route, why)
 			}
@@ -327,6 +331,15 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	hdr.Set("Traceparent", traceContext{TraceID: tc.TraceID, SpanID: randHex(8), Flags: tc.Flags}.Header()) // same trace, own span
 	cw := &capture{ResponseWriter: w}
 	rp.ServeHTTP(cw, r)
+	if r.Context().Err() != nil {
+		return // client gone: the primary answer is incomplete, comparing it would report a diff
+	}
+	select {
+	case p.shadows <- struct{}{}:
+	default:
+		ent.Shadow = false
+		return // the baseline lane is behind: skip rather than pile up goroutines
+	}
 	dur := time.Since(start)
 	if cw.status == 0 {
 		cw.status = http.StatusOK
@@ -336,6 +349,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.wg.Add(1)
 	go func() {
 		defer p.wg.Done()
+		defer func() { <-p.shadows }()
 		p.runShadow(cfg, route, laneName, baseline, rc, reqID, hdr, cw, dur, func(diff bool) {
 			p.metrics.shadow(route.Key, diff)
 			if ct != nil {

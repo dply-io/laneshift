@@ -32,6 +32,24 @@ func isLoopback(r *http.Request) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// isLocalRequest: a loopback peer that asked for a loopback Host, with no forwarding headers. A local TLS
+// terminator or reverse proxy makes every visitor look like loopback (they add those headers), and a DNS-rebinding
+// page reaches loopback under its own Host name.
+func isLocalRequest(r *http.Request) bool {
+	for _, h := range []string{"X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "X-Real-Ip"} {
+		if r.Header.Get(h) != "" {
+			return false
+		}
+	}
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.Trim(host, "[]")
+	ip := net.ParseIP(host)
+	return isLoopback(r) && (strings.EqualFold(host, "localhost") || ip != nil && ip.IsLoopback())
+}
+
 func bearer(r *http.Request) string {
 	a := r.Header.Get("Authorization")
 	if len(a) > 7 && strings.EqualFold(a[:7], "bearer ") {
@@ -40,21 +58,14 @@ func bearer(r *http.Request) string {
 	return ""
 }
 
-// consoleAllowed implements §23 access. Without a token only loopback peers get in. With
+// consoleAllowed implements §23 access. Without a token only local requests get in. With
 // `console.token` set the token is required from everyone (a local TLS terminator or reverse
 // proxy makes every visitor look like loopback, so loopback alone must not bypass it). The HTML
 // shell, which holds no data, also accepts ?token= so a browser can open it; the page then moves
 // the token into sessionStorage and sends it as a bearer header.
 func consoleAllowed(cfgToken string, r *http.Request) bool {
 	if cfgToken == "" {
-		// A local TLS terminator or reverse proxy makes every visitor look like loopback; those add
-		// forwarding headers, so fail closed and demand a token instead.
-		for _, h := range []string{"X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "X-Real-Ip"} {
-			if r.Header.Get(h) != "" {
-				return false
-			}
-		}
-		return isLoopback(r)
+		return isLocalRequest(r)
 	}
 	ok := func(got string) bool {
 		return got != "" && subtle.ConstantTimeCompare([]byte(got), []byte(cfgToken)) == 1

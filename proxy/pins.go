@@ -80,6 +80,23 @@ func parsePins(data []byte) ([]Pin, error) {
 
 var frontController = regexp.MustCompile(`(?i)^/index\.php(/|$)`)
 
+// match is Match, plus the rate limit of the route PHP would resolve a dirty path to (`//export/x`,
+// `/index.php/export/x`): spelling the path differently must not drop a limit. Sets Limit even when ok is false.
+func (c *Config) match(method, urlPath string) (Route, bool) {
+	rt, ok := c.Match(method, urlPath)
+	clean := path.Clean(frontController.ReplaceAllString(path.Clean("/"+urlPath), "/"))
+	if clean != urlPath {
+		if cr, found := c.Match(method, clean); found {
+			if cr.Limit != nil {
+				rt.Limit = cr.Limit
+			} else if rt.Limit == nil {
+				rt.Limit = c.RateLimitDefault
+			}
+		}
+	}
+	return rt, ok
+}
+
 // MatchPinned returns a php route for a pinned request, else the normal route match. A pin is tested against the
 // path as sent, as cleaned (`//login`, `/x/../login`) and without `/index.php` or a `.format`, since PHP's router
 // may resolve any of them.
@@ -91,11 +108,10 @@ func (c *Config) MatchPinned(method, urlPath string) (Route, bool) {
 		if (len(p.Methods) == 0 || p.Methods[strings.ToUpper(method)]) &&
 			(p.re.MatchString(urlPath) || p.re.MatchString(clean) || p.re.MatchString(bare)) {
 			pinned := Route{Pattern: p.Pattern, Lane: "php", Pinned: p.Reason, Guarded: true}
-			if rt, ok := c.Match(method, urlPath); ok { // the hidden rule's rate limit still applies (§30)
-				pinned.Limit = rt.Limit
-			}
+			rt, _ := c.match(method, urlPath) // the hidden rule's rate limit still applies (§30)
+			pinned.Limit = rt.Limit
 			return pinned, true
 		}
 	}
-	return c.Match(method, urlPath)
+	return c.match(method, urlPath)
 }

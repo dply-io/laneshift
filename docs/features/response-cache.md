@@ -140,7 +140,7 @@ There is no `laneshift:cache:forget` equivalent in the helpers layer; use the ca
 | `cache.prefix` / `CACHE_PREFIX` | export, `--cache-prefix` on the proxy | `<app>-cache-` | Key prefix, after `redis.prefix`. Must be identical in the proxy and the lanes |
 | `redis.url` / `REDIS_URL` | config | none | Redis, required by the proxy cache |
 
-Keys: `<prefix>laneshift:rcache:<sha1(method|host|path|sorted query|vary values|forwarded host/proto)>` for entries (JSON `{status, headers, body_b64}`), and `<prefix>laneshift:rctag:<tag>` for the set of entry keys per tag. "Sorted query" means the raw `name=value` pairs ordered by parameter name: their order does not matter, but their spelling does (`%20` and `+` are two entries).
+Keys: `<prefix>laneshift:rcache:<sha1(method|host|lane|escaped path|sorted query|vary values|forwarded host/proto)>` for entries (JSON `{status, headers, body_b64}`), and `<prefix>laneshift:rctag:<tag>` for the set of entry keys per tag. "Sorted query" means the raw `name=value` pairs ordered by parameter name: their order does not matter, but their spelling does (`%20` and `+` are two entries).
 
 ### Gotchas
 

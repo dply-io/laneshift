@@ -121,7 +121,7 @@ func TestCacheKeyUsesRawQuery(t *testing.T) {
 	key := func(q string) string {
 		r := httptest.NewRequest("GET", "/p", nil)
 		r.URL.RawQuery = q
-		return cacheKey("", r, nil)
+		return cacheKey("", "go", r, nil)
 	}
 	for _, p := range [][2]string{
 		{"a=%20", "a=+"},

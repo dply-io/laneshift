@@ -9,7 +9,7 @@ func TestSessionCookieNames(t *testing.T) {
 	for name, want := range map[string]bool{"laravel_session": true, "laravel-session": true, "remember_web_x": true, "theme": false} {
 		r, _ := http.NewRequest("GET", "/", nil)
 		r.AddCookie(&http.Cookie{Name: name, Value: "v"})
-		if got := hasSessionCookie(r); got != want {
+		if got := hasSessionCookie(r, ""); got != want {
 			t.Errorf("%s: hasSessionCookie = %v, want %v", name, got, want)
 		}
 		if name != "remember_web_x" && want && stickyKey(r, "session") != "v" {
