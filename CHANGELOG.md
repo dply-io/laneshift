@@ -13,6 +13,17 @@
 - Demo: taking the site down (PHP, Rust, Go) needs a signed-in visitor outside a local stack.
 - Demo: minting a docs-widget Sanctum token needs a login.
 
+### Security (proxy)
+
+- The response cache is bypassed for the app's own session cookie name (`SESSION_COOKIE`), not only `*_session`.
+- Behind a local TLS front, the rate limit and lanes see the visitor's address (last `X-Forwarded-For` hop), not 127.0.0.1.
+- Every inbound `X-Forwarded-*` header is dropped, `-Port` and `-Prefix` included.
+- A client that hangs up no longer counts as a canary error or a shadow diff.
+- Cache keys include the lane and the path as sent (`%2F` is not `/`).
+- `//export/x` and `/index.php/export/x` keep the route's rate limit.
+- The tokenless console and the forced lane also need a loopback `Host` (DNS rebinding).
+- Shadow replays are capped at 64 in flight, and cache tag sets drop dead keys.
+
 ## v0.2.0 (2026-12-15)
 
 ### Added

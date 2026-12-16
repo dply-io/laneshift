@@ -102,7 +102,7 @@ Demo: `/demo/console`.
 
 ### Access rules in detail
 
-- No token: loopback peers only. A request that carries `X-Forwarded-For`, `Forwarded`, `X-Forwarded-Host` or `X-Real-IP` is refused even from loopback, because a local TLS terminator makes every visitor look local. Set a token to use the console through one.
+- No token: loopback peers asking for a loopback `Host` (`localhost`, `127.x`, `::1`) only. A request that carries `X-Forwarded-For`, `Forwarded`, `X-Forwarded-Host` or `X-Real-IP` is refused even from loopback, because a local TLS terminator makes every visitor look local. Set a token to use the console through one.
 - Token set: required from everyone, loopback included, as `Authorization: Bearer <token>`. For a browser the page alone also opens as `/__laneshift/console?token=...`; it moves the token into `sessionStorage` and sends the header from then on. `/stats` and `/stream` never accept the token in the URL. The proxy also takes `--console-token` / `$LANESHIFT_CONSOLE_TOKEN`.
 - `rps` is averaged over 5 s, percentiles cover the last 60 s, cache hits are counted per route and not as lane requests, console requests are not counted. Keyboard: `p` pauses the page.
 

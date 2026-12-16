@@ -102,7 +102,15 @@ func (lm *Limiter) Hit(ctx context.Context, l *RateLimit, ip string) (Decision, 
 	return d, nil
 }
 
+// clientIP is the TCP peer. A loopback peer is a front on this machine (Paddock, Caddy), so there the last
+// X-Forwarded-For hop, the one that front added, is the visitor.
 func clientIP(r *http.Request) string {
+	if v := r.Header.Values("X-Forwarded-For"); len(v) > 0 && isLoopback(r) {
+		hops := strings.Split(v[len(v)-1], ",")
+		if ip := net.ParseIP(strings.TrimSpace(hops[len(hops)-1])); ip != nil {
+			return ip.String()
+		}
+	}
 	if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
 		return h
 	}

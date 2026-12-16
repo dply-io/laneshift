@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -229,21 +228,26 @@ func redactQuery(raw string) string {
 
 // setForwarded prepares what every outbound path (primary, failover, websocket,
 // shadow) shares, so they stay identical: the client's query string exactly as
-// sent, and X-Forwarded-For/Host/Proto from the real connection (client-supplied
-// forwarding headers are discarded, we are the edge).
+// sent, and X-Forwarded-For/Host/Proto from the real connection (every client-supplied
+// forwarding header is discarded, we are the edge).
 func setForwarded(pr *httputil.ProxyRequest) {
 	// ReverseProxy re-encodes the query before Rewrite (%20 becomes +, pairs are reordered or
 	// dropped), which breaks signed URLs. That guards proxies which decide on query values;
 	// the only such use here is the cache key, built from the raw query.
 	pr.Out.URL.RawQuery, pr.Out.URL.ForceQuery = pr.In.URL.RawQuery, pr.In.URL.ForceQuery
 	proto, host := pr.In.Header.Get("X-Forwarded-Proto"), pr.In.Header.Get("X-Forwarded-Host")
-	pr.Out.Header.Del("X-Forwarded-For")
+	for k := range pr.Out.Header { // PHP reads X_Forwarded_Port as X-Forwarded-Port
+		if strings.HasPrefix(strings.ToLower(strings.ReplaceAll(k, "_", "-")), "x-forwarded-") {
+			delete(pr.Out.Header, k)
+		}
+	}
 	pr.Out.Header.Del("Forwarded")
 	pr.Out.Header.Del("X-Real-Ip")
 	pr.SetXForwarded()
 	// A TLS-terminating front on this machine (Paddock, Caddy, a dev tunnel) is trusted for the
 	// scheme and host the visitor used; anyone else's X-Forwarded-Proto/Host is still discarded.
-	if ip, _, err := net.SplitHostPort(pr.In.RemoteAddr); err == nil && net.ParseIP(ip).IsLoopback() {
+	if isLoopback(pr.In) {
+		pr.Out.Header.Set("X-Forwarded-For", clientIP(pr.In))
 		if proto == "http" || proto == "https" {
 			pr.Out.Header.Set("X-Forwarded-Proto", proto)
 		}

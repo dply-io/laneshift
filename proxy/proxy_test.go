@@ -371,7 +371,8 @@ func TestShadowHeadersSanitized(t *testing.T) {
 	get(t, srv.URL+"/api/v2/h", "X-Forwarded-For", "6.6.6.6", "X-Real-Ip", "6.6.6.6", "Forwarded", "for=6.6.6.6")
 	p.wg.Wait()
 	h := <-got
-	if h.Get("X-Forwarded-For") != "127.0.0.1" || h.Get("X-Real-Ip") != "" || h.Get("Forwarded") != "" {
+	// a loopback peer is a local front, so its X-Forwarded-For hop is the visitor
+	if h.Get("X-Forwarded-For") != "6.6.6.6" || h.Get("X-Real-Ip") != "" || h.Get("Forwarded") != "" {
 		t.Errorf("spoofed headers leaked: %v", h)
 	}
 	if fi, err := os.Stat(report); err != nil || fi.Mode().Perm() != 0o600 {
