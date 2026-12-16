@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- CI on GitHub Actions: PHP, Go and Rust tests, docs and site builds, and dependency audits.
+
 ## v0.3.0 (2026-12-15)
 
 **Upgrading:** re-run `php artisan laneshift:export-config` (it now writes `app.timezone`) and redeploy the proxy and

@@ -1,0 +1,121 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  GO_VERSION: '1.26.x' # latest patch, so govulncheck judges a patched standard library
+
+jobs:
+  php:
+    name: PHP ${{ matrix.php }}, testbench ${{ matrix.testbench }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # testbench 10 = Laravel 12, 11 = Laravel 13. PHP 8.2 and Laravel 11 are not here: Pest 4 and testbench 10+ cannot install on them.
+        php: ['8.3', '8.4', '8.5']
+        testbench: ['^10.14', '^11.0']
+    services:
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '${{ matrix.php }}', extensions: redis, coverage: none }
+      - uses: actions/setup-go@v7
+        with: { go-version: '${{ env.GO_VERSION }}', cache-dependency-path: go/go.sum }
+      - run: composer update --no-interaction --no-progress --with "orchestra/testbench:${{ matrix.testbench }}"
+      - run: vendor/bin/pest
+        env:
+          LANESHIFT_TEST_REDIS: '127.0.0.1:6379'
+
+  go:
+    name: Go (go/ and proxy/)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.4', extensions: redis, coverage: none }
+      - uses: actions/setup-go@v7
+        with: { go-version: '${{ env.GO_VERSION }}', cache-dependency-path: go/go.sum }
+      - run: sudo apt-get update && sudo apt-get install -y redis-server
+      # real Laravel for the cross-language tests; without these they skip
+      - run: composer install --no-interaction --no-progress --working-dir=go/testdata
+      - run: composer install --no-interaction --no-progress --working-dir=demo
+      - run: go test ./...
+        working-directory: go
+      - run: go test ./...
+        working-directory: proxy
+
+  rust:
+    name: Rust crate
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.4', extensions: redis, coverage: none }
+      - run: composer install --no-interaction --no-progress --working-dir=crates/laneshift/tests/php
+      - run: cargo test --locked --features axum
+        working-directory: crates/laneshift
+        env:
+          LANESHIFT_TEST_REDIS: redis://127.0.0.1:6379/15
+
+  docs-and-site:
+    name: Docs and site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.4', coverage: none }
+      - uses: actions/setup-go@v7
+        with: { go-version: '${{ env.GO_VERSION }}', cache-dependency-path: go/go.sum }
+      - run: npm ci && npm run build
+        working-directory: docs
+      - run: node scripts/anchors.mjs
+      - run: node scripts/check-samples.mjs
+      - run: npm ci && npm run build
+        working-directory: site
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.4', coverage: none }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - uses: actions/setup-go@v7
+        with: { go-version: '${{ env.GO_VERSION }}', cache-dependency-path: go/go.sum }
+      - uses: taiki-e/install-action@v2
+        with: { tool: cargo-audit }
+      - name: composer audit
+        run: |
+          composer audit --locked
+          composer audit --locked --working-dir=crates/laneshift/tests/php
+          composer update --no-install --no-interaction --working-dir=demo
+          composer audit --locked --working-dir=demo
+      - name: npm audit
+        if: ${{ !cancelled() }}
+        run: for d in demo docs site; do (cd $d && npm audit --omit=dev) || exit 1; done
+      - name: govulncheck
+        if: ${{ !cancelled() }}
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          for d in go proxy demo/lanes/go; do echo "== $d"; (cd $d && "$(go env GOPATH)/bin/govulncheck" ./...) || exit 1; done
+      - name: cargo audit
+        if: ${{ !cancelled() }}
+        run: for f in crates/laneshift demo/lanes/rust examples/rust-helpers; do (cd $f && cargo audit) || exit 1; done
