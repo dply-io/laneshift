@@ -24,7 +24,10 @@ use serde_json::json;
 // needs the "axum" feature
 async fn users(uri: Uri, headers: HeaderMap) -> InertiaResponse {
     let inertia = Inertia::new(InertiaConfig { public_dir: Some("public".into()), ..Default::default() });
-    let req = InertiaRequest::new("GET", uri.path_and_query().unwrap().as_str(), headers);
+    // Laravel sends a full URL in X-Inertia-Location: give the request the scheme and host the visitor used
+    let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
+    let origin = format!("{}://{}", header("x-forwarded-proto").unwrap_or("http"), header("x-forwarded-host").or(header("host")).unwrap_or(""));
+    let req = InertiaRequest::new("GET", uri.path_and_query().unwrap().as_str(), headers).with_origin(&origin);
     let props = Props::new().set("users", Prop::value(json!([{ "id": 1, "name": "Ann" }])));
 
     inertia.finish(&req, inertia.render(&req, "Users/Index", props))

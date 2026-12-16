@@ -225,7 +225,7 @@ It reads `route:list --json` and the [shadow report](/features/shadow) and ranks
 | `value` (0 to 100) | From shadowed traffic: PHP p95 latency and request count. With no data, a name hint (`search`, `export`, `report`, `feed`, `csv`, `api/`...) gives 30. |
 | `score` | `0.6 * safe + 0.4 * value`. |
 
-Options: `--limit=N` (default 15), `--json` (machine-readable), `--file=` (another shadow report). Skip routes with `'suggest' => ['ignore' => ['^admin/']]` in `config/laneshift.php` (regexes against the path without the leading `/`). Routes already in a lane, framework routes (`_`, `up`, `sanctum`, `livewire`, `storage`...) and `/__laneshift` are never listed.
+Options: `--limit=N` (default 15), `--json` (machine-readable), `--file=` (another shadow report). Skip routes with `'suggest' => ['ignore' => ['#^admin/#']]` in `config/laneshift.php` (PHP regexes, with delimiters, against the path without the leading `/`). Routes already in a lane, framework routes (`_`, `up`, `sanctum`, `livewire`, `storage`...) and `/__laneshift` are never listed.
 
 ::: tip
 It is a heuristic, not a verdict. Without shadow data every read-only route looks about the same; shadow the top candidates first, run some traffic, then ask again. See [Move a route](/move-a-route).
