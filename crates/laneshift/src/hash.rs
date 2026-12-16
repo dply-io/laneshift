@@ -37,7 +37,12 @@ impl Hash {
     /// `check` with your own ceiling on the bcrypt cost (Go's `Hash.MaxCost`).
     pub fn check_with_max_cost(plain: &str, hashed: &str, max_cost: u32) -> bool {
         if hashed.starts_with("$argon2id$") {
-            return PasswordHash::new(hashed).is_ok_and(|p| Argon2::default().verify_password(plain.as_bytes(), &p).is_ok());
+            return PasswordHash::new(hashed).is_ok_and(|p| {
+                // Go's ceilings (256 MiB, 10 passes, 16 lanes, 16..=64 byte digest); Laravel's defaults are 64 MiB / 4 / 1
+                let within = |name, max| p.params.get_decimal(name).is_some_and(|v| v <= max);
+                within("m", 1 << 18) && within("t", 10) && within("p", 16) && p.hash.is_some_and(|h| (16..=64).contains(&h.len()))
+                    && Argon2::default().verify_password(plain.as_bytes(), &p).is_ok()
+            });
         }
         ["$2y$", "$2a$", "$2b$"].iter().any(|p| hashed.starts_with(p))
             && bcrypt_cost(hashed).is_some_and(|c| c <= max_cost)

@@ -144,7 +144,7 @@ func TestRoundTripperPropagates(t *testing.T) {
 	var in TraceContext
 	h := tr.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		in = TraceFromContext(r.Context())
-		req, _ := http.NewRequestWithContext(r.Context(), "GET", up.URL+"/dep", nil)
+		req, _ := http.NewRequestWithContext(r.Context(), "GET", up.URL+"/dep?token=s3cret", nil)
 		res, err := client.Do(req)
 		if err != nil {
 			t.Error(err)
@@ -297,5 +297,22 @@ func TestSkipPathsFromConfigAndEnv(t *testing.T) {
 	}
 	if got := logs.String(); strings.Count(got, `"msg":"request"`) != 1 || !strings.Contains(got, "/real") {
 		t.Fatalf("only /real should be logged:\n%s", got)
+	}
+}
+
+func TestRoundTripperSpanDropsQuery(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer up.Close()
+	exp := &memExporter{}
+	tr := NewTracing("go", nil, nil, exp)
+	ctx := ContextWithTrace(context.Background(), TraceContext{TraceID: NewTraceID(), SpanID: NewSpanID(), Sampled: true})
+	req, _ := http.NewRequestWithContext(ctx, "GET", up.URL+"/dep?token=s3cret#f", nil)
+	res, err := tr.RoundTripper(nil).RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if got := exp.s[0].Attributes["url.full"]; got != up.URL+"/dep" {
+		t.Fatalf("url.full = %v", got)
 	}
 }

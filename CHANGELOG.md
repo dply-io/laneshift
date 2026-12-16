@@ -4,6 +4,25 @@
 
 ### Security
 
+- Rust: `exists` and `unique` apply their extra where clauses (`exists:projects,id,team_id,5`) instead of dropping them.
+- Go: uploads are named from the file's content, never the client's extension. **Behaviour change:** types outside
+  png, jpg, gif, webp, pdf, zip and plain text are stored with no extension as `application/octet-stream`, and
+  `AllowedExtensions` is checked against the derived extension.
+- Go: `Upload.MaxSize` 0 now means 2 MiB. **Behaviour change:** set a negative value for no limit.
+- Rust: `web_api` no longer logs a session cookie in on POST/PUT/PATCH/DELETE without a CSRF token.
+- Rust: the login is read from the `web` guard's exact session key, not any `login_web_*` key.
+- Go: Sanctum accepts only `App\Models\User` tokens by default (`Sanctum.TokenableType`), and only while the user row
+  exists and is not soft-deleted. **Behaviour change:** set `TokenableType` and `UsersTable` for another model.
+- Rust: Sanctum refuses tokens of soft-deleted users.
+- Go and Rust: local temporary URLs are signed with `APP_KEY` as written, as Laravel signs them. URLs the lanes made
+  before the upgrade stop verifying.
+- Go and Rust: Sanctum timestamps use `app.timezone`, now in the export. Run `php artisan laneshift:export-config`.
+- Rust: `throttle` believes `X-Forwarded-For` only from a loopback peer. **Behaviour change:** serve with
+  `into_make_service_with_connect_info::<SocketAddr>()`, or all guests share one limit.
+- Rust: argon2id parameters read from a stored hash are capped, as in Go.
+- Rust: multipart boundaries longer than 70 characters are refused.
+- Rust: the helper layer's 500 responses say `Server Error` and log the cause.
+- Go: exported client spans drop the query string from `url.full`.
 - `laneshift:export-config` writes `storage/laneshift/.gitignore`, so the secrets in `config.json` are not committed.
 - Demo: `demo:export-config` keeps `config.json` owner-only (0600).
 - Demo: the route map page shows only the routes, not the whole `config.json`.

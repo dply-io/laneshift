@@ -45,3 +45,8 @@ it('names no database for what does not live in Redis', function () {
     config(['session.driver' => 'database', 'cache.default' => 'array', 'cache.stores.array' => ['driver' => 'array']]);
     expect(ExportExtras::all()['redis'])->toBe(['prefix' => '', 'default_db' => 0]);
 });
+
+it('exports the app timezone lanes need to read timestamps', function () {
+    config(['app.timezone' => 'Asia/Tokyo']);
+    expect(ExportExtras::all()['app'])->toBe(['timezone' => 'Asia/Tokyo']);
+});

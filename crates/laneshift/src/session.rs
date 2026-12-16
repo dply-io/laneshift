@@ -7,8 +7,8 @@ use sha2::Sha256;
 use sqlx::Row;
 use subtle::ConstantTimeEq;
 
-/// `sha1("Illuminate\Auth\SessionGuard")`, the suffix of `login_web_*` for the default `web` guard.
-const LOGIN_PREFIX: &str = "login_web_";
+/// `SessionGuard::getName()` of the default `web` guard: `login_web_` + sha1 of the guard class.
+const LOGIN_KEY: &str = "login_web_59ba36addc2b2f9401580f014c7f58ea4e30989d";
 
 #[derive(Debug, Clone)]
 pub struct Session {
@@ -42,13 +42,7 @@ impl Session {
             d => return Err(Error::Config(format!("session driver '{d}' not supported (redis, database)"))),
         };
         let Some(data) = payload else { return Ok(Self::guest()) };
-        let mut user_id = match &data {
-            Value::Array(kv) => kv
-                .iter()
-                .find(|(k, _)| k.as_str().is_some_and(|k| k.starts_with(LOGIN_PREFIX)))
-                .and_then(|(_, v)| v.as_i64()),
-            _ => None,
-        };
+        let mut user_id = data.get(LOGIN_KEY).and_then(|v| v.as_i64());
         if let Some(id) = user_id {
             let stored = data.get("password_hash_web").and_then(|v| v.as_str()).unwrap_or("");
             if cfg.session.authenticate_session && !password_current(ls, id, stored).await? {

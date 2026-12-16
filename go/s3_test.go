@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/textproto"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -431,14 +432,14 @@ func TestUploadFromMultipart(t *testing.T) {
 	st := NewStorage(localCfg(t, "base64:"+strings.Repeat("QUFB", 11)+"QQ=="))
 	d, _ := st.Disk("pub")
 	u := Upload{Disk: d, Dir: "avatars"}
-	p, err := u.FromMultipart(ctx, multipartReq(t, "avatar", "Me.PNG", "image/png", []byte("PNGDATA")), "avatar")
+	p, err := u.FromMultipart(ctx, multipartReq(t, "avatar", "Me.PNG", "image/png", []byte("\x89PNGDATA")), "avatar")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(p, "avatars/") || !strings.HasSuffix(p, ".png") || len(p) != len("avatars/")+40+4 {
 		t.Errorf("stored path %q, want avatars/<40 chars>.png", p)
 	}
-	if b, err := d.Get(ctx, p); err != nil || string(b) != "PNGDATA" {
+	if b, err := d.Get(ctx, p); err != nil || string(b) != "\x89PNGDATA" {
 		t.Errorf("stored content %q %v", b, err)
 	}
 	if _, err := u.FromMultipart(ctx, multipartReq(t, "avatar", "a.png", "image/png", nil), "other"); err != http.ErrMissingFile {
@@ -452,7 +453,7 @@ func TestUploadFromMultipart(t *testing.T) {
 	sd, f, _ := s3Disk(t, "")
 	big := make([]byte, 17<<20) // over the 16MiB default multipart threshold
 	rand.Read(big)
-	p2, err := Upload{Disk: sd, Dir: "up"}.FromMultipart(ctx, multipartReq(t, "f", "big.bin", "application/octet-stream", big), "f")
+	p2, err := Upload{Disk: sd, Dir: "up", MaxSize: -1}.FromMultipart(ctx, multipartReq(t, "f", "big.bin", "application/octet-stream", big), "f")
 	if err != nil || !bytes.Equal(f.objects[p2], big) || f.completed != 1 {
 		t.Errorf("s3 upload: %v %q completed=%d", err, p2, f.completed)
 	}
@@ -466,12 +467,12 @@ func TestUploadIgnoresClientContentType(t *testing.T) {
 	cases := []struct{ name, claimed, body, want string }{
 		{"evil.html", "text/html", "<script>alert(1)</script>", "application/octet-stream"},
 		{"a.svg", "image/svg+xml", "<svg onload=alert(1)/>", "application/octet-stream"},
-		{"pic.png", "text/html", "\x89PNG\r\n\x1a\n....", "image/png"},                         // claimed type is ignored, extension decides
+		{"pic.png", "text/html", "\x89PNG\r\n\x1a\n....", "image/png"},                         // claimed type is ignored, content decides
 		{"notes.txt", "text/html", "<html><body>hi</body></html>", "application/octet-stream"}, // HTML bytes under a benign name
-		{"data.bin", "image/png", "plain bytes", "application/octet-stream"},
+		{"data.bin", "image/png", "\x00\x01binary", "application/octet-stream"},
 		{"feed.rss", "text/plain", "<rss/>", "application/octet-stream"}, // XML flavours are not on the allowlist
 		{"x.xsl", "image/png", "<xsl:stylesheet/>", "application/octet-stream"},
-		{"ok.csv", "text/html", "a,b\n1,2\n", "text/csv"},
+		{"ok.csv", "text/html", "a,b\n1,2\n", "text/plain"},
 	}
 	for _, c := range cases {
 		p, err := Upload{Disk: d, Dir: "u"}.FromMultipart(ctx, multipartReq(t, "f", c.name, c.claimed, []byte(c.body)), "f")
@@ -487,7 +488,7 @@ func TestUploadIgnoresClientContentType(t *testing.T) {
 	if _, err := allow.FromMultipart(ctx, multipartReq(t, "f", "x.html", "image/png", []byte("x")), "f"); err != ErrExtensionNotAllowed {
 		t.Errorf("allowlist: %v", err)
 	}
-	if _, err := allow.FromMultipart(ctx, multipartReq(t, "f", "x.PNG", "image/png", []byte("x")), "f"); err != nil {
+	if _, err := allow.FromMultipart(ctx, multipartReq(t, "f", "x.PNG", "image/png", []byte("\x89PNG")), "f"); err != nil {
 		t.Errorf("allowlist (case-insensitive): %v", err)
 	}
 }
@@ -502,5 +503,31 @@ func TestUploadMaxSizeCapsBody(t *testing.T) {
 	}
 	if l, _ := d.List(context.Background(), ""); len(l) != 0 {
 		t.Errorf("nothing should be stored: %v", l)
+	}
+}
+
+// The stored extension comes from the bytes, never from the client's file name.
+func TestUploadExtensionFromContent(t *testing.T) {
+	d, _ := NewStorage(localCfg(t, "base64:"+strings.Repeat("QUFB", 11)+"QQ==")).Disk("pub")
+	for _, c := range []struct{ name, body, ext string }{
+		{"a.php", "<?php phpinfo();", ""},
+		{"a.html", "<script>alert(1)</script>", ""},
+		{"a.svg", "<svg onload=alert(1)/>", ""},
+		{"b.php", "echo 1;", ".txt"},
+		{"c.php", "\x89PNG\r\n", ".png"},
+		{"d.html", "\x00\x01", ""},
+	} {
+		p, err := Upload{Disk: d, Dir: "u"}.FromMultipart(context.Background(), multipartReq(t, "f", c.name, "text/html", []byte(c.body)), "f")
+		if err != nil || path.Ext(p) != c.ext {
+			t.Errorf("%s: stored %q (%v), want extension %q", c.name, p, err, c.ext)
+		}
+	}
+}
+
+func TestUploadDefaultMaxSize(t *testing.T) {
+	d, _ := NewStorage(localCfg(t, "base64:"+strings.Repeat("QUFB", 11)+"QQ==")).Disk("pub")
+	r := multipartReq(t, "f", "big.bin", "application/octet-stream", make([]byte, 2<<20+1))
+	if _, err := (Upload{Disk: d}).FromMultipart(context.Background(), r, "f"); err != ErrTooLarge {
+		t.Errorf("got %v, want ErrTooLarge", err)
 	}
 }

@@ -47,11 +47,11 @@ switch ($argv[1]) {
         echo json_encode(['url' => $a['url'] ? $d->url($a['path']) : null]);
         break;
     case 'signed_route': // temporarySignedRoute('storage.local')
-        $g = urlgen(key_bytes($a['key']));
+        $g = urlgen($a['key']); // as RoutingServiceProvider: config('app.key') as is
         echo json_encode(['url' => $g->temporarySignedRoute('storage.local', \Carbon\Carbon::createFromTimestamp($a['expires']), ['path' => $a['path']])]);
         break;
     case 'has_valid_signature':
-        $g = urlgen(key_bytes($a['key']));
+        $g = urlgen($a['key']);
         echo json_encode(['valid' => $g->hasValidSignature(Request::create($a['url']))]);
         break;
     case 'multipart': // a real client-built multipart body (Guzzle), files from base64

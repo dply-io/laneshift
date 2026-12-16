@@ -63,6 +63,7 @@ type AppConfig struct {
 	Key          string   `json:"key"`           // APP_KEY (base64: prefix ok)
 	PreviousKeys []string `json:"previous_keys"` // APP_PREVIOUS_KEYS (comma separated in env)
 	Name         string   `json:"name"`          // APP_NAME, used for default cookie/prefix names
+	Timezone     string   `json:"timezone"`      // app.timezone, the zone Laravel stores timestamps in (default UTC)
 }
 
 // RedisConfig describes the Redis connection.

@@ -31,7 +31,7 @@ $app->instance('app', $app);
 $routes = new RouteCollection;
 $request = Request::create('http://localhost:8080/x');
 $url = new UrlGenerator($routes, $request, null);
-$url->setKeyResolver(fn () => base64_decode(substr($key, 7)));
+$url->setKeyResolver(fn () => $key); // as RoutingServiceProvider: config('app.key') as is
 $app->instance('url', $url);
 $routes->add((new \Illuminate\Routing\Route(['GET', 'HEAD'], 'storage/{path}', fn () => ''))->where('path', '.*')->name('storage.priv'));
 $routes->add((new \Illuminate\Routing\Route(['GET', 'HEAD'], 'files/{path}', fn () => ''))->where('path', '.*')->name('storage.pub'));
