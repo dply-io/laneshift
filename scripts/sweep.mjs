@@ -2,7 +2,7 @@
 // and reports any request >= 400 (except the demo's intended refusals, EXPECTED below) and any console/page error. Needs playwright (set PW to its node_modules dir).
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
 import { createRequire } from 'module'
-const PW = process.env.PW || '/Users/tomshafer/Projects/Apps/dply-project/dply-edge/node_modules'
+const PW = process.env.PW || process.cwd() + '/node_modules'
 const { chromium } = createRequire(PW + '/')('playwright')
 const base = (process.argv[2] || 'https://laneshift.test').replace(/\/$/, '')
 const j = await (await fetch(base + '/shared/demo-pages.json', { })).json()

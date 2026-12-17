@@ -2,7 +2,7 @@
 
 A lane can be a [Laravel Rust](https://github.com/laravel/rust) or [Laravel Go](https://github.com/laravel/go) app.
 An adapter gives it PHP's sessions: your users stay logged in, forms keep their CSRF token, and login and logout
-work from either side. Tested with version 0.4.0 of both. Not in a release yet: use it from the repository.
+work from either side. Tested with version 0.4.0 of both. Released in 0.6.0.
 
 You need Rust 1.99 (what `laravel-rust` 0.4 needs) or Go 1.27. A complete lane you can run is in
 [`crates/laneshift-laravel/examples/lane.rs`](https://github.com/dply-io/laneshift/blob/main/crates/laneshift-laravel/examples/lane.rs) and

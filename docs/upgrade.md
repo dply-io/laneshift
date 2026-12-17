@@ -1,6 +1,6 @@
 # Upgrading
 
-The next version (unreleased) changes some behaviour. Do these in order. The full list of changes is in [CHANGELOG.md](https://github.com/dply-io/laneshift/blob/main/CHANGELOG.md).
+Version 0.6.0 changes some behaviour. Do these in order. The full list of changes is in [CHANGELOG.md](https://github.com/dply-io/laneshift/blob/main/CHANGELOG.md).
 
 ## Do this
 

@@ -62,7 +62,7 @@ The two v0.2.0 columns are the same source code, built twice and run side by sid
 
 ## Speed work in the next version
 
-These figures are not in the tables above. They were measured while the speed work sat on 0.5.0 alone (Mac mini), each against the commit before it. They have not been re-measured with the fixes of the unreleased version merged in.
+These figures are not in the tables above. They were measured while the speed work sat on 0.5.0 alone (Mac mini), each against the commit before it. They have not been re-measured with the fixes of 0.6.0 merged in.
 
 - Proxy: route and pin matching no longer allocates (12 allocations a request to 0), the `Server-Timing` header and Redis replies are not copied (cache hit of 4 KiB: 38.4 to 12.5 KiB allocated; of 256 KiB: 1669 to 609 KiB).
 - Go: PHP serialization without `fmt` (a session payload: 54% faster), no value copy on a cache read, and cheaper plain rate limit keys.
