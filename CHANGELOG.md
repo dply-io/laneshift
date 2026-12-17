@@ -187,6 +187,10 @@ Proxy and PHP:
 - Docs: Send work, Jobs/events/cache, Lane files, Sessions, Sanctum, Cache, Models, Storage, Signed URLs and Rate
   limiting say what to have first, show the output of a real run and the errors you can meet. Sanctum lists the
   missing `abilities` middleware alias, and the Lane files have a login route and a PHP job listener.
+- Docs: the shadow, canary, fallback, flags and maintenance, benchmark, tracing, response cache, console and streaming
+  pages now list what to set first (`CACHE_STORE=redis`, a cacheable PHP route, the PHP middleware), give the steps in
+  PHP, Rust and Go, and show real command output and error messages. They also say that `laneshift:dev` does not start
+  a lane that is only a canary target or the fallback lane.
 
 ### Performance
 

@@ -10,11 +10,22 @@ A live view of what each lane is doing right now: requests per second, speed and
 
 ## Do this
 
-Under `laneshift:dev`, open `http://127.0.0.1:8080/__laneshift/console` in a browser on the same machine, or use the terminal:
+Under `php artisan laneshift:dev`, open `http://127.0.0.1:8080/__laneshift/console` in a browser on the same machine. Send a few requests to your app and watch them appear. The page has four parts: **Traffic** (requests per second by lane, last two minutes), **Lanes** (one card each with speed and errors), **Routes** (hits, canary share, cache hits and shadow diffs per route) and **Events** (a canary rollback, a failover). Press `p` to pause it.
+
+Or use the terminal, which needs no browser:
 
 ```bash
 php artisan laneshift:top
 ```
+
+Nothing else is needed: `laneshift:dev` starts the proxy with `--console-local`, which opens the console to your own machine without a token. Anywhere else (a server, a container, a proxy behind nginx) set a token first, see [Access rules](#access-rules-in-detail):
+
+```bash
+# .env
+LANESHIFT_CONSOLE_TOKEN=pick-a-long-random-string
+```
+
+Run `php artisan laneshift:export-config` and restart the proxy. `laneshift:top` then sends that token by itself (`--token=` overrides it).
 
 To read the same numbers from code:
 
@@ -24,11 +35,16 @@ $stats = Laneshift\Top::fetch('http://127.0.0.1:8080/__laneshift/stats', config(
 [$head, $rows] = Laneshift\Top::lanes($stats);
 ```
 ```rust [Rust]
-// Any HTTP client works: the stats are plain JSON.
-let stats: serde_json::Value = reqwest::get("http://127.0.0.1:8080/__laneshift/stats").await?.json().await?;
+// Any HTTP client works: the stats are plain JSON. Drop `bearer_auth` when no token is set (laneshift:dev).
+let stats: serde_json::Value = reqwest::Client::new()
+    .get("http://127.0.0.1:8080/__laneshift/stats")
+    .bearer_auth("pick-a-long-random-string")
+    .send().await?.json().await?;
 ```
 ```go [Go]
-res, _ := http.Get("http://127.0.0.1:8080/__laneshift/stats")
+req, _ := http.NewRequest("GET", "http://127.0.0.1:8080/__laneshift/stats", nil)
+req.Header.Set("Authorization", "Bearer pick-a-long-random-string") // drop it when no token is set (laneshift:dev)
+res, _ := http.DefaultClient.Do(req)
 var stats map[string]any
 json.NewDecoder(res.Body).Decode(&stats)
 ```
@@ -63,6 +79,14 @@ laneshift top  http://127.0.0.1:8080/__laneshift/stats  uptime 1h 07m 34s
 ...
 ```
 
+Without the token `laneshift:top` prints the proxy's refusal instead of a table. With the proxy up but no token and no `--console-local` it says:
+
+```text
+The proxy refused the console (403): set laneshift.console.token, or run the proxy on this machine with --console-local (laneshift:dev does).
+```
+
+With a token set on the proxy and a missing or wrong one in `laneshift:top` the proxy answers `401` (body `laneshift console: a bearer token is required`) and `laneshift:top` prints the same line with `(401)`. A request through a reverse proxy (it has an `X-Forwarded-For` header) gets the `403` too, until a token is set.
+
 ::: warning Common mistakes
 - **The console is refused, even from your own machine** — without a token it is closed unless the proxy runs with `--console-local` (`laneshift:dev` does), and a request with `X-Forwarded-For`, `Forwarded`, `X-Forwarded-Host` or `X-Real-IP` is refused then too. Set a token. [Access rules](#access-rules-in-detail)
 - **`/stats` or `/stream` says no with `?token=`** — those two never take the token in the URL. Send `Authorization: Bearer <token>`.
@@ -81,6 +105,12 @@ A simulated console: lane speed, route hits, canary and cache.
 :::: details How it matches Laravel
 
 The proxy serves `GET /__laneshift/console` (HTML), `GET /__laneshift/stats` (JSON: per lane `rps, p50, p95, p99, errors, inflight`; per route `lane, hits, canary, cache hit rate, shadow diff rate`; uptime) and `GET /__laneshift/stream` (SSE, one snapshot a second). Access is `Authorization: Bearer <token>` when `console.token` is set; without one it is closed, unless `--console-local` lets local requests in. `GET /__laneshift/fallback` follows the same rules.
+
+`/stats` looks like this (one lane shown; `routes` and `events` are trimmed to empty lists, times are milliseconds):
+
+```json
+{"ts":"2026-12-17T14:48:39Z","uptime":100.05,"inflight":0,"requests":17,"lanes":{"go":{"rps":0,"p50":0.73,"p95":2.63,"p99":2.63,"errors":0,"inflight":0,"requests":7}},"routes":[],"events":[]}
+```
 
 ```php
 // config/laneshift.php

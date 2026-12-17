@@ -10,23 +10,37 @@ Every request gets one id that shows up in the proxy's log and in each lane's lo
 
 ## Do this
 
-The proxy does its part by itself. Add this to each lane:
+The proxy does its part by itself: it gives every request an id and writes one JSON line per request to its access log (stdout under `laneshift:dev`). Add this to each lane so the lane's own log lines carry the same id:
 
 ::: code-group
 ```php [PHP]
-// app/Http/Middleware/LaneshiftContext.php, then add it to your middleware
-public function handle(Request $request, Closure $next)
-{
-    Log::shareContext([
-        'request_id' => $request->header('X-Laneshift-Request-Id'),
-        'traceparent' => $request->header('traceparent'),
-    ]);
+// app/Http/Middleware/LaneshiftContext.php  (php artisan make:middleware LaneshiftContext)
+namespace App\Http\Middleware;
 
-    return $next($request);
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+
+class LaneshiftContext
+{
+    public function handle(Request $request, Closure $next)
+    {
+        Log::shareContext([
+            'request_id' => $request->header('X-Laneshift-Request-Id'),
+            'traceparent' => $request->header('traceparent'),
+        ]);
+
+        return $next($request);
+    }
 }
+
+// bootstrap/app.php: register it for every request
+//   ->withMiddleware(function (Middleware $middleware) {
+//       $middleware->append(\App\Http\Middleware\LaneshiftContext::class);
+//   })
 ```
 ```rust [Rust]
-// laneshift needs the "axum" feature
+// Cargo.toml: laneshift = { version = "…", features = ["axum"] }
 let router = router.layer(axum::middleware::from_fn(laneshift::axum_support::trace_layer));
 ```
 ```go [Go]
@@ -39,23 +53,39 @@ return http.ListenAndServe("127.0.0.1:7002", tr.Middleware(mux))
 ```
 :::
 
+`Log::shareContext` needs Laravel 11 or newer. In Go, `cfg` comes from `laneshift.LoadConfig("")` (it reads `LANESHIFT_CONFIG`) and `mux` is your `http.ServeMux`; in Rust, `router` is your axum `Router` (see the full examples below). A [`make:lane`](/features/make-lane) lane has no tracing: add the layer or middleware to it as above, then restart `laneshift:dev`.
+
 ## Check it works
 
 ```bash
-curl -i http://127.0.0.1:8080/report      # any route of yours
+curl -s -D - -o /dev/null http://127.0.0.1:8080/report | grep -iE '^(traceparent|x-laneshift)'   # any route of yours
 ```
 
-The answer has an `X-Laneshift-Request-Id` header, something like this:
+The answer has an `X-Laneshift-Request-Id` header, something like this (a lane that has the tracing layer also returns its own `traceparent`):
 
 ```text
-HTTP/1.1 200 OK
+Traceparent: 00-406c2a656ab0bc96328ff685bb183f27-15247aff55d3f511-01
 X-Laneshift-Lane: rust
-X-Laneshift-Request-Id: 387f03a02a3836a3c975178435d0bed9
+X-Laneshift-Request-Id: 1a790e1f1a0f0cad51e6442b25076892
+X-Laneshift-Trace-Id: 406c2a656ab0bc96328ff685bb183f27
 ```
 
-Search your logs for that value: it is in the proxy's access log and in the lane's log (in PHP, on any line your app logs during that request).
+Search your logs for the request id: it is in the proxy's access log and in the lane's log. Under `laneshift:dev` all of them print in one terminal, so `laneshift:dev | grep 1a790e1f1a0f0cad51e6442b25076892` shows the whole request (lines shortened here):
+
+```text
+[rust]  {"ts":"…","level":"info","lane":"rust","msg":"building report","request_id":"1a790e1f…","trace_id":"406c2a65…","span_id":"15247aff55d3f511","rows":120}
+[rust]  {"ts":"…","level":"info","lane":"rust","msg":"request","request_id":"1a790e1f…","trace_id":"406c2a65…","span_id":"15247aff55d3f511","method":"GET","path":"/report","status":200,"ms":0.13,"parent_span_id":"b5003b89645223f4"}
+[proxy] {"ts":"…","request_id":"1a790e1f…","trace_id":"406c2a65…","span_id":"b5003b89645223f4","method":"GET","path":"/report","status":200,"duration_ms":0.573,"lane":"rust","route":"/report","kind":"http"}
+```
+
+The lane's `parent_span_id` is the proxy's `span_id`: that is how the two lines belong to one trace. A PHP route shows it in `storage/logs/laravel.log`, on any line logged during the request:
+
+```text
+[2026-12-17 14:45:19] local.INFO: building report {"request_id":"0e0c4290ffd8d8fe6dbd6467f3ed01ea","traceparent":"00-31a771fed904ee4ff97568734f501c5c-8369ef35bddf1752-01"}
+```
 
 ::: warning Common mistakes
+- **`"request_id":null` in `laravel.log`** — the request did not come through the proxy (you called PHP's own port), or the middleware is not registered in `bootstrap/app.php`.
 - **No `trace_id` in lane logs** — scaffolded lanes have no tracing. Add the layer or middleware. [Limits](/reference/limits#tracing-and-json-logs)
 - **Spans are missing** — both lanes export only sampled spans, skip the health probe and any `LANESHIFT_TRACE_SKIP_PATHS`, and Go drops new spans when its queue of 2048 is full. [Limits](/reference/limits#tracing-and-json-logs)
 :::
@@ -193,6 +223,14 @@ Optional, OTLP/HTTP JSON (`POST <endpoint>/v1/traces`, hex ids, nanosecond strin
 | `https://` | works (any other scheme logs `otlp disabled` once) | works |
 | Skipped paths | `LANESHIFT_TRACE_SKIP_PATHS` | same, or `tracing.skip_paths` |
 | Sampling | only spans whose trace flags have bit 0 set | same |
+
+To try it, point the variable at any OTLP/HTTP collector and start the lanes with it (`laneshift:dev` passes its environment on):
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 php artisan laneshift:dev
+```
+
+After a request, the collector gets `POST /v1/traces` with `Content-Type: application/json`, and its resource has `service.name` = `laneshift-rust` (or `laneshift-go`).
 
 The Go `tracing` section is optional JSON in `config.json`:
 

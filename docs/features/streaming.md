@@ -47,10 +47,39 @@ func events(w http.ResponseWriter, r *http.Request) {
 ## Check it works
 
 ```bash
-curl -N http://127.0.0.1:8080/events
+curl -N -i http://127.0.0.1:8080/events
 ```
 
-You see `data: hello`.
+`-N` turns off curl's own buffering, so each event shows up as it is sent. With the short example you see the headers and `data: hello`:
+
+```text
+HTTP/1.1 200 OK
+Content-Type: text/event-stream
+X-Accel-Buffering: no
+X-Laneshift-Lane: rust
+
+data: hello
+```
+
+`X-Accel-Buffering: no` is added by the proxy. With the longer [full example](#full-examples) one event arrives each second for five seconds, not all at the end. Measured against a real run, the five blocks arrived at +1.0 s, +2.0 s, +3.0 s, +4.0 s and +5.0 s in each of the PHP, Rust and Go versions:
+
+```text
+id: 1
+event: tick
+data: {"n":1}
+
+id: 2
+event: tick
+data: {"n":2}
+```
+
+For a WebSocket route (`['path' => '/ws', 'lane' => 'rust']` with the `echo` handler in the full example), open the browser console on any page of your app and run:
+
+```js
+const ws = new WebSocket('ws://127.0.0.1:8080/ws')
+ws.onopen = () => ws.send('hello')
+ws.onmessage = (m) => console.log(m.data)   // hello
+```
 
 ::: warning Common mistakes
 - **Other `Upgrade` values get `400`** — only a single `Upgrade: websocket` without a body is tunnelled. [Limits](/reference/limits#sse-and-websocket-passthrough)
@@ -86,7 +115,7 @@ There is no server read or write timeout (they are absolute and would cut long s
 | `--ws-handshake-timeout` | `10s` | A lane answering a WebSocket upgrade. |
 | `--stream-idle-timeout` | `5m` | An SSE stream or WebSocket with no bytes either way; it is closed. `0` = never. |
 
-Send a comment line (`: ping`) or a WebSocket ping more often than the idle timeout on quiet streams.
+Send a comment line (`: ping`) or a WebSocket ping more often than the idle timeout on quiet streams. When the timeout hits, the proxy ends the stream without an error message: the client sees the stream finish (the access log line shows its life as `duration_ms`). You can see it by starting the proxy with `-stream-idle-timeout 500ms` and streaming from a lane that sends an event only every second.
 
 ### Full examples
 

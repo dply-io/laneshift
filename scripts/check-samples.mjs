@@ -55,7 +55,7 @@ for (const b of todo.json) {
 
 // ---- artisan commands and config keys, in code and prose ----
 // ponytail: framework and package commands are a hand list; add to it when the docs name a new one
-const framework = ['about', 'config:cache', 'config:clear', 'db:seed', 'down', 'up', 'install:api', 'install:broadcasting', 'key:generate', 'make:controller', 'make:event', 'make:model',
+const framework = ['about', 'config:cache', 'config:clear', 'db:seed', 'down', 'up', 'install:api', 'install:broadcasting', 'key:generate', 'make:controller', 'make:event', 'make:middleware', 'make:model',
   'migrate', 'optimize', 'list', 'queue:failed', 'queue:restart', 'queue:retry', 'queue:work', 'reverb:start', 'route:list', 'serve', 'storage:link', 'test', 'tinker', 'vendor:publish', 'schedule:work']
 const commands = new Map(fs.readdirSync(`${root}/src/Commands`).flatMap((f) => {
   const sig = read(`${root}/src/Commands/${f}`).match(/\$signature = '((?:\\.|[^'\\])*)'/s)?.[1]
