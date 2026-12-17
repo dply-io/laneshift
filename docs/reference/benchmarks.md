@@ -1,6 +1,6 @@
 # Benchmarks
 
-One simple route, answered by PHP, Rust and Go on one machine, with real numbers measured on v0.3.0.
+One simple route, answered by PHP, Rust and Go on one machine, with real numbers measured on v0.6.0.
 
 ::: info At a glance
 - **Does:** shows requests per second and p50 / p99 latency for `GET /lane/{lane}/ping` in each lane.
@@ -10,10 +10,10 @@ One simple route, answered by PHP, Rust and Go on one machine, with real numbers
 
 ## Results
 
-Run on 2026-12-16 (UTC) on v0.3.0 (commit `7113ba6`), five seconds per measurement after one second of warm-up. Every number is the median of 3 runs. "At once" is how many requests are in flight at the same time. "Via proxy" goes through `laneshift-proxy`, "direct" goes straight to the lane.
+Run on 2026-12-17 (UTC) on v0.6.0 (commit `afdd62c`, the same files as the tag), five seconds per measurement after one second of warm-up. Every number is the median of 3 runs. "At once" is how many requests are in flight at the same time. "Via proxy" goes through `laneshift-proxy`, "direct" goes straight to the lane.
 
 ::: warning The machine was busy
-Other work was running the whole time: the 1-minute load average was between 36 and 83 on 10 CPUs. Runs differ a lot. In 9 of the 18 measurements, requests per second were more than 20% apart between the three runs, up to 74%. p99 was up to 164% apart. Read these as rough sizes, not exact figures, and expect higher numbers on an idle machine.
+Other work was running the whole time: the 1-minute load average was between 23 and 43 on 10 CPUs (it did not drop lower in the 10 minutes we waited before starting). Runs differ a lot. In 7 of the 18 measurements, requests per second were more than 20% apart between the three runs, up to 44%. p99 was up to 443% apart. Read these as rough sizes, not exact figures, and expect higher numbers on an idle machine.
 :::
 
 <PingBars />
@@ -22,30 +22,32 @@ The full table, all 18 measurements, 0 errors. "Spread" is the gap between the b
 
 | Lane | Path | At once | Requests/sec | p50 | p99 | Spread |
 |---|---|--:|--:|--:|--:|--:|
-| php | via proxy | 1 | 63 | 15.6 ms | 24.0 ms | 14% |
-| php | direct | 1 | 62 | 15.7 ms | 28.6 ms | 12% |
-| rust | via proxy | 1 | 3,698 | 0.21 ms | 1.29 ms | 48% |
-| rust | direct | 1 | 9,216 | 0.10 ms | 0.36 ms | 30% |
-| go | via proxy | 1 | 2,675 | 0.30 ms | 1.13 ms | 32% |
-| go | direct | 1 | 3,632 | 0.24 ms | 0.75 ms | 74% |
-| php | via proxy | 16 | 272 | 53.4 ms | 105.8 ms | 7% |
-| php | direct | 16 | 277 | 54.0 ms | 113.8 ms | 14% |
-| rust | via proxy | 16 | 18,373 | 0.66 ms | 2.98 ms | 11% |
-| rust | direct | 16 | 35,858 | 0.34 ms | 1.75 ms | 11% |
-| go | via proxy | 16 | 13,397 | 1.02 ms | 3.64 ms | 32% |
-| go | direct | 16 | 22,582 | 0.59 ms | 2.47 ms | 18% |
-| php | via proxy | 64 | 288 | 214.7 ms | 375.6 ms | 26% |
-| php | direct | 64 | 266 | 226.5 ms | 390.7 ms | 2% |
-| rust | via proxy | 64 | 19,081 | 2.58 ms | 12.4 ms | 17% |
-| rust | direct | 64 | 36,625 | 1.60 ms | 5.19 ms | 34% |
-| go | via proxy | 64 | 12,048 | 3.76 ms | 27.1 ms | 54% |
-| go | direct | 64 | 28,522 | 1.87 ms | 8.89 ms | 34% |
+| php | via proxy | 1 | 61 | 15.8 ms | 22.7 ms | 13% |
+| php | direct | 1 | 59 | 16.1 ms | 31.0 ms | 16% |
+| rust | via proxy | 1 | 4,853 | 0.19 ms | 0.49 ms | 7% |
+| rust | direct | 1 | 10,299 | 0.09 ms | 0.28 ms | 11% |
+| go | via proxy | 1 | 3,422 | 0.27 ms | 0.65 ms | 15% |
+| go | direct | 1 | 6,008 | 0.15 ms | 0.36 ms | 3% |
+| php | via proxy | 16 | 265 | 55.3 ms | 158.2 ms | 44% |
+| php | direct | 16 | 304 | 49.4 ms | 116.5 ms | 12% |
+| rust | via proxy | 16 | 21,785 | 0.59 ms | 2.64 ms | 26% |
+| rust | direct | 16 | 36,563 | 0.34 ms | 1.78 ms | 20% |
+| go | via proxy | 16 | 16,771 | 0.83 ms | 2.44 ms | 7% |
+| go | direct | 16 | 27,839 | 0.49 ms | 1.79 ms | 28% |
+| php | via proxy | 64 | 299 | 207.1 ms | 350.9 ms | 10% |
+| php | direct | 64 | 299 | 200.7 ms | 280.9 ms | 18% |
+| rust | via proxy | 64 | 23,769 | 2.26 ms | 9.06 ms | 21% |
+| rust | direct | 64 | 39,249 | 1.49 ms | 4.63 ms | 5% |
+| go | via proxy | 64 | 20,614 | 2.76 ms | 8.04 ms | 26% |
+| go | direct | 64 | 32,161 | 1.74 ms | 6.09 ms | 31% |
 
-At 16 at once, through the proxy, Rust answered roughly 70 times as many requests per second as PHP and Go roughly 50 times. At 64 at once it was roughly 65 times and 40 times.
+At 16 at once, through the proxy, Rust answered roughly 80 times as many requests per second as PHP and Go roughly 65 times. At 64 at once it was roughly 80 times and 70 times.
+
+Against the v0.3.0 run (below), most Rust and Go rows are higher. The gains are mostly in the 5 to 30% range, which is about the size of the spread between runs, and the v0.3.0 run was on a busier machine (load 36 to 83 instead of 23 to 43). So treat it as "not slower", not as a measured speed-up. PHP did not change.
 
 ## The proxy before and after the speed fix
 
-v0.3.0 made the proxy reuse its copy buffers and flush the access log every 100 ms instead of once per line. We built the proxy from tag `v0.2.0` and tag `v0.3.0` and measured both in turns, 5 runs each, with the access log written to a file. **We could not measure a difference.**
+This section was measured on v0.2.0 and v0.3.0, and has not been re-run. v0.3.0 made the proxy reuse its copy buffers and flush the access log every 100 ms instead of once per line. We built the proxy from tag `v0.2.0` and tag `v0.3.0` and measured both in turns, 5 runs each, with the access log written to a file. **We could not measure a difference.**
 
 Requests per second through the proxy, median of 5:
 
@@ -60,9 +62,9 @@ Requests per second through the proxy, median of 5:
 
 The two v0.2.0 columns are the same source code, built twice and run side by side. They differ by up to 1.8 times, and we do not know why. The gap between v0.2.0 and v0.3.0 is inside that noise: v0.3.0 is ahead in some rows and behind in others. A quieter machine could show a gain or a loss that this run cannot. v0.3.0 also has other proxy changes since v0.2.0 (rate limits, login pins), so this would not isolate the speed fix anyway.
 
-## Speed work in the next version
+## Speed work in 0.6.0
 
-These figures are not in the tables above. They were measured while the speed work sat on 0.5.0 alone (Mac mini), each against the commit before it. They have not been re-measured with the fixes of 0.6.0 merged in.
+These figures are not in the tables above, and the ping route does not exercise most of them (no session, cache or rate limit). They were measured while the speed work sat on 0.5.0 alone (Mac mini), each against the commit before it. They have not been re-measured on the released 0.6.0.
 
 - Proxy: route and pin matching no longer allocates (12 allocations a request to 0), the `Server-Timing` header and Redis replies are not copied (cache hit of 4 KiB: 38.4 to 12.5 KiB allocated; of 256 KiB: 1669 to 609 KiB).
 - Go: PHP serialization without `fmt` (a session payload: 54% faster), no value copy on a cache read, and cheaper plain rate limit keys.
@@ -86,10 +88,10 @@ Measure your own route the same way: see [Benchmarks](/features/bench) for the t
 |---|---|
 | Machine | Apple M1 Max, 10 CPUs, 64 GiB memory, macOS (Darwin 27.0.0, arm64) |
 | PHP | 8.5.8 (`artisan serve`, 4 workers, `APP_DEBUG=false`, session in Redis) |
-| Rust | 1.96.0, release build |
-| Go | 1.26.4 |
-| Code | v0.3.0, commit `7113ba6` |
-| Load average | 36 to 83 during the main runs, 50 to 81 during the proxy comparison |
+| Rust | 1.100.1, release build |
+| Go | 1.27.5 |
+| Code | v0.6.0, commit `afdd62c` |
+| Load average | 23 to 43 during the main runs. The proxy comparison above (v0.2.0 against v0.3.0, measured on 2026-12-16) ran at 50 to 81 |
 
 ## Exact commands
 
@@ -110,7 +112,7 @@ for i in 1 2 3; do
     --config bench-config.json --path '/lane/{lane}/ping' \
     --duration 5s --warmup 1s --concurrency 1,16,64 --out docs/bench/runs/ping-run$i.json
 done
-node scripts/bench-median.mjs '36 to 83 on 10 CPUs' docs/bench/ping.json docs/bench/runs/ping-run{1,2,3}.json
+node scripts/bench-median.mjs '23 to 43 on 10 CPUs' docs/bench/ping.json docs/bench/runs/ping-run{1,2,3}.json
 ```
 
 For the proxy comparison, build each tag into its own folder, start the two on two ports and take turns:
