@@ -27,17 +27,47 @@ Choose a read-mostly GET endpoint with clear inputs and outputs. Avoid anything 
 ```bash
 php artisan laneshift:suggest --limit=10
 ```
-See [suggest](/features/make-lane#laneshift-suggest) for how the score is built.
+See [suggest](/features/make-lane#laneshift-suggest) for how the score is built. On an app with one `GET /api/v2/reports` route it prints:
+
+```text
++-------+------+-------+---------------------+---------------------------------------------------+
+| score | safe | value | route               | why                                               |
++-------+------+-------+---------------------+---------------------------------------------------+
+| 51    | 65   | 30    | GET /api/v2/reports | read-only, session/csrf, name suggests heavy read |
+```
 
 ### 2. Check the foundation
 ```bash
 php artisan laneshift:doctor
 ```
+It should end with `All good` (see [Quick start](/quick-start#_4-check)). Doctor asks every lane for its health, so start `laneshift:dev` first.
 
 ### 3. Implement it in the lane
-```bash
+::: code-group
+```bash [PHP]
+# the route stays in Laravel until the lane answers it; nothing to change yet
+php artisan laneshift:export-config
+```
+```bash [Rust]
 php artisan laneshift:make:lane rust reports --route='/reports/*'
 ```
+```bash [Go]
+php artisan laneshift:make:lane go reports --route='/reports/*'
+```
+:::
+
+The name (`reports`) only names the directory, `lanes/reports`. A lane is still `rust` or `go`, and the app has one of each: `make:lane` points `dev.lanes.<kind>.cwd` at the new project, so `laneshift:dev` runs it **instead of** the starter in `lanes/rust` or `lanes/go`. It also adds the route to `config/laneshift.php` at the top of `routes`. If the config no longer has the published shape, or the route is already there, it prints what to add instead:
+
+```text
+Wire it by hand in config/laneshift.php: routes[] = ['path' => '/reports/*', 'lane' => 'rust']; dev.lanes.rust.cwd = base_path('lanes/reports')
+```
+
+Restart `laneshift:dev`, then `GET /reports/summary` answers from the new lane:
+
+```text
+{"lane":"rust","path":"/reports/summary","flag_example":false,"flag_error":null}
+```
+
 Port the handler. Use the shared [session](/features/sessions), [cache](/features/cache) and [models](/features/models) so behavior matches. Keep JSON deterministic. Middleware does not follow the route, so carry over what the PHP route had: [Sanctum](/features/sanctum) for `auth:sanctum`, [rate limiting](/features/rate-limit) for `throttle`, [maintenance mode](/features/flags-maintenance) for `down`, and [tracing](/features/tracing) so one request id spans both tiers. Streaming responses need no change ([SSE and WebSocket](/features/streaming)).
 
 #### Check middleware
@@ -53,6 +83,19 @@ It lists every Laravel route that the route map sends to a lane, with its middle
 - `not needed`: it only matters to PHP code.
 - `NOT COVERED`: write it in the lane, or keep the route on PHP. For example `can:`, `verified` and your own middleware.
 
+Real output for a plain `GET /reports/summary` on a new app (abridged); a route that needs `can:` would show `NOT COVERED` here and the command would exit 1 with `--fail-on-uncovered`:
+
+```text
+/reports/* rust
+ GET /reports/summary
+ Illuminate\Cookie\Middleware\EncryptCookies — helper: web group: Web() / .web(&app)
+ Illuminate\Session\Middleware\StartSession — helper: web group: Web() / .web(&app) (reads the session, does not write it)
+ Illuminate\Routing\Middleware\SubstituteBindings — not needed: no model is bound
+...
+"helper" means a lane helper exists; this command cannot tell whether your lane code uses it.
+All route middleware has a helper or is handled
+```
+
 Once the lane does one of these itself, add its class to `middleware_handled` in `config/laneshift.php`. Global middleware (such as `TrimStrings`) is listed too but does not fail the command. A rule for one literal path inside a `{param}` route (`/users/5` for `/users/{user}`) is not matched to that route.
 
 ### 4. Shadow it
@@ -62,11 +105,22 @@ Once the lane does one of these itself, add its class to `middleware_handled` in
 ```bash
 php artisan laneshift:export-config
 ```
-Traffic is served from the lane, and a sample is replayed to PHP and diffed ([details](/features/shadow#shadow-requests)). Let it soak, then:
+Traffic is served from the lane, and a sample is replayed to PHP and diffed ([details](/features/shadow#shadow-requests)). The sample is 10% by default (`shadow.sample`), so 60 requests give about 7 comparisons; before there is any, `shadow:report` says `No shadow report at …/storage/laneshift/shadow.jsonl`. Let it soak, then:
 
 ```bash
 php artisan laneshift:shadow:report
 ```
+
+```text
++------------+---+---------+-------+----------+----------+---------+---------+
+| route      | n | status≠ | body≠ | lane p50 | lane p95 | php p50 | php p95 |
++------------+---+---------+-------+----------+----------+---------+---------+
+| /reports/* | 7 | 0       | 7     | 0        | 0        | 206     | 247     |
++------------+---+---------+-------+----------+----------+---------+---------+
+7 diff(s)
+```
+
+Here every body differs because the new lane still answers the scaffold's hello JSON, not the real report. `--fail-on-diff` exits 1 on any diff, for CI.
 
 ### 5. Fix mismatches
 Typical causes: key ordering in non-JSON output, timestamps, float vs decimal strings, trailing whitespace, differing default headers. Fix in the lane, rerun.
@@ -151,7 +205,7 @@ Every lane must answer `GET /__laneshift/health` with `{"ok":true,"lane":"<name>
 
 ```
 config/laneshift.php ──laneshift:export-config──► storage/laneshift/config.json ──► proxy, Rust, Go
-                     └─laneshift:proxy──► Caddy / Nginx / Traefik snippet
+                     └─laneshift:proxy──► Caddy / Nginx / Apache / Traefik snippet
 ```
 
 The proxy hot-reloads the JSON when it changes (or on `SIGHUP`) and keeps the previous config if the new one is invalid.

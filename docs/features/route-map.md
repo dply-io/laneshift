@@ -25,14 +25,21 @@ return [
 ];
 
 // then: php artisan laneshift:export-config
-```
-```rust [Rust]
+``````rust [Rust]
 let cfg = laneshift::Config::load("storage/laneshift/config.json")?;
 ```
 ```go [Go]
 cfg, err := laneshift.LoadConfig("storage/laneshift/config.json")
 ```
 :::
+
+Only the PHP file is edited. The export writes the JSON that the proxy and the Rust and Go lanes read (the lanes use it for session, Redis and cache settings; they do not route with it):
+
+```text
+Wrote /path/to/shop/storage/laneshift/config.json
+```
+
+`laneshift:dev` and `laneshift:compose` export again by themselves; with a proxy you started by hand, re-run the export after every edit (the proxy reloads the file on its own).
 
 ## Check it works
 
@@ -42,16 +49,25 @@ With `php artisan laneshift:dev` running:
 curl -s -D - -o /dev/null "http://127.0.0.1:8080/search?q=a"
 ```
 
-The response says `X-Laneshift-Lane: rust`:
+The response says `X-Laneshift-Lane: rust` (the `Content-Type` is whatever your lane sends; the starter lane sends `text/plain`):
 
 ```text
 HTTP/1.1 200 OK
-Content-Type: application/json
+Content-Length: 30
+Content-Type: text/plain
+Server-Timing: lane;desc="rust"
 X-Laneshift-Lane: rust
 ```
 
+A path no rule matches goes to PHP and says `X-Laneshift-Lane: php`. When two rules could match, the first in the file wins.
+
 ::: warning Common mistakes
-- **The route map is rejected** — a route's `lane` must be `rust` or `go` and exist under `lanes`. [Route map](#a-fuller-config)
+- **The route map is rejected** — a route's `lane` must be `rust` or `go` and exist under `lanes`. [Route map](#a-fuller-config) `export-config`, `dev`, `proxy` and `doctor` print the reason and stop:
+  ```text
+  routes.2.path: {id} is Laravel route syntax and matches literally here; use * instead
+  routes.2.lane: 'node' is not a configured lane
+  ```
+- **Still answered by PHP after an edit** — the JSON is stale. Re-run `php artisan laneshift:export-config` (`doctor` says `✘ exported config.json in sync — stale or missing`).
 - **`/api*` also matches `/apiary`** — glob `*` crosses `/`. Use `/api/*`. [Compatibility](/compatibility#other)
 :::
 

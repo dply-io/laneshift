@@ -12,7 +12,9 @@ Type a path above to see which lane answers it. The first matching rule wins.
 
 ## Get started
 
-Follow the [Quick start](/quick-start): install, add one rule per lane, run `php artisan laneshift:dev`, check that it works.
+Follow the [Quick start](/quick-start): install, add one rule per lane, run `php artisan laneshift:dev`, check that it works. You need a Laravel 12 or 13 app, PHP 8.3+, Go, and Rust if you use a Rust lane; the first run needs no Redis. It takes a few minutes, and ends with `/search` answered by Rust, `/export/...` by Go and everything else by Laravel.
+
+New to the words: a **lane** is one server (`php`, `rust` or `go`), the **route map** is the list of paths each lane serves, and the **proxy** is the one front door that applies it.
 
 ## Which page do I need?
 

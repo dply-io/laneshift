@@ -24,7 +24,18 @@ docker compose -f docker-compose.laneshift.yml up --build
 ```
 :::
 
-Run `composer install` on your machine first.
+Run `composer install` on your machine first (the PHP container bind-mounts your app, `vendor/` included), and have Docker running. The route map needs the lanes you use, with projects at `lanes/<kind>` (or the `cwd` in `dev.lanes`). Then `laneshift:compose` prints:
+
+```text
+wrote docker/php.Dockerfile
+wrote docker/proxy.Dockerfile
+wrote docker/rust.Dockerfile
+wrote docker/go.Dockerfile
+wrote docker-compose.laneshift.yml
+Next: `docker compose -f docker-compose.laneshift.yml up --build` then open http://localhost:8080
+```
+
+Run it again and every file prints `skip docker/php.Dockerfile (exists, use --force)`: nothing is overwritten. `docker compose -f docker-compose.laneshift.yml config -q` accepts the generated file. The first `up --build` downloads the PHP, Rust and Go images and compiles both lanes, so it takes a few minutes.
 
 ## Check it works
 
@@ -43,6 +54,8 @@ Content-Type: application/json
 
 ::: warning Common mistakes
 - **A lane cannot reach the database** — only SQLite inside the app is wired up. For MySQL or Postgres, put a `DATABASE_URL` the containers can reach in `.env`.
+- **Port 8080 is taken** — Docker refuses to publish it. Run with `LANESHIFT_PORT=8090 docker compose -f docker-compose.laneshift.yml up --build`, then open that port.
+- **`vendor/dply-io/laneshift` is a symlink** (a Composer `path` repository) — the link points outside the app folder, which the container cannot see. Install the package from Packagist for the Docker stack.
 - **Your edits to the compose files are gone** — existing files are kept without `--force`, so a re-run does not overwrite them.
 :::
 
