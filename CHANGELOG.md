@@ -72,13 +72,15 @@ Go and Rust:
   numeric, integer, regex, email including Go's, URL, UUID, dates). `validated()` no longer returns unlisted keys of
   an array that has child rules.
 - Decryption and signed URLs accept only what Laravel accepts; odd `expires` values no longer mean "never expires".
+- Go `VerifyRelative` signs over `'/'.$request->path()`, as Laravel: it accepted a relative signature for the root
+  URL, and for a path with a trailing slash, that Laravel refuses.
 
 ### Added
 
 - Lanes can be Laravel Rust or Laravel Go apps (tested with 0.4.0 of both): session adapters in the new
   `laneshift-laravel` crate and `go/laravelgo` module. A lane sees PHP's login, and login, logout and session changes
   made on the lane are written in PHP's format. A session write by name cannot change who is logged in.
-  [Docs](docs/features/laravel-frameworks.md).
+  [Docs](https://github.com/dply-io/laneshift/blob/main/docs/features/laravel-frameworks.md).
 - A write API for the `redis` and `database` session drivers. Go: `SessionManager.Write`, `Destroy`, `DestroyOthers`,
   `Session.Raw` and `ParseErrors`. Rust: `session_write`, `Session::raw` and `SessionCfg::serialization`.
 - A lane marked `'read_only_session' => true` cannot set the session or `XSRF-TOKEN` cookie through the proxy. The
@@ -100,7 +102,17 @@ Most were found by differential tests against Laravel 13 (`tests/parity`).
 - Cache numbers are stored and read as Laravel does; only numeric values are stored unserialized.
 - A feature flag that is neither a bool nor an array (a bare number or string) is off.
 - Go rate limiter: a decay of zero or less is kept as zero.
-- Signed URLs are built with a trimmed trailing slash and a re-encoded path and query.
+- Signed URLs are built byte for byte as Laravel builds them: the path is decoded and re-encoded (`%2F` becomes `/`),
+  and the query is read as `parse_str` reads it (`a[]=1` becomes `a[0]=1`, the last duplicate wins, `.` becomes `_`),
+  sorted as `ksort` sorts, with numeric keys written as bare values after the signature. Links already issued still
+  verify.
+- Validation `same`, `different` and `confirmed` compare as PHP's `===`: the order of an object's keys counts, and
+  `{"0":"a"}` equals `["a"]`. In Go this needs the request's JSON (`ValidateRequest`, `ValidatorMakeJSON`); a Go map
+  passed to `ValidatorMake` has no order.
+- Rust: a session whose user id is a float, bool, empty string or array logs in the user PHP would find in the users
+  table, and nobody when there is no users table to ask. A JSON session's large floats are read exactly, and `-0` as
+  the int 0.
+- Rust: `Crypt::decrypt_string_bytes` (new) reads a payload that is not UTF-8; `decrypt_string` still refuses it.
 - Pagination: the path's trailing slash is trimmed, a `page`/`cursor` key in the query is not carried over (the page
   comes last), and cursors are encoded and decoded as Laravel does.
 - Rust: using a Sanctum token also sets `updated_at`.

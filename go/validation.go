@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"math/big"
 	"net"
@@ -60,6 +61,8 @@ type Validator struct {
 	DB PresenceVerifier
 
 	data     any
+	raw      []byte            // the JSON data came from, when it did: key order is only there
+	ordered  any               // raw read with its order, built when a rule needs it
 	implicit map[string]string // expanded attribute -> pattern it came from
 	rules    map[string][]ruleSpec
 	order    []string
@@ -101,18 +104,24 @@ func ValidatorMakeJSON(raw []byte, rules map[string]string) (*Validator, error) 
 	if err := dec.Decode(&in); err != nil {
 		return nil, err
 	}
-	return ValidatorMake(in, rules), nil
+	v := ValidatorMake(in, rules)
+	v.raw = raw
+	return v, nil
 }
 
 // ValidateRequest decodes a JSON or form request and validates it; on failure it writes the 422
 // response and returns ok=false.
 func ValidateRequest(w http.ResponseWriter, r *http.Request, rules map[string]string, db PresenceVerifier) (Validated, bool) {
 	var in any = map[string]any{}
+	var raw []byte
 	if strings.Contains(r.Header.Get("Content-Type"), "json") {
-		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20))
+		var seen bytes.Buffer
+		dec := json.NewDecoder(io.TeeReader(http.MaxBytesReader(w, r.Body, 4<<20), &seen))
 		dec.UseNumber()
 		if err := dec.Decode(&in); err != nil {
 			in = map[string]any{}
+		} else {
+			raw = seen.Bytes()
 		}
 	} else if err := r.ParseForm(); err == nil {
 		m := map[string]any{}
@@ -130,7 +139,7 @@ func ValidateRequest(w http.ResponseWriter, r *http.Request, rules map[string]st
 		in = m
 	}
 	v := ValidatorMake(in, rules)
-	v.DB = db
+	v.DB, v.raw = db, raw
 	out, errs := v.Validate()
 	if errs != nil {
 		errs.Write(w)
@@ -610,19 +619,19 @@ func (v *Validator) run(attr string, rs ruleSpec, value any, present bool) bool 
 			other = p[0]
 		}
 		ov, _ := getPath(v.data, other)
-		return strictEqual(value, ov)
+		return v.identical(attr, other, value, ov)
 	case "same":
 		if len(p) < 1 {
 			panic("laneshift: same needs 1 parameter")
 		}
 		ov, _ := getPath(v.data, p[0])
-		return strictEqual(value, ov)
+		return v.identical(attr, p[0], value, ov)
 	case "different":
 		if len(p) < 1 {
 			panic("laneshift: different needs 1 parameter")
 		}
 		for _, o := range p {
-			if ov, ok := getPath(v.data, o); ok && strictEqual(value, ov) {
+			if ov, ok := getPath(v.data, o); ok && v.identical(attr, o, value, ov) {
 				return false
 			}
 		}

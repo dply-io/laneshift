@@ -156,6 +156,43 @@ fn num(v: &Value) -> Option<f64> {
 }
 
 /// PHP loose `==` between two strings: numeric strings compare as numbers.
+/// PHP's `===`: two arrays are identical with the same keys in the same order (`Map`'s `==` ignores the order),
+/// and `{"0":1}` is the same array as `[1]`.
+fn identical(a: &Value, b: &Value) -> bool {
+    fn pairs(v: &Value) -> Option<Vec<(String, &Value)>> {
+        match v {
+            Value::Array(a) => Some(a.iter().enumerate().map(|(i, v)| (i.to_string(), v)).collect()),
+            Value::Object(o) => Some(o.iter().map(|(k, v)| (k.clone(), v)).collect()),
+            _ => None,
+        }
+    }
+    match (pairs(a), pairs(b)) {
+        (Some(a), Some(b)) => a.len() == b.len() && a.iter().zip(&b).all(|((ka, a), (kb, b))| ka == kb && identical(a, b)),
+        _ => a == b,
+    }
+}
+
+#[cfg(test)]
+mod identical_tests {
+    // the same table as the Go test
+    #[test]
+    fn identical_is_phps() {
+        for (a, b, same) in [
+            (r#"{"a":1,"b":2}"#, r#"{"a":1,"b":2}"#, true),
+            (r#"{"a":1,"b":2}"#, r#"{"b":2,"a":1}"#, false),
+            (r#"[{"a":1,"b":2}]"#, r#"[{"b":2,"a":1}]"#, false),
+            (r#"{"0":"a"}"#, r#"["a"]"#, true),
+            (r#"{"1":"b","0":"a"}"#, r#"["a","b"]"#, false),
+            ("[1]", "[1.0]", false),
+            (r#"{"a":2,"a":1}"#, r#"{"a":1}"#, true),
+            ("{}", "[]", true),
+        ] {
+            let parse = |s| serde_json::from_str(s).unwrap();
+            assert_eq!(super::identical(&parse(a), &parse(b)), same, "{a} {b}");
+        }
+    }
+}
+
 fn loose_eq(a: &str, b: &str) -> bool {
     match (NUMERIC.is_match(a).then(|| a.trim().parse::<f64>().ok()).flatten(), NUMERIC.is_match(b).then(|| b.trim().parse::<f64>().ok()).flatten()) {
         (Some(x), Some(y)) => x == y,
@@ -451,10 +488,10 @@ impl Validator {
             "regex" | "not_regex" => text().is_some_and(|s| php_regex(arg(0)).is_some_and(|rx| rx.is_match(&s) == (r.name == "regex"))),
             "confirmed" => {
                 let name = if r.args.is_empty() { format!("{attr}_confirmation") } else { arg(0).to_string() };
-                get(&self.input, &name) == Some(v)
+                get(&self.input, &name).is_some_and(|o| identical(v, o))
             }
-            "same" => other(0).unwrap_or(&Value::Null) == v,
-            "different" => r.args.iter().all(|p| get(&self.input, p).is_none_or(|o| o != v)),
+            "same" => identical(other(0).unwrap_or(&Value::Null), v),
+            "different" => r.args.iter().all(|p| get(&self.input, p).is_none_or(|o| !identical(o, v))),
             "accepted" => matches!(v, Value::Bool(true)) || matches!(v, Value::Number(n) if n.as_i64() == Some(1)) || matches!(v, Value::String(s) if ["yes", "on", "1", "true"].contains(&s.as_str())),
             "declined" => matches!(v, Value::Bool(false)) || matches!(v, Value::Number(n) if n.as_i64() == Some(0)) || matches!(v, Value::String(s) if ["no", "off", "0", "false"].contains(&s.as_str())),
             "digits_between" => text().is_some_and(|s| s.chars().all(|c| c.is_ascii_digit()) && param_num(0).zip(param_num(1)).is_some_and(|(a, b)| s.len() as f64 >= a && s.len() as f64 <= b)),

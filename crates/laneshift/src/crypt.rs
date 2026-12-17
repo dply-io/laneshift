@@ -181,7 +181,13 @@ impl Crypt {
     pub fn encrypt_string(&self, value: &str) -> Result<String> {
         self.0.encrypt(value.as_bytes())
     }
+    /// Fails when the text is not UTF-8, which PHP allows: read such a payload with
+    /// [`decrypt_string_bytes`](Self::decrypt_string_bytes).
     pub fn decrypt_string(&self, payload: &str) -> Result<String> {
-        String::from_utf8(self.0.decrypt(payload)?).map_err(|_| Error::Crypt("payload is not UTF-8".into()))
+        String::from_utf8(self.decrypt_string_bytes(payload)?).map_err(|_| Error::Crypt("payload is not UTF-8: use decrypt_string_bytes".into()))
+    }
+    /// PHP's `Crypt::decryptString`, whose strings are bytes.
+    pub fn decrypt_string_bytes(&self, payload: &str) -> Result<Vec<u8>> {
+        self.0.decrypt(payload)
     }
 }

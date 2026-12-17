@@ -49,7 +49,7 @@ $text = Crypt::decryptString($payload);
 ```rust [Rust]
 let crypt = ls.crypt(); // key, previous keys and cipher from config
 let payload = crypt.encrypt_string("secret")?;
-let text = crypt.decrypt_string(&payload_from_php)?;
+let text = crypt.decrypt_string(&payload_from_php)?; // decrypt_string_bytes if it may not be UTF-8
 let v = crypt.decrypt(&payload_from_crypt_encrypt)?; // laneshift::Value, e.g. an array
 ```
 ```go [Go]
@@ -93,7 +93,9 @@ Paste a payload or a hash. The widget parses them rather than computing them, be
 
 ### Sign a link
 
-The signature is the lowercase hex HMAC-SHA256 of the full URL, keyed by `APP_KEY`. Query keys are sorted (what `signedRoute` does with `ksort`) and `expires` is included for temporary links.
+The signature is the lowercase hex HMAC-SHA256 of the full URL, keyed by `APP_KEY`. `expires` is included for temporary links.
+
+A lane builds the URL byte for byte as `signedRoute` does. The path is decoded and encoded again, so `%2F` becomes `/`. The query is read as PHP's `parse_str` reads it and sorted with `ksort`: `a[]=1` becomes `a[0]=1`, the last duplicate wins, `.` in a name becomes `_`, and numeric keys are written as bare values after the signature. Verifying reads the request as sent.
 
 ::: code-group
 ```php [PHP]

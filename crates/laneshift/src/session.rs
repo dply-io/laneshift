@@ -95,7 +95,14 @@ impl Session {
         let Some((data, _, json)) = open(ls, &raw)? else { return Ok(Self::guest()) };
         let mut user_id = match data.get(LOGIN_KEY) {
             Some(Value::Int(i)) => Some(i.to_string()),
-            Some(v) => v.as_str().filter(|s| !s.is_empty()).map(String::from),
+            Some(v) => match v.as_str().filter(|s| !s.is_empty()) {
+                Some(s) => Some(s.to_string()),
+                // a float, bool, "" or array names somebody only if the users table has who PHP would find
+                None => match (&cfg.session.users, ls.db()) {
+                    (Some(users), Some(_)) => find_user_id(ls, users, v).await,
+                    _ => None,
+                },
+            },
             None => None,
         };
         if let Some(id) = &user_id {
@@ -140,6 +147,48 @@ async fn user_exists(ls: &Laneshift, users: &crate::config::UsersTable, id: &str
         sql += &format!(" AND {deleted} IS NULL");
     }
     Ok(sqlx::query(sqlx::AssertSqlSafe(sql)).bind(id.to_string()).fetch_optional(pool).await?.is_some())
+}
+
+/// What `retrieveById` binds for a session value that is not an int or a string: `where()` takes the head of a
+/// flattened array, PDO binds a bool as an int and a float as its string. `None` matches nobody.
+fn id_binding(v: &Value) -> Option<String> {
+    fn head(v: &Value) -> Option<&Value> {
+        match v {
+            Value::Array(a) => a.iter().find_map(|(_, v)| match v {
+                Value::Array(inner) if inner.is_empty() => None,
+                v => head(v),
+            }),
+            v => Some(v),
+        }
+    }
+    let v = match v {
+        Value::Array(_) => head(v).unwrap_or(&Value::Bool(false)), // head([]) is false
+        v => v,
+    };
+    match v {
+        Value::Bool(b) => Some(u8::from(*b).to_string()),
+        Value::Int(i) => Some(i.to_string()),
+        Value::Float(f) => Some(php::float_string(*f)),
+        Value::Str(_) => v.as_str().map(String::from),
+        _ => None,
+    }
+}
+
+/// The id of the user PHP would load for such a value, read from its row. A database that refuses the value
+/// (Postgres) or has no such row makes a guest.
+async fn find_user_id(ls: &Laneshift, users: &crate::config::UsersTable, value: &Value) -> Option<String> {
+    let binding = id_binding(value)?;
+    let deleted = &users.deleted_at;
+    if !column(&users.table) || !column(&users.id) || !deleted.is_empty() && !column(deleted) {
+        return None;
+    }
+    let ph = id_placeholder(ls, &users.table, &users.id, 1).await.ok()??;
+    let mut sql = format!("SELECT {} FROM {} WHERE {} = {ph}", users.id, users.table, users.id);
+    if !deleted.is_empty() {
+        sql += &format!(" AND {deleted} IS NULL");
+    }
+    let row = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(binding).fetch_optional(ls.db()?).await.ok()??;
+    row.try_get::<i64, _>(0).map(|i| i.to_string()).or_else(|_| row.try_get::<String, _>(0)).ok()
 }
 
 /// `AuthenticateSession`'s check against the stored password, made read-only.
@@ -221,7 +270,7 @@ pub fn password_matches(app_key: &str, password_hash: &str, stored: &str) -> boo
 /// Laravel's cache-backed stores serialize that string a second time. Returns `(data, wrapped, json)`, so a
 /// writer can put it back the way it came.
 pub(crate) fn decode_payload(raw: &[u8]) -> Result<(Value, bool, bool)> {
-    let json = |b: &[u8]| -> Result<Value> { Ok((&serde_json::from_slice::<serde_json::Value>(b)?).into()) };
+    let json = |b: &[u8]| -> Result<Value> { Ok(json_decoded((&serde_json::from_slice::<serde_json::Value>(b)?).into())) };
     // no PHP serialized value starts with `{`
     if raw.starts_with(b"{") {
         return Ok((json(raw)?, false, true));
@@ -231,6 +280,15 @@ pub(crate) fn decode_payload(raw: &[u8]) -> Result<(Value, bool, bool)> {
         Value::Str(inner) => (php::unserialize(&inner)?, true, false),
         v => (v, false, false),
     })
+}
+
+/// PHP's `json_decode` reads `-0` (how it writes the float -0.0) as the int 0; serde_json keeps a float.
+fn json_decoded(v: Value) -> Value {
+    match v {
+        Value::Float(f) if f == 0.0 && f.is_sign_negative() => Value::Int(0),
+        Value::Array(a) => Value::Array(a.into_iter().map(|(k, v)| (k, json_decoded(v))).collect()),
+        v => v,
+    }
 }
 
 /// Stored bytes -> `(data, wrapped, json)`, decrypting first when `session.encrypt` is on. `None` when an

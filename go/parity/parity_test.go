@@ -455,7 +455,7 @@ func TestParitySigned(t *testing.T) {
 		Absolute, Valid        bool
 		Ignore, Previous       []string
 	}
-	var made []map[string]any
+	made := []map[string]any{} // the oracle wants a list, also when every URL matched
 	var madeCase []c
 	for _, x := range load[c](t, "signed") {
 		s, err := ls.NewSigned(key32, x.Previous...)

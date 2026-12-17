@@ -219,7 +219,7 @@ fn parity_crypt() {
             if kind == "value" {
                 crypt.decrypt(payload).map(|v| tag(&v)).map_err(|e| e.to_string())
             } else {
-                crypt.decrypt_string(payload).map(|v| tag(&Value::str(&v))).map_err(|e| e.to_string())
+                crypt.decrypt_string_bytes(payload).map(|v| tag(&Value::Str(v))).map_err(|e| e.to_string())
             }
         }))
         .unwrap_or_else(|_| Err("panic".into()));

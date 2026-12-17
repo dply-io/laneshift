@@ -4,11 +4,10 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -85,65 +84,35 @@ func (s *Signed) MakeRelative(rawURL string, expiresAt time.Time) string {
 	return s.make(rawURL, expiresAt, true)
 }
 
-type qparam struct{ k, v string }
-
 func (s *Signed) make(rawURL string, expiresAt time.Time, relative bool) string {
-	if i := strings.IndexByte(rawURL, '#'); i >= 0 {
-		rawURL = rawURL[:i]
-	}
+	rawURL, _, _ = strings.Cut(rawURL, "#")
 	base, query, _ := strings.Cut(rawURL, "?")
-	var params []qparam
-	for _, part := range strings.Split(query, "&") {
-		if part == "" {
-			continue
-		}
-		k, v, _ := strings.Cut(part, "=")
-		uk, _ := url.QueryUnescape(k)
-		uv, _ := url.QueryUnescape(v)
-		if uk == "signature" || uk == "expires" {
-			continue
-		}
-		params = append(params, qparam{uk, uv})
-	}
+	params := parseStr(query)
+	params.del("signature")
+	params.del("expires")
 	if !expiresAt.IsZero() {
-		params = append(params, qparam{"expires", strconv.FormatInt(expiresAt.Unix(), 10)})
+		params.set("expires", strconv.FormatInt(expiresAt.Unix(), 10))
 	}
-	sort.SliceStable(params, func(i, j int) bool { return params[i].k < params[j].k })
-	base = encodeRoutePath(base)
-	if relative {
-		base = pathOf(base)
-		if base != "/" {
-			base = strings.TrimRight(base, "/")
+	slices.SortStableFunc(params.keys, phpKeyCompare)
+	root, path := "", base
+	if i := strings.Index(base, "://"); i >= 0 {
+		end := len(base)
+		if j := strings.IndexByte(base[i+3:], '/'); j >= 0 {
+			end = i + 3 + j
 		}
-	} else {
-		base = strings.TrimRight(base, "/") // route() trims it, and verification does too
+		root, path = base[:end], base[end:]
 	}
-	sig := signHex(s.keys[0], joinQuery(base, params))
-	return joinQuery(base, append(params, qparam{"signature", sig}))
-}
-
-// encodeRoutePath escapes a path as Laravel's RouteUrlGenerator does: rawurlencode, then the
-// reserved characters in its dontEncode list are put back.
-func encodeRoutePath(u string) string {
-	start := 0
-	if i := strings.Index(u, "://"); i >= 0 {
-		j := strings.IndexByte(u[i+3:], '/')
-		if j < 0 {
-			return u
-		}
-		start = i + 3 + j
+	path = encodeRoutePath(path) // trimmed of slashes, as route() and verification do
+	switch {
+	case relative:
+		base = "/" + path
+	case path == "":
+		base = root
+	default:
+		base = root + "/" + path
 	}
-	const keep = "-_.~/@:;,=+!*|?&#%"
-	var b strings.Builder
-	b.WriteString(u[:start])
-	for _, c := range []byte(u[start:]) {
-		if isBase64Char(c) && c != '+' || strings.IndexByte(keep, c) >= 0 {
-			b.WriteByte(c)
-		} else {
-			fmt.Fprintf(&b, "%%%02X", c)
-		}
-	}
-	return b.String()
+	sig := signHex(s.keys[0], base+routeQuery(params, ""))
+	return base + routeQuery(params, sig)
 }
 
 // requestRoot lowercases scheme and host and drops the scheme's default port, as Symfony's
@@ -190,22 +159,6 @@ func pathOf(u string) string {
 		return "/"
 	}
 	return u
-}
-
-func joinQuery(base string, params []qparam) string {
-	var b strings.Builder
-	b.WriteString(base)
-	for i, p := range params {
-		if i == 0 {
-			b.WriteByte('?')
-		} else {
-			b.WriteByte('&')
-		}
-		b.WriteString(phpRawURLEncode(p.k))
-		b.WriteByte('=')
-		b.WriteString(phpRawURLEncode(p.v))
-	}
-	return b.String()
 }
 
 // phpRawURLEncode is PHP's rawurlencode (what Arr::query / http_build_query RFC3986 emits).
@@ -270,7 +223,12 @@ func (s *Signed) verify(requestURL string, ignore []string, relative bool) error
 		return SignedInvalid
 	}
 	if relative {
-		base = pathOf(base)
+		// '/'.$request->path(): the root path is "/", so Laravel ends up with "//" there
+		path := strings.Trim(pathOf(base), "/")
+		if path == "" {
+			path = "/"
+		}
+		base = "/" + path
 	} else {
 		base = strings.TrimRight(requestRoot(base), "/")
 		if !strings.Contains(base, "://") {

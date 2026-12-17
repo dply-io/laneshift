@@ -2,6 +2,8 @@
 //! `signature` = hex `hmac_sha256(url, key)` over the URL with query keys sorted (as `ksort` does when Laravel
 //! builds it) and `expires` included. The key is the raw `APP_KEY` string (including any `base64:` prefix),
 //! because that is what Laravel's key resolver hands to `hash_hmac`.
+mod query;
+
 use hmac::{Hmac, Mac};
 use subtle::ConstantTimeEq;
 
@@ -43,24 +45,6 @@ fn decode(s: &str) -> String {
     percent_encoding::percent_decode_str(&s.replace('+', " ")).decode_utf8_lossy().into_owned()
 }
 
-/// Escapes a path as Laravel's `RouteUrlGenerator` does: rawurlencode, then the reserved characters in its
-/// `dontEncode` list are put back.
-fn encode_path(path: &str) -> String {
-    let start = match path.find("://") {
-        Some(i) => path[i + 3..].find('/').map_or(path.len(), |j| i + 3 + j),
-        None => 0,
-    };
-    let mut out = path[..start].to_string();
-    for c in path[start..].bytes() {
-        if c.is_ascii_alphanumeric() || b"-_.~/@:;,=+!*|?&#%".contains(&c) {
-            out.push(c as char);
-        } else {
-            out.push_str(&format!("%{c:02X}"));
-        }
-    }
-    out
-}
-
 /// Lowercases scheme and host and drops the scheme's default port, as `getSchemeAndHttpHost` does.
 fn request_root(url: &str) -> String {
     let Some((scheme, rest)) = url.split_once("://") else { return url.to_string() };
@@ -73,17 +57,6 @@ fn request_root(url: &str) -> String {
     };
     let host = host.strip_suffix(port).unwrap_or(&host);
     format!("{scheme}://{host}{path}")
-}
-
-/// A query pair as PHP writes it: decoded, then rawurlencoded.
-fn encode_pair(pair: &str) -> String {
-    const SET: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'~');
-    let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
-    let enc = |s: &str| {
-        let bytes: Vec<u8> = percent_encoding::percent_decode_str(&s.replace('+', " ")).collect();
-        percent_encoding::percent_encode(&bytes, SET).to_string()
-    };
-    format!("{}={}", enc(k), enc(v))
 }
 
 /// Laravel's `$expires && now > $expires`: PHP compares a numeric string as a number and any other string as text.
@@ -107,21 +80,25 @@ impl Signed {
     /// `signedRoute` / `temporarySignedRoute` for an absolute URL (`expires_at` = unix seconds).
     pub fn make(&self, url: &str, expires_at: Option<i64>) -> String {
         let url = url.split('#').next().unwrap_or("");
-        let (path, query) = url.split_once('?').unwrap_or((url, ""));
-        // route() trims the trailing slash, and verification does too; a relative root stays "/"
-        let path = encode_path(path);
-        let path = match path.trim_end_matches('/') {
-            "" => "/",
-            p => p,
-        };
-        let mut pairs: Vec<String> = query.split('&').filter(|p| !p.is_empty()).map(encode_pair).filter(|p| !matches!(name(p), "signature" | "expires")).collect();
+        let (base, query) = url.split_once('?').unwrap_or((url, ""));
+        let mut params = query::parse_str(query);
+        params.del(b"signature");
+        params.del(b"expires");
         if let Some(e) = expires_at.filter(|e| *e != 0) {
-            pairs.push(format!("expires={e}"));
+            params.set(b"expires", e.to_string().into_bytes());
         }
-        pairs.sort_by(|a, b| name(a).cmp(name(b))); // PHP ksort($parameters)
-        let base = if pairs.is_empty() { path.to_string() } else { format!("{path}?{}", pairs.join("&")) };
-        let sep = if pairs.is_empty() { '?' } else { '&' };
-        format!("{base}{sep}signature={}", hmac_hex(&self.keys[0], &base))
+        params.ksort();
+        let (root, path) = match base.find("://") {
+            Some(i) => base.split_at(base[i + 3..].find('/').map_or(base.len(), |j| i + 3 + j)),
+            None => ("", base),
+        };
+        // trimmed of slashes, as route() and verification do; a relative root stays "/"
+        let base = match query::encode_path(path) {
+            path if path.is_empty() && !root.is_empty() => root.to_string(),
+            path => format!("{root}/{path}"),
+        };
+        let signature = hmac_hex(&self.keys[0], &format!("{base}{}", query::route_query(&params, None)));
+        format!("{base}{}", query::route_query(&params, Some(&signature)))
     }
 
     /// Same as [`make`](Self::make) for `route(..., absolute: false)`: pass the path (+ query) only.
