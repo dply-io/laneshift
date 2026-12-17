@@ -15,6 +15,7 @@ Lanes that use sessions, the cache, queues or flags need these:
 - **Same keys.** Start each lane with the same `APP_KEY` and `REDIS_URL` as Laravel. `export-config` does not write them. `laneshift:dev` passes its own environment on to the lanes, so set them in your shell or `.env`.
 - **Export.** `php artisan laneshift:export-config` writes `storage/laneshift/config.json`: the route map, the session settings, which Redis database holds what (by default sessions, locks and queues on 0, the cache on 1, so `REDIS_URL` only has to name the server) and Laravel's key prefixes (`redis.prefix`, `cache.prefix`). Re-run it after changing a route, `REDIS_DB`, `REDIS_CACHE_DB`, a Redis connection or the session settings. `laneshift:dev` runs it for you. Without an export, lanes read `REDIS_PREFIX` and `CACHE_PREFIX`.
 - **Sessions.** Lanes read the `redis`, `database`, `file` and `cookie` stores (`database` also needs `DATABASE_URL`; `file` needs a filesystem shared with PHP). See [Compatibility](/compatibility#sessions).
+- **Cache store.** The canary, fallback, flags and response cache keep their state in Laravel's cache, so set `CACHE_STORE=redis`. With another store the commands print success but the lanes never see the change.
 - **Proxy.** Build `laneshift-proxy` and put it on your `PATH` ([step 1](#_1-install)).
 
 ## 1. Install
