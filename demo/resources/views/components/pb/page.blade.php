@@ -16,6 +16,7 @@
     <figure class="ph-dio" data-diorama="{{ implode(',', $ls) }}" data-n="{{ count($ls) }}"><noscript><p class="mut" style="padding:16px">browser → proxy → {{ implode(' / ', $ls) }} lane</p></noscript></figure>
   </header>
   {{ $slot }}
+  <x-code-used />
   @if ($docs || $next)<nav class="pnav" aria-label="More">
     @if ($docs)<a href="{{ $docs }}"><x-nav-ico :href="$docs"/><span><small>Docs</small><b>{{ $docsLabel }} →</b></span></a>@endif
     @if ($next)<a class="nx" href="{{ $next }}"><span><small>Next demo</small><b>{{ $nextLabel }} →</b></span><x-nav-ico :href="$next"/></a>@endif

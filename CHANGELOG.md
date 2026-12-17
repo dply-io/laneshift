@@ -77,6 +77,11 @@ Go and Rust:
 
 ### Added
 
+- Demo: every demo page has a "Code used" panel with PHP, Rust and Go tabs: the real handlers, cut from the source files
+  when the page loads (`demo/config/demo-code.php`), with file and line range and the route-map rule that sent the
+  request to that lane. `tests/Feature/DemoCodeTest.php` fails if a snippet goes missing or empty. `/demo` and `/demo/`
+  now redirect to the demo home (they answered 404 under `php artisan serve`), and the lane pickers no longer cut
+  "rust" to "rus". The protected-route and export panels showed `&lt;lane&gt;` literally; fixed.
 - Lanes can be Laravel Rust or Laravel Go apps (tested with 0.4.0 of both): session adapters in the new
   `laneshift-laravel` crate and `go/laravelgo` module. A lane sees PHP's login, and login, logout and session changes
   made on the lane are written in PHP's format. A session write by name cannot change who is logged in.
