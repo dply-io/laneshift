@@ -44,6 +44,10 @@ case 'store_write':
 case 'store_read':
     out(ss_read($a, ss_redis($a)));
     break;
+case 'remember': // SessionGuard's "remember me"
+    require __DIR__.'/../../../../tests/Fixtures/remember.php';
+    out(remember_guard($a));
+    break;
 case 'encrypt_cookie': // what EncryptCookies sends for a cookie
     out(rawurlencode($enc->encrypt(CookieValuePrefix::create($a['name'], $key).$a['value'], false)));
     break;

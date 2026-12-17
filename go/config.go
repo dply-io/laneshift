@@ -129,6 +129,8 @@ type UserTable struct {
 	Password string `json:"password"`
 	// DeletedAt is the soft-delete column, "" when the user model does not soft delete.
 	DeletedAt string `json:"deleted_at"`
+	// RememberToken is the remember_token column, "" for no "remember me".
+	RememberToken string `json:"remember_token"`
 }
 
 // OriginCheck is Laravel 13's PreventRequestForgery::hasValidOrigin and its two switches.

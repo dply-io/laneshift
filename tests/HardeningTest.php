@@ -14,7 +14,24 @@ class HardeningSoftUser extends Illuminate\Foundation\Auth\User
     protected $table = 'users';
 }
 
-$map = fn () => new RouteMap([
+class HardeningOtherTokenUser extends Illuminate\Foundation\Auth\User
+{
+    protected $table = 'users';
+
+    protected $rememberTokenName = 'api_remember';
+}
+
+class HardeningNoTokenUser extends Illuminate\Foundation\Auth\User
+{
+    protected $table = 'users';
+
+    public function getRememberTokenName()
+    {
+        return '';
+    }
+}
+
+$map =fn () => new RouteMap([
     'lanes' => ['go' => ['url' => 'http://127.0.0.1:7002']],
     'routes' => [['path' => '/items/*', 'lane' => 'go', 'methods' => ['GET']]],
     'php' => ['url' => 'http://127.0.0.1:8000'],
@@ -27,9 +44,16 @@ beforeEach(fn () => config([
 afterEach(fn () => class_exists(PreventRequestForgery::class) && PreventRequestForgery::flushState());
 
 it('exports the users table for every app, with its soft-delete column', function () {
-    expect(ExportExtras::all()['session']['users'])->toBe(['table' => 'users', 'id' => 'id', 'password' => 'password']);
+    expect(ExportExtras::all()['session']['users'])->toBe(['table' => 'users', 'id' => 'id', 'password' => 'password', 'remember_token' => 'remember_token']);
     config(['auth.providers.users.model' => HardeningSoftUser::class]);
     expect(ExportExtras::all()['session']['users']['deleted_at'])->toBe('deleted_at');
+});
+
+it('exports the remember token column the model names, and none when it has none', function () {
+    config(['auth.providers.users.model' => HardeningOtherTokenUser::class]);
+    expect(ExportExtras::all()['session']['users']['remember_token'])->toBe('api_remember');
+    config(['auth.providers.users.model' => HardeningNoTokenUser::class]);
+    expect(ExportExtras::all()['session']['users'])->not->toHaveKey('remember_token');
 });
 
 it("exports the web group's origin check and its modes", function () {

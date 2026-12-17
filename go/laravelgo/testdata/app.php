@@ -19,6 +19,8 @@ require __DIR__.'/../../testdata/vendor/autoload.php';
 
 class TestUser extends Illuminate\Foundation\Auth\User
 {
+    use Illuminate\Database\Eloquent\SoftDeletes;
+
     protected $table = 'users';
 
     protected $guarded = [];
@@ -56,6 +58,13 @@ $app = Application::configure(basePath: $state)
             Route::get('/login', fn () => ['login' => true])->name('login');
             Route::post('/login', function (Request $r) {
                 abort_unless(Auth::attempt($r->only('email', 'password'), $r->boolean('remember')), 401);
+                session()->regenerate();
+
+                return ['ok' => true];
+            });
+            // a login without a password, as a magic link or social login does
+            Route::post('/login-as', function (Request $r) {
+                abort_unless(Auth::loginUsingId((int) $r->input('id'), $r->boolean('remember')), 401);
                 session()->regenerate();
 
                 return ['ok' => true];
@@ -107,9 +116,10 @@ if (PHP_SAPI === 'cli') {
         $t->string('name');
         $t->string('email')->unique();
         $t->timestamp('email_verified_at')->nullable();
-        $t->string('password');
+        $t->string('password')->nullable();
         $t->rememberToken();
         $t->timestamps();
+        $t->softDeletes();
     });
     Schema::create('sessions', function (Blueprint $t) {
         $t->string('id')->primary();
@@ -121,6 +131,8 @@ if (PHP_SAPI === 'cli') {
     });
     TestUser::create(['name' => 'Ann', 'email' => 'ann@example.com', 'password' => Hash::make('secret')]);
     TestUser::create(['name' => 'Bob', 'email' => 'bob@example.com', 'password' => Hash::make('hunter22')]);
+    TestUser::create(['name' => 'Carol', 'email' => 'carol@example.com', 'password' => null]);
+    TestUser::create(['name' => 'Dan', 'email' => 'dan@example.com', 'password' => null]);
 
     return;
 }

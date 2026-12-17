@@ -101,12 +101,14 @@ class ExportExtras
         $users = null;
         $provider = config('auth.providers.'.config('auth.guards.web.provider'), []);
         if (($provider['driver'] ?? null) === 'database') {
-            $users = ['table' => (string) $provider['table'], 'id' => 'id', 'password' => 'password'];
+            $users = ['table' => (string) $provider['table'], 'id' => 'id', 'password' => 'password', 'remember_token' => 'remember_token'];
         } elseif (($provider['driver'] ?? null) === 'eloquent' && class_exists($provider['model'] ?? '')) {
             $m = new $provider['model'];
             // a lane has one database: users on another connection cannot be looked up for existence alone
             if ($check || $sanctum || in_array($m->getConnectionName(), [null, config('database.default')], true)) {
                 $users = ['table' => $m->getConnection()->getTablePrefix().$m->getTable(), 'id' => $m->getAuthIdentifierName(), 'password' => $m->getAuthPasswordName()]
+                    // empty: the model has no "remember me", so lanes honour none
+                    + ($m->getRememberTokenName() ? ['remember_token' => $m->getRememberTokenName()] : [])
                     + (in_array(SoftDeletes::class, class_uses_recursive($m), true) ? ['deleted_at' => $m->getDeletedAtColumn()] : []);
             }
         }

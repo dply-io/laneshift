@@ -29,7 +29,7 @@ pick one (Laravel resets).
 |---|---|
 | **CSRF** | GET `/login` on the origin mints the token; lanes can verify it. A lane serving the form needs `csrf-mint`. New `_token` on login and logout |
 | **Fixation** | `regenerate(true)` on login; `invalidate` + `regenerateToken` on logout (app code) |
-| **Remember-me** | `remember_web_<sha1>`: encrypted `id\|token\|HMAC(password)`, 400 days. Lanes neither issue nor honour it |
+| **Remember-me** | `remember_web_<sha1>`: encrypted `id\|token\|HMAC(password)`, 400 days. Lanes honour it, and Laravel Rust and Go lanes can set and end it (done: [Remember me](../features/laravel-frameworks.md#remember-me)) |
 | **Password hash** | bcrypt or argon2id; Go/Rust verify both |
 | **Rehash** | on login (`BCRYPT_ROUNDS`); lanes read `HASH_COST`, so a mismatch flips the hash back and forth |
 | **Throttling** | app code (starter kits); the demo login has none. Go/Rust have `RateLimiter` helpers |
@@ -52,7 +52,8 @@ Laravel re-encrypts on every response.
 - **Lane login for any app with 2FA, SSO, verification or login listeners.** Reimplements policy and drifts
   silently.
 - **Lanes rehashing passwords.** Never; the next origin login does it.
-- **Remember-me and logout-other-devices on lanes.** Long-lived credentials and password rewrites, rarely used routes.
+- **Logout-other-devices on lanes.** Password rewrites, a rarely used route. (Remember-me was added later: the lane
+  only issues the cookie when the app asks, and checks it exactly as `SessionGuard` does.)
 - **Treating cookie-store logout as revocation.** It is not, on any server.
 
 ## Known gaps (worth fixing whatever is decided)

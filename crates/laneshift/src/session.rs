@@ -31,7 +31,15 @@ pub struct Session {
     pub(crate) json: bool,
     https: bool,
     raw: Vec<u8>,
+    /// The user comes from PHP's remember cookie, not from the session.
+    pub via_remember: bool,
+    /// The session names a user who exists, but the login no longer counts (a changed password). Laravel ends such
+    /// a session; a remember cookie must not get around it.
+    pub login_refused: bool,
 }
+
+/// `SessionGuard::getRecallerName()` of the default `web` guard.
+pub const REMEMBER_COOKIE: &str = "remember_web_59ba36addc2b2f9401580f014c7f58ea4e30989d";
 
 impl Session {
     fn guest() -> Self {
@@ -45,6 +53,8 @@ impl Session {
             json: false,
             https: false,
             raw: Vec::new(),
+            via_remember: false,
+            login_refused: false,
         }
     }
 
@@ -63,11 +73,22 @@ impl Session {
         &self.data
     }
 
+    /// PHP's remember cookie logs its user in when the session names none, as `SessionGuard::user()` does; nothing
+    /// is written. With no stored session such a `Session` has a `user_id` but no id or CSRF token (`exists` false).
     pub async fn load(ls: &Laneshift, headers: &HeaderMap) -> Result<Session> {
         let cfg = ls.config();
-        let Some(raw) = cookie(headers, &cfg.session.cookie) else { return Ok(Self::guest()) };
-        let Some(id) = ls.encrypter().decrypt_cookie(&cfg.session.cookie, &raw) else { return Ok(Self::guest()) };
-        Self::read(ls, id, headers).await
+        let id = cookie(headers, &cfg.session.cookie).and_then(|raw| ls.encrypter().decrypt_cookie(&cfg.session.cookie, &raw));
+        let mut session = match id {
+            Some(id) => Self::read(ls, id, headers).await?,
+            None => Self::guest(),
+        };
+        if session.user_id.is_none() && !session.login_refused {
+            if let Some(value) = cookie(headers, REMEMBER_COOKIE).and_then(|raw| ls.encrypter().decrypt_cookie(REMEMBER_COOKIE, &raw)) {
+                session.user_id = recall(ls, &value).await?;
+                session.via_remember = session.user_id.is_some();
+            }
+        }
+        Ok(session)
     }
 
     /// Reads a session by its raw id (the decrypted cookie value), for hosts that handle the cookie themselves.
@@ -105,23 +126,95 @@ impl Session {
             },
             None => None,
         };
-        if let Some(id) = &user_id {
-            let stored = data.get("password_hash_web").and_then(|v| v.as_str()).unwrap_or("");
-            if cfg.session.authenticate_session && !password_current(ls, id, stored).await? {
-                user_id = None; // a guest here; the session itself is Laravel's to end
-            }
-        }
         // SessionGuard::user() looks the id up: a deleted (or soft-deleted) user is a guest
         if let (Some(id), Some(users), Some(_)) = (&user_id, &cfg.session.users, ls.db()) {
             if !user_exists(ls, users, id).await? {
                 user_id = None;
             }
         }
+        let mut login_refused = false;
+        if let Some(id) = &user_id {
+            let stored = data.get("password_hash_web").and_then(|v| v.as_str()).unwrap_or("");
+            if cfg.session.authenticate_session && !password_current(ls, id, stored).await? {
+                user_id = None; // a guest here; the session itself is Laravel's to end
+                login_refused = true;
+            }
+        }
         let csrf_token = data.get("_token").and_then(|v| v.as_str()).map(String::from);
         let https = headers.get("x-forwarded-proto").is_some_and(|v| v.as_bytes() == b"https");
         let raw = if cfg.session.encrypt { Vec::new() } else { unwrap(raw) };
-        Ok(Session { id, exists: true, user_id, csrf_token, data, pending: Default::default(), json, https, raw })
+        Ok(Session { id, exists: true, user_id, csrf_token, data, pending: Default::default(), json, https, raw, via_remember: false, login_refused })
     }
+}
+
+/// The user's password hash and remember token. `None` for no such (or a soft-deleted) user, or when the export
+/// names no remember token column: nobody is remembered then.
+async fn remember_row(ls: &Laneshift, user_id: &str) -> Result<Option<(Option<String>, Option<String>)>> {
+    let (Some(users), Some(pool)) = (&ls.config().session.users, ls.db()) else { return Ok(None) };
+    if users.remember_token.is_empty() {
+        return Ok(None);
+    }
+    let deleted = &users.deleted_at;
+    if ![&users.table, &users.id, &users.password, &users.remember_token].iter().all(|n| column(n)) || !deleted.is_empty() && !column(deleted) {
+        return Err(Error::Config("bad users table or column name".into()));
+    }
+    let Some(ph) = id_placeholder(ls, &users.table, &users.id, 1).await? else { return Err(Error::Config("bad users table or column name".into())) };
+    let mut sql = format!("SELECT {}, {} FROM {} WHERE {} = {ph}", users.password, users.remember_token, users.table, users.id);
+    if !deleted.is_empty() {
+        sql += &format!(" AND {deleted} IS NULL");
+    }
+    let Some(row) = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(user_id.to_string()).fetch_optional(pool).await? else { return Ok(None) };
+    Ok(Some((row.try_get(0)?, row.try_get(1)?)))
+}
+
+/// PHP's `trim($s) === ""`.
+fn php_blank(s: &str) -> bool {
+    s.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b']).is_empty()
+}
+
+/// An empty (or "0") token is falsy to PHP.
+fn truthy_token(token: Option<String>) -> Option<String> {
+    token.filter(|t| !t.is_empty() && t != "0")
+}
+
+/// The id of the user a remember cookie logs in, or `None`, as `SessionGuard::userFromRecaller` does. `value` is
+/// the decrypted cookie, `id|token|HMAC(password hash)`.
+pub async fn recall(ls: &Laneshift, value: &str) -> Result<Option<String>> {
+    let mut parts = value.split('|');
+    let (Some(id), Some(token), Some(hash)) = (parts.next(), parts.next(), parts.next()) else { return Ok(None) };
+    if php_blank(id) || php_blank(token) {
+        return Ok(None);
+    }
+    let Some((password, stored)) = remember_row(ls, id).await? else { return Ok(None) };
+    let token_matches = truthy_token(stored).is_some_and(|stored| bool::from(stored.as_bytes().ct_eq(token.as_bytes())));
+    // a user without a password is never remembered
+    let matches = token_matches && password.is_some_and(|password| password_matches(&ls.config().app_key, &password, hash));
+    Ok(matches.then(|| id.to_string()))
+}
+
+/// The remember cookie's value for a user who just logged in with "remember me", giving them a remember token if
+/// they have none. `None` when Laravel could not remember them: no password, or no such user. Encrypt it as the
+/// [`REMEMBER_COOKIE`] cookie, and only call this for a checked login.
+pub async fn recaller(ls: &Laneshift, user_id: &str) -> Result<Option<String>> {
+    let Some((Some(password), token)) = remember_row(ls, user_id).await? else { return Ok(None) };
+    if password.is_empty() {
+        return Ok(None);
+    }
+    let token = match truthy_token(token) {
+        Some(token) => token,
+        None => {
+            let token = hex::encode(rand::random::<[u8; 30]>());
+            if let (Some(users), Some(pool)) = (&ls.config().session.users, ls.db()) {
+                let Some(ph) = id_placeholder(ls, &users.table, &users.id, 2).await? else { return Ok(None) };
+                let sql = format!("UPDATE {} SET {} = {} WHERE {} = {ph}", users.table, users.remember_token, ls.ph(1), users.id);
+                sqlx::query(sqlx::AssertSqlSafe(sql)).bind(token.clone()).bind(user_id.to_string()).execute(pool).await?;
+            }
+            token
+        }
+    };
+    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(ls.config().app_key.as_bytes()).expect("hmac takes any key length");
+    mac.update(password.as_bytes());
+    Ok(Some(format!("{user_id}|{token}|{}", hex::encode(mac.finalize().into_bytes()))))
 }
 
 fn column(n: &str) -> bool {

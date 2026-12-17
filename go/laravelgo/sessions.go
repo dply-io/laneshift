@@ -28,6 +28,11 @@ const (
 	// carried holds, inside the framework's payload, what Read presented and the bytes PHP had stored, so that
 	// Write can tell what the request changed. A flushed session loses it.
 	carried = "_laneshift"
+	// loggedIn is the user the framework's guard holds, signed by [Session]: what lets a user without a password
+	// log in.
+	loggedIn = "_laneshift_login"
+	// held says PHP's session names a user whose login no longer counts, so no remember cookie may log one in.
+	held = "_laneshift_held"
 	// guardHash is sha1('Illuminate\\Auth\\SessionGuard'), the end of the key PHP keeps the user's id under.
 	guardHash = "59ba36addc2b2f9401580f014c7f58ea4e30989d"
 )
@@ -100,7 +105,7 @@ func (s *Store) Read(ctx context.Context, id string) ([]byte, error) {
 	p := payload{Token: php.CSRFToken, Data: map[string]any{}}
 	for i, k := range php.Data.Keys {
 		switch name, v := fmt.Sprint(k), php.Data.Values[i]; name {
-		case "_token", "_auth", "password_hash_web", "login_web_" + guardHash, carried:
+		case "_token", "_auth", "password_hash_web", "login_web_" + guardHash, carried, loggedIn, held:
 		case "_flash":
 			flash := plain(v)
 			if m, ok := flash.(map[string]any); ok {
@@ -123,9 +128,17 @@ func (s *Store) Read(ctx context.Context, id string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
+		// A user without a password, whose fingerprint the framework takes over "". The session manager has to
+		// have found them in the users table: passwordHash says "" for no such user too.
+		if fingerprint == "" && s.sessions.Cfg.Users != nil && s.sessions.DB != nil {
+			fingerprint = sign(s.key, "")
+		}
 		if fingerprint != "" {
 			p.Data["_auth"] = map[string]any{"web": map[string]any{"id": php.UserID, "fingerprint": fingerprint}}
 		}
+	}
+	if php.LoginRefused {
+		p.Data[held] = true
 	}
 	view, err := json.Marshal(p)
 	if err != nil {
@@ -172,7 +185,7 @@ func (s *Store) open(v any) (was payload, base []byte, err error) {
 // visitor pick a key must not let them pick who they are. Login and logout go through writeAuth.
 func reserved(key string) bool {
 	switch key {
-	case carried, "_auth", "_token", "_flash", "_previous":
+	case carried, loggedIn, held, "_auth", "_token", "_flash", "_previous":
 		return true
 	}
 	// password_hash_<guard>, and SessionGuard::getName(): login_<guard>_<sha1>
@@ -196,10 +209,17 @@ func (s *Store) hashOf(ctx context.Context, userID string, key []byte) (string, 
 	if err != nil || hash == "" {
 		return "", err
 	}
-	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte(hash))
-	return hex.EncodeToString(mac.Sum(nil)), nil
+	return sign(key, hash), nil
 }
+
+func sign(key []byte, value string) string {
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(value))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// loginProof is what [Session] stores for the user the framework logged in.
+func (s *Store) loginProof(userID string) string { return s.mac([]byte("login\x00" + userID)) }
 
 // Write stores what the request changed, the way PHP Laravel reads it.
 func (s *Store) Write(ctx context.Context, id string, encoded []byte, write session.Write) error {
@@ -246,7 +266,8 @@ func (s *Store) Write(ctx context.Context, id string, encoded []byte, write sess
 	if now.PreviousURL != was.PreviousURL {
 		w.Set["_previous"] = map[string]any{"url": now.PreviousURL}
 	}
-	if err := s.writeAuth(ctx, &w, login(now), login(was)); err != nil {
+	proof, _ := now.Data[loggedIn].(string)
+	if err := s.writeAuth(ctx, &w, login(now), login(was), proof); err != nil {
 		return err
 	}
 	return s.sessions.Write(ctx, id, w)
@@ -268,19 +289,26 @@ func login(p payload) (a auth) {
 
 // writeAuth turns a login or logout into PHP's two keys. A login the request did not touch is left as PHP
 // stored it: a lane visit must not re-sign a password hash that changed, or log out an id it cannot read.
-func (s *Store) writeAuth(ctx context.Context, w *laneshift.SessionWrite, now, was auth) error {
+func (s *Store) writeAuth(ctx context.Context, w *laneshift.SessionWrite, now, was auth, proof string) error {
 	if now == was {
 		w.UserID = now.id
 		return nil
 	}
 	// _auth is a session key like any other to the lane's code. Only the framework's own login can compute the
-	// fingerprint, so anything else ends the login instead of naming a user.
+	// fingerprint, so anything else ends the login instead of naming a user. Users without a password all share
+	// one fingerprint: for them [Session] must also have seen the framework log this one in.
+	password := false
 	if now.id != "" {
 		fingerprint, err := s.hashOf(ctx, now.id, s.key)
 		if err != nil {
 			return err
 		}
-		if fingerprint == "" || !hmac.Equal([]byte(fingerprint), []byte(now.fingerprint)) {
+		password = fingerprint != ""
+		valid := password && hmac.Equal([]byte(fingerprint), []byte(now.fingerprint))
+		if !password {
+			valid = hmac.Equal([]byte(proof), []byte(s.loginProof(now.id))) && hmac.Equal([]byte(now.fingerprint), []byte(sign(s.key, "")))
+		}
+		if !valid {
 			now.id = ""
 		}
 	}
@@ -294,6 +322,10 @@ func (s *Store) writeAuth(ctx context.Context, w *laneshift.SessionWrite, now, w
 		id = n
 	}
 	w.Set["login_web_"+guardHash] = id
+	if !password { // as SessionGuard::login(), which keeps no password hash then
+		w.Remove = append(w.Remove, "password_hash_web")
+		return nil
+	}
 	// AuthenticateSession keys this one with APP_KEY as written
 	hash, err := s.hashOf(ctx, now.id, []byte(s.sessions.HashKey))
 	if err != nil {

@@ -35,6 +35,11 @@ type Session struct {
 	PasswordHash string
 	// Raw is the stored payload, decrypted: PHP serialize() or JSON. What [SessionWrite.Base] takes.
 	Raw []byte
+	// ViaRemember says the user comes from PHP's remember cookie, not from the session.
+	ViaRemember bool
+	// LoginRefused says the session names a user who exists, but the login no longer counts (a changed password,
+	// ValidateUser). Laravel ends such a session; a remember cookie must not get around it.
+	LoginRefused bool
 }
 
 // sessionGuardHash is sha1('Illuminate\\Auth\\SessionGuard').
@@ -105,13 +110,38 @@ func (m *SessionManager) SessionID(r *http.Request) (string, error) {
 
 // Load decrypts the session cookie, reads the session payload from the
 // configured store and returns the decoded Session (mirrors Session::load).
-// A request without a valid cookie or whose session is missing yields ErrNoSession.
+// A request without a valid cookie or whose session is missing yields ErrNoSession,
+// unless PHP's remember cookie logs a user in: then the Session has that UserID (and,
+// with no stored session, no ID or CSRF token). Nothing is written.
 func (m *SessionManager) Load(r *http.Request) (*Session, error) {
+	var s *Session
 	id, err := m.SessionID(r)
-	if err != nil {
+	if err == nil {
+		s, err = m.load(r.Context(), r, id)
+	}
+	switch {
+	case errors.Is(err, ErrNoSession):
+		s = &Session{Data: &Array{}}
+	case err != nil:
 		return nil, err
 	}
-	return m.load(r.Context(), r, id)
+	// SessionGuard::user(): the session's user, else the remembered one
+	if s.UserID == "" && !s.LoginRefused {
+		user, err := m.recallRequest(r)
+		if err != nil {
+			return nil, err
+		}
+		if user != "" {
+			s.UserID, s.PasswordHash, s.ViaRemember = user, "", true
+			if m.ValidateUser != nil && !m.ValidateUser(s) {
+				s.UserID, s.ViaRemember = "", false
+			}
+		}
+	}
+	if s.UserID == "" && s.ID == "" {
+		return nil, ErrNoSession
+	}
+	return s, nil
 }
 
 // LoadByID reads a session by raw id. The cookie store lives in the request: use Load.
@@ -156,15 +186,6 @@ func (m *SessionManager) load(ctx context.Context, r *http.Request, id string) (
 	if h, ok := data.Get("password_hash_" + guard); ok {
 		s.PasswordHash, _ = h.(string)
 	}
-	if s.UserID != "" && m.Cfg.AuthenticateSession {
-		ok, err := m.passwordCurrent(ctx, s)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			s.UserID = "" // a guest here; the session itself is Laravel's to end
-		}
-	}
 	// SessionGuard::user() looks the id up: a deleted (or soft-deleted) user is a guest.
 	if s.UserID != "" && m.Cfg.Users != nil && m.DB != nil {
 		ok, err := m.userExists(ctx, s.UserID)
@@ -175,8 +196,17 @@ func (m *SessionManager) load(ctx context.Context, r *http.Request, id string) (
 			s.UserID = ""
 		}
 	}
+	if s.UserID != "" && m.Cfg.AuthenticateSession {
+		ok, err := m.passwordCurrent(ctx, s)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			s.UserID, s.LoginRefused = "", true // a guest here; the session itself is Laravel's to end
+		}
+	}
 	if s.UserID != "" && m.ValidateUser != nil && !m.ValidateUser(s) {
-		s.UserID = "" // invalidated (e.g. password changed): treat as guest
+		s.UserID, s.LoginRefused = "", true // invalidated (e.g. password changed): treat as guest
 	}
 	return s, nil
 }
