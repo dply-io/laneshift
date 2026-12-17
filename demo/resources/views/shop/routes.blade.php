@@ -26,4 +26,5 @@
 <p class="mut">These are the entries the proxy reads from <code>config/laneshift.php</code> (built from <code>config/shop-flow.json</code>, the same list as the table).</p>
 <pre><code>{{ $snippet }}</code></pre>
 <p><a href="/shop">‹ back to the shop</a> · <a href="/docs/move-a-route">Move a route</a></p>
+<x-code-used page="shop" />
 @endsection

@@ -25,6 +25,9 @@ Route::get('/shared/{path}', fn (string $path) => app(DemoController::class)->si
 Route::get('/art/{path}', fn (string $path) => app(DemoController::class)->site('art/'.$path))->where('path', '[A-Za-z0-9._\-/]+');
 Route::get('/favicon.svg', fn () => app(DemoController::class)->site('favicon.svg'));
 // /demo itself is public/demo/ (static assets): php -S answers 404 for a bare directory, so home is /demo/home.
+// /demo and /demo/ land here. /demo/ is also the static folder public/demo/, which php -S would answer 404: demo/server.php (the artisan serve
+// router) lets a folder through to Laravel; php-fpm and Octane reach Laravel anyway.
+Route::redirect('/demo', '/demo/home');
 Route::get('/demo/home', [DemoController::class, 'home'])->name('home');
 Route::get('/shop', [ShopController::class, 'index'])->name('shop');
 Route::get('/shop/routes', [ShopController::class, 'routes'])->name('shop.routes');

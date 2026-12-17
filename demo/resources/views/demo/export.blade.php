@@ -15,7 +15,7 @@
 <div class="row">lane: <select id="exl" aria-label="Lane"><option>go</option><option>rust</option><option>php</option></select>
 <a class="btn" id="dl" href="/lane/go/export/products.csv" download>Download products.csv</a> <a class="btn alt" id="oj" href="/lane/go/export/products.json" target="_blank">Open products.json</a>
 <button id="prev">Preview CSV here</button> <button id="cmp" class="alt">Compare all three lanes</button></div>
-<x-panel id="out" title="GET /lane/&lt;lane&gt;/export/products.csv  (first 8 lines)" />
+<x-panel id="out" :title="'GET /lane/<lane>/export/products.csv  (first 8 lines)'" />
 <div id="cmpout" class="card out"></div>
 
 <x-what>
