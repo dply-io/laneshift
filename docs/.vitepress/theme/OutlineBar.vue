@@ -33,7 +33,7 @@ onBeforeUnmount(() => io?.disconnect())
         <li v-for="h in items" :key="h.id"><a :href="'#' + h.id" :class="{ on: active === h.id }" :aria-current="active === h.id ? 'location' : undefined">{{ h.title }}</a></li>
       </ul>
     </template>
-    <a class="ob-md" :href="md" title="This page as plain Markdown, for AI tools and copying">Markdown</a>
+    <a class="ob-md" :href="md" target="_blank" rel="noopener" title="This page as plain Markdown, for AI tools and copying">Markdown</a>
   </nav>
 </template>
 

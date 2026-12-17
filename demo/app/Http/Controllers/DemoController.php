@@ -29,7 +29,7 @@ class DemoController extends Controller
     /** Same content types and cache policy as the Rust and Go lanes (lanes/go/pages.go). */
     private function file(string $full)
     {
-        $types = ['css' => 'text/css', 'js' => 'text/javascript', 'mjs' => 'text/javascript', 'json' => 'application/json', 'svg' => 'image/svg+xml', 'html' => 'text/html; charset=UTF-8', 'woff2' => 'font/woff2', 'png' => 'image/png', 'jpg' => 'image/jpeg', 'webp' => 'image/webp', 'ico' => 'image/x-icon', 'txt' => 'text/plain', 'md' => 'text/markdown; charset=UTF-8','xml' => 'application/xml', 'map' => 'application/json'];
+        $types = ['css' => 'text/css', 'js' => 'text/javascript', 'mjs' => 'text/javascript', 'json' => 'application/json', 'svg' => 'image/svg+xml', 'html' => 'text/html; charset=UTF-8', 'woff2' => 'font/woff2', 'png' => 'image/png', 'jpg' => 'image/jpeg', 'webp' => 'image/webp', 'ico' => 'image/x-icon', 'txt' => 'text/plain; charset=UTF-8','md' => 'text/plain; charset=UTF-8', 'xml' => 'application/xml', 'map' => 'application/json'];
 
         return response()->file($full, [
             'Content-Type' => $types[pathinfo($full, PATHINFO_EXTENSION)] ?? 'application/octet-stream',
