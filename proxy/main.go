@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"flag"
+	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -51,6 +53,15 @@ func watchConfig(ctx context.Context, p *Proxy, path, php string, every time.Dur
 			reload()
 		}
 	}
+}
+
+// listenOn binds addr before anything claims to be listening, and says what to change when it cannot.
+func listenOn(addr string) (net.Listener, error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("laneshift-proxy cannot listen on %s: %v\nAnother process may already use that address. Pick a free one with -listen host:port (under `php artisan laneshift:dev`, set LANESHIFT_LISTEN in .env)", addr, err)
+	}
+	return ln, nil
 }
 
 func main() {
@@ -118,8 +129,12 @@ func main() {
 		_ = srv.Shutdown(sh)
 		p.wg.Wait()
 	}()
-	log.Printf("laneshift-proxy listening on %s (%d routes)", *listen, len(cfg.Routes))
-	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
+	ln, err := listenOn(*listen)
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("laneshift-proxy listening on %s (%d routes)", ln.Addr(), len(cfg.Routes))
+	if err := srv.Serve(ln); err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
 	<-drained // requests still in flight log their line before the deferred Close flushes

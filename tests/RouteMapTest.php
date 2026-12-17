@@ -59,3 +59,10 @@ it('exports route-level and top-level rate_limit', function () {
     $bad = new Laneshift\RouteMap(['lanes' => ['rust' => ['url' => 'http://x']], 'routes' => [['path' => '/a', 'lane' => 'rust', 'rate_limit' => ['max' => 'x']]]]);
     expect($bad->validate())->not->toBeEmpty();
 });
+
+it('usedLanes lists route, canary and fallback lanes once', function () {
+    $m = new Laneshift\RouteMap(['lanes' => ['rust' => ['url' => 'http://x:1'], 'go' => ['url' => 'http://x:2']], 'fallback_lane' => 'rust',
+        'routes' => [['path' => '/a', 'lane' => 'php', 'canary' => ['percent' => 5, 'lane' => 'go']], ['path' => '/b', 'lane' => 'rust']]]);
+    expect($m->usedLanes())->toBe(['rust', 'php', 'go']);
+    expect((new Laneshift\RouteMap([]))->usedLanes())->toBe(['php']);
+});

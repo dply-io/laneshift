@@ -85,7 +85,8 @@ Service Unavailable
 The same `503` and `Retry-After` come from a PHP route. `php artisan up` brings the lane routes back at once. The proxy's own `/__laneshift/health` stays up while the app is down.
 
 ::: warning Common mistakes
-- **A lane flag never turns on** — the flag store is not Redis, or the cache prefix differs. `laneshift:flags set` prints `set <name> on` even when `CACHE_STORE` is `file` or `database`: it wrote the flag where the lanes do not look. Fix both, then run `export-config`. [Flags](#feature-flags)
+- **`laneshift flags need the Redis cache store`** — `laneshift:flags set` and `forget` refuse when `CACHE_STORE` is `file` or `database`, because the lanes would never see the flag. Set `CACHE_STORE=redis`. `laneshift:doctor` warns about it too.
+- **A lane flag never turns on** — the cache prefix differs between PHP and the lane. Fix it, then run `export-config`. [Flags](#feature-flags)
 - **`Unknown lane ruby; use php, rust, go.`** — `--lanes=` takes `php` or a lane named in `config/laneshift.php`.
 - **`Usage: set <name> [on|off|0-100] …`** — the value is `on`, `off` or a number from 0 to 100, not `150` or `maybe`.
 - **`php artisan down` and a lane route still answers `200`** — the lane cannot see the down file. Start it with `LANESHIFT_DOWN_FILE` pointing at `storage/framework/down` (or let `laneshift:dev` do it), or use `APP_MAINTENANCE_DRIVER=cache` with a Redis cache.

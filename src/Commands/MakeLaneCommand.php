@@ -110,8 +110,14 @@ class MakeLaneCommand extends Command
         $src = is_file($file) ? file_get_contents($file) : null;
         $entry = "['path' => '$route', 'lane' => '$kind']";
         // a commented-out example of the same route does not count
-        $routed = $src !== null && preg_match('#^(?![ \t]*(?://|\#|\*)).*'.preg_quote("'path' => '$route'", '#').'#m', $src);
-        if ($src === null || $routed || ! preg_match('/^\s*\'routes\' => \[\s*\n/m', $src)) {
+        $routed = $src !== null && preg_match('#^(?![ \t]*(?://|\#|\*)).*'.preg_quote("'path' => '$route'", '#').'#m', $src, $m, PREG_OFFSET_CAPTURE);
+        if ($routed) {
+            $line = substr_count($src, "\n", 0, $m[0][1]) + 1;
+            $this->info("Route $route is already in config/laneshift.php (line $line), so nothing was added to routes. Make sure dev.lanes.$kind.cwd is base_path('lanes/$name') so laneshift:dev runs this project.");
+
+            return;
+        }
+        if ($src === null || ! preg_match('/^\s*\'routes\' => \[\s*\n/m', $src)) {
             $this->warn("Wire it by hand in config/laneshift.php: routes[] = $entry; dev.lanes.$kind.cwd = base_path('lanes/$name')");
 
             return;

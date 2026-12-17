@@ -110,3 +110,17 @@ it('starts the proxy after the timeout anyway and names what is slow', function 
     expect(devStack(freePort(), 1.0, 0.3))->toContain('still waiting for php after 0.3s; starting proxy anyway')
         ->toContain('[proxy] upstream down');
 });
+
+it('dev starts a lane that only a canary or the fallback uses', function () {
+    config([
+        'laneshift.routes' => [['path' => '/exports/*', 'lane' => 'php', 'canary' => ['percent' => 100, 'lane' => 'go']]],
+        'laneshift.fallback_lane' => 'rust',
+        'laneshift.dev.lanes.rust' => ['command' => 'echo started-rust', 'cwd' => $this->tmp],
+        'laneshift.dev.lanes.go' => ['command' => 'echo started-go', 'cwd' => $this->tmp],
+    ]);
+    app()->forgetInstance(\Laneshift\RouteMap::class);
+    $this->artisan('laneshift:dev --no-serve --no-proxy')
+        ->expectsOutputToContain('[go] started-go')
+        ->expectsOutputToContain('[rust] started-rust')
+        ->assertSuccessful();
+});

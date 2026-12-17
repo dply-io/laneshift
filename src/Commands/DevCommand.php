@@ -42,7 +42,7 @@ class DevCommand extends Command
             $sup->add('php', sprintf('%s artisan serve --host=%s --port=%d', escapeshellarg(PHP_BINARY),
                 $php['host'], $php['port'] ?? 8000), base_path());
         }
-        $used = array_unique(array_column($map->routes(), 'lane'));
+        $used = $map->usedLanes();
         foreach ($cfg['dev']['lanes'] ?? [] as $name => $d) {
             if (! in_array($name, $used, true) || ! isset($map->lanes()[$name])) {
                 continue;

@@ -180,6 +180,14 @@ Proxy and PHP:
   missing `--file` and a broken `suggest.ignore` regex; `flags --lanes=` refuses unknown lanes; `canary` takes the
   short key `list` prints; `LANESHIFT_HTTPS_HOSTS` may have spaces; `compose` prints the `LANESHIFT_PORT` URL.
 - `laneshift:dev` also gives lanes `SERVER_HOST` and `SERVER_PORT`.
+- `laneshift:dev` starts every lane the config can send traffic to: a route's lane, a canary lane and the
+  `fallback_lane`. A lane used only as a canary target or fallback was not started (`502 laneshift: lane go unavailable`).
+- `laneshift:flags set` and `forget` refuse when the cache store is not Redis (they printed success and the lanes never
+  saw the flag). `canary`, `fallback` and `cache:forget` already refused; `laneshift:doctor` now warns too.
+- `laneshift-proxy` binds its address before it logs `listening on`, and a taken address now names it and says to use
+  `-listen` (or `LANESHIFT_LISTEN` under `laneshift:dev`).
+- `make:lane` says that a route is already in `config/laneshift.php`, and on which line, instead of asking you to wire
+  it by hand.
 - The console page's stats link sends the token in a header, and no longer has a URL that a new tab could open
   without it (which answered 401).
 - Docs: the Rust Inertia sample sends a full `X-Inertia-Location`, and the `suggest.ignore` example has the regex
@@ -189,9 +197,7 @@ Proxy and PHP:
   missing `abilities` middleware alias, and the Lane files have a login route and a PHP job listener.
 - Docs: the shadow, canary, fallback, flags and maintenance, benchmark, tracing, response cache, console and streaming
   pages now list what to set first (`CACHE_STORE=redis`, a cacheable PHP route, the PHP middleware), give the steps in
-  PHP, Rust and Go, and show real command output and error messages. They also say that `laneshift:dev` does not start
-  a lane that is only a canary target or the fallback lane.
-- Docs: the validation, resources, Inertia, contracts, Livewire and Laravel Rust and Go pages and the Rust API, Go API
+  PHP, Rust and Go, and show real command output and error messages.- Docs: the validation, resources, Inertia, contracts, Livewire and Laravel Rust and Go pages and the Rust API, Go API
   and commands references now have runnable steps with the output of a real run (whole lane programs, routes,
   environment, the errors you get when a step is missed). The Inertia samples use `../../public` as the public folder,
   as seen from `lanes/<name>` where `laneshift:dev` runs a lane. The Livewire page documents the Livewire 4

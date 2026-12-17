@@ -259,6 +259,24 @@ class RouteMap
         return is_array($lanes) ? $lanes : [];
     }
 
+    /**
+     * Every lane the config can send a request to: route lanes, canary targets and the fallback lane.
+     * (Shadow replays go to the other side of the route, and the live fallback override and the
+     * flags/pins only choose among these.)
+     *
+     * @return string[]
+     */
+    public function usedLanes(): array
+    {
+        $used = [$this->fallbackLane()];
+        foreach ($this->routes() as $r) {
+            $used[] = $r['lane'];
+            is_array($r['canary'] ?? null) && is_string($r['canary']['lane'] ?? null) && $used[] = $r['canary']['lane'];
+        }
+
+        return array_values(array_unique($used));
+    }
+
     public function phpUrl(): string
     {
         return $this->config['php']['url'] ?? 'http://127.0.0.1:8000';

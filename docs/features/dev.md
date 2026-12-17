@@ -42,7 +42,7 @@ laneshift dev: http://127.0.0.1:8080 (Ctrl-C to stop)
 [proxy] 2026/12/17 07:37:32 laneshift-proxy listening on 127.0.0.1:8080 (2 routes)
 ```
 
-Open `http://127.0.0.1:8080`. Each log line starts with `[php]`, `[rust]`, `[go]` or `[proxy]`; the proxy also logs one JSON line per request (`lane`, `route`, `status`, `request_id`). Only lanes that a route uses are started. Ctrl-C stops everything it started. The lanes get `PORT`, `SERVER_HOST`, `SERVER_PORT`, `LANESHIFT_CONFIG`, `LANESHIFT_LANE` and `LANESHIFT_DOWN_FILE`, and inherit your environment (`APP_KEY`, `REDIS_URL`).
+Open `http://127.0.0.1:8080`. Each log line starts with `[php]`, `[rust]`, `[go]` or `[proxy]`; the proxy also logs one JSON line per request (`lane`, `route`, `status`, `request_id`). Only lanes that the config sends traffic to are started: the `lane` of a route, a canary lane and the `fallback_lane`. Ctrl-C stops everything it started. The lanes get `PORT`, `SERVER_HOST`, `SERVER_PORT`, `LANESHIFT_CONFIG`, `LANESHIFT_LANE` and `LANESHIFT_DOWN_FILE`, and inherit your environment (`APP_KEY`, `REDIS_URL`).
 
 Options, config keys and defaults:
 
@@ -56,9 +56,9 @@ Options, config keys and defaults:
 | `proxy.listen` (`LANESHIFT_LISTEN`) | `127.0.0.1:8080` | Where the proxy listens. |
 
 ::: warning Common mistakes
-- **A lane did not start** — `laneshift:dev` only starts lanes that a route uses. Add a route that points at it. [Limits](/reference/limits#dev-server)
+- **A lane did not start** — `laneshift:dev` only starts lanes that a route, a canary or `fallback_lane` names. Add a route that points at it. [Limits](/reference/limits#dev-server)
 - **`[proxy] sh: line 0: exec: laneshift-proxy: not found`** — build the proxy and put it on your `PATH`. [Quick start](/quick-start#_1-install)
-- **`listen tcp 127.0.0.1:8080: bind: address already in use`** (proxy), the same for a lane, or `Failed to listen on 127.0.0.1:8000 (reason: Address already in use)` (PHP) — something else uses the port. Stop it, or change `LANESHIFT_LISTEN` or the lane URL.
+- **`listen tcp 127.0.0.1:8080: bind: address already in use`** (a lane), `laneshift-proxy cannot listen on 127.0.0.1:8080: … address already in use` (proxy), `Failed to listen on 127.0.0.1:8000 (reason: Address already in use)` (PHP), or `Failed to listen on 127.0.0.1:8000 (reason: Address already in use)` (PHP) — something else uses the port. Stop it, or change `LANESHIFT_LISTEN` or the lane URL.
 - **`502` from the proxy while one lane's log shows a compile error** — the lane did not build. Fix it in the lane's directory; the others keep running, and `laneshift:dev` does not restart a lane that exited.
 - **After `make:lane` the starter lane no longer runs** — `dev.lanes.<kind>.cwd` now points at the new project. [make:lane](/features/make-lane#laneshift-make-lane)
 :::

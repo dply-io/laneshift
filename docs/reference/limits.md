@@ -39,7 +39,7 @@ Everything else is below, one section per feature.
 
 ## Dev server
 
-- `laneshift:dev` only starts lanes that a route uses. [Dev server](/features/dev)
+- `laneshift:dev` only starts lanes that a route, a canary or `fallback_lane` names. [Dev server](/features/dev)
 
 ## New lanes: scaffold and suggest
 

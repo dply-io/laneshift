@@ -91,9 +91,7 @@ side := r.Header.Get("X-Laneshift-Canary")
 
 The live percentage is kept in Redis, so start the proxy with the same `REDIS_URL` as Laravel (it uses the cache database and key prefixes that `export-config` wrote). Give a canary route explicit `methods`: the route key the commands use includes them.
 
-::: warning `laneshift:dev` does not start a lane that only a canary uses
-`laneshift:dev` starts the lanes that a route names in its own `lane`. A lane that is only the canary target (or only the `fallback_lane`) is not started, and the canary answers `502 laneshift: lane go unavailable` until you start it. Either name that lane in a route of its own (such as `/lane/go/*`), or run it yourself.
-:::
+`laneshift:dev` starts the canary lane too, even when no route has it as its own `lane`.
 
 ### Fallback lane
 
@@ -120,7 +118,7 @@ PHP answers every unlisted route by default. To change that:
 ```
 :::
 
-The proxy refuses to start when the fallback lane is not running (it waits about five seconds). `laneshift:dev` starts a lane only when some route names it, so name the fallback lane in a route as well, or run it yourself.
+The proxy refuses to start when the fallback lane is not running (it waits about five seconds). `laneshift:dev` starts the fallback lane for you, and waits for it before the proxy starts.
 
 :::::
 
@@ -221,7 +219,7 @@ The `404` is the lane saying it has no such route, which is what a lane that has
 ::: warning Common mistakes
 - **The shadow report is empty** — `No shadow report at …/shadow.jsonl` means nothing was compared yet: the route lacks `shadow: true`, the request is not GET/HEAD, you did not run `export-config` again, or the sample is too low. [Troubleshooting](/features/doctor#troubleshooting)
 - **`laneshift canary/response cache need the Redis cache store`** — set `CACHE_STORE=redis` (or `laneshift.flags.store`) and use the same Redis for the proxy.
-- **A canary answers `502 laneshift: lane go unavailable`** — nothing listens on the canary lane. `laneshift:dev` did not start it. See the note under [Canary rollout](#canary-rollout).
+- **A canary answers `502 laneshift: lane go unavailable`** — nothing listens on the canary lane. `laneshift:dev` starts it; if you run the lanes yourself, start it, and check its URL in `lanes`.
 - **A canary fails on a route** — it receives the original request unchanged, so both sides must answer that path. [How the canary works](#how-the-canary-works)
 - **A `404` did not fail over** — only 5xx and connection errors do. Writes are never retried. [Fallback lane](#how-the-fallback-lane-works)
 :::

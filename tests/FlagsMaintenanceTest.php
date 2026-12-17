@@ -45,6 +45,7 @@ it('evaluates users, lanes and percentage like the lanes', function () {
 });
 
 it('flags command lists, sets and forgets', function () {
+    memRedisFlags();
     $this->artisan('laneshift:flags list')->expectsOutputToContain('No flags set')->assertSuccessful();
     $this->artisan('laneshift:flags set beta')->assertSuccessful();
     $this->artisan('laneshift:flags set pct 40 --users=1,2 --lanes=rust')->assertSuccessful();
@@ -170,3 +171,40 @@ it('scaffolded lane honors artisan down and shared flags', function (string $kin
         exec('rm -rf '.escapeshellarg(base_path('lanes')));
     }
 })->with('lane kinds');
+
+/** A RedisStore by type (what the command checks) that keeps its entries in memory. */
+class MemRedisStore extends \Illuminate\Cache\RedisStore
+{
+    public array $d = [];
+
+    public function __construct() {}
+
+    public function get($key) { return $this->d[$key] ?? null; }
+
+    public function forever($key, $value) { $this->d[$key] = $value; return true; }
+
+    public function forget($key) { unset($this->d[$key]); return true; }
+}
+
+it('flags set and forget refuse a cache store that is not Redis, naming the fix', function () {
+    $this->artisan('laneshift:flags set beta')->expectsOutputToContain('CACHE_STORE=redis')->assertFailed();
+    $this->artisan('laneshift:flags forget beta')->expectsOutputToContain('Redis cache store')->assertFailed();
+    expect(app(Flags::class)->get('beta'))->toBeNull();
+    $this->artisan('laneshift:flags list')->assertSuccessful();
+});
+
+function memRedisFlags(): \Illuminate\Cache\Repository
+{
+    $repo = new \Illuminate\Cache\Repository(new MemRedisStore);
+    app()->instance(Flags::class, new Flags($repo));
+    Cache::extend('memredis', fn () => $repo);
+    config(['cache.stores.mem' => ['driver' => 'memredis'], 'laneshift.flags.store' => 'mem']);
+
+    return $repo;
+}
+
+it('flags set works on a Redis cache store', function () {
+    $repo = memRedisFlags();
+    $this->artisan('laneshift:flags set beta 40')->expectsOutputToContain('set beta 40')->assertSuccessful();
+    expect($repo->get('laneshift:feature:beta')['percentage'])->toBe(40);
+});

@@ -4,6 +4,7 @@ namespace Laneshift\Commands;
 
 use Illuminate\Console\Command;
 use Laneshift\Flags;
+use Laneshift\Redis;
 
 class FlagsCommand extends Command
 {
@@ -25,6 +26,9 @@ class FlagsCommand extends Command
                 if (! $name) {
                     return $this->bad('Name required.');
                 }
+                if ($e = $this->storeError()) {
+                    return $this->bad($e);
+                }
                 $flags->forget($name);
                 $this->info("forget $name");
 
@@ -39,13 +43,28 @@ class FlagsCommand extends Command
                 if ($unknown = array_diff($split('lanes'), $known)) {
                     return $this->bad('Unknown lane '.implode(', ', $unknown).'; use '.implode(', ', $known).'.');
                 }
-                $flags->set($name,['enabled' => $v !== 'off', 'percentage' => ctype_digit($v) ? (int) $v : 100, 'users' => $split('users'), 'lanes' => $split('lanes')]);
+                if ($e = $this->storeError()) {
+                    return $this->bad($e);
+                }
+                $flags->set($name, ['enabled' => $v !== 'off', 'percentage' => ctype_digit($v) ? (int) $v : 100, 'users' => $split('users'), 'lanes' => $split('lanes')]);
                 $this->info("set $name $v");
 
                 return self::SUCCESS;
         }
 
         return $this->bad('Action must be list, set or forget.');
+    }
+
+    /** set and forget on another store would succeed and be invisible to the lanes; list only shows what PHP wrote. */
+    private function storeError(): ?string
+    {
+        try {
+            Redis::assertStore('flags');
+        } catch (\RuntimeException $e) {
+            return $e->getMessage();
+        }
+
+        return null;
     }
 
     private function bad(string $m): int

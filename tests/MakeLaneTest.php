@@ -65,3 +65,13 @@ it('dry run prints the scaffold and writes nothing', function () {
     $this->artisan('laneshift:make:lane go reports --dry-run')->expectsOutputToContain('nothing written')->assertSuccessful();
     expect(is_dir(base_path('lanes/reports')))->toBeFalse();
 });
+
+it('says the route is already wired, and where, instead of asking for a hand edit', function () {
+    @mkdir(config_path(), 0775, true);
+    copy(dirname(__DIR__).'/config/laneshift.php', config_path('laneshift.php'));
+    file_put_contents(config_path('laneshift.php'), str_replace("'routes' => [\n", "'routes' => [\n        ['path' => '/export/*', 'lane' => 'go'],\n", file_get_contents(config_path('laneshift.php'))));
+    $this->artisan('laneshift:make:lane go export --route=/export/*')
+        ->expectsOutputToContain("Route /export/* is already in config/laneshift.php (line")
+        ->doesntExpectOutputToContain('Wire it by hand')
+        ->assertSuccessful();
+});

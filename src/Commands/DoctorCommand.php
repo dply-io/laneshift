@@ -61,6 +61,11 @@ class DoctorCommand extends Command
             $this->line("<comment>!</comment> $w");
         }
         $this->contractChecks();
+        try {
+            \Laneshift\Redis::isStore() || $this->caution('cache store is not Redis: `laneshift:flags` and `laneshift:canary`, the fallback override and the response cache cannot reach the lanes; set CACHE_STORE=redis');
+        } catch (Throwable $e) {
+            $this->caution('cache store not checked: '.$e->getMessage());
+        }
         if (config('laneshift.allow_force_lane') && app()->environment('production')) {
             $this->line('<comment>!</comment> allow_force_lane is on in production: any local process can pick the lane with X-Laneshift-Force-Lane');
         }

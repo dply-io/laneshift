@@ -77,3 +77,10 @@ it('accepts file and cookie sessions, saying what each needs', function () {
     $this->artisan('laneshift:export-config');
     $this->artisan('laneshift:doctor')->expectsOutputToContain('4 KB')->assertSuccessful();
 });
+
+it('warns when the cache store is not Redis', function () {
+    goodSchema();
+    healthy();
+    $this->artisan('laneshift:export-config');
+    $this->artisan('laneshift:doctor')->expectsOutputToContain('cache store is not Redis')->assertSuccessful();
+});

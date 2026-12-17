@@ -198,14 +198,14 @@ http.ListenAndServe(listenAddr(cfg), maintenance(cfg, mux))
 
 The scaffolds depend only on the standard library (and `serde_json` for Rust), with a hand-rolled HTTP loop. They are a starting point: when you need sessions, queues or an async server, switch to the `laneshift` crate (with `axum`) or the Go module and keep the same routes. Existing files are skipped unless `--force`.
 
-The name is only the directory. The app still has one `rust` and one `go` lane, so `make:lane rust reports` makes `laneshift:dev` (and `laneshift:compose`) run `lanes/reports` **instead of** the starter in `lanes/rust`; the starter stays on disk, unused. To go back, set `dev.lanes.rust.cwd` to `base_path('lanes/rust')`. Output when the config is wired by hand (the route was already there, or the file was reshaped), from a real run:
+The name is only the directory. The app still has one `rust` and one `go` lane, so `make:lane rust reports` makes `laneshift:dev` (and `laneshift:compose`) run `lanes/reports` **instead of** the starter in `lanes/rust`; the starter stays on disk, unused. To go back, set `dev.lanes.rust.cwd` to `base_path('lanes/rust')`. Output when the route is already in the config (nothing is wrong: it was not added a second time), from a real run:
 
 ```
 wrote lanes/export/go.mod
 wrote lanes/export/main.go
 wrote lanes/export/laneshift.go
 wrote lanes/export/models/models.go
-Wire it by hand in config/laneshift.php: routes[] = ['path' => '/export/*', 'lane' => 'go']; dev.lanes.go.cwd = base_path('lanes/export')
+Route /export/* is already in config/laneshift.php (line 31), so nothing was added to routes. Make sure dev.lanes.go.cwd is base_path('lanes/export') so laneshift:dev runs this project.
 Models: 1 model(s) written
 Next: `php artisan laneshift:export-config && php artisan laneshift:dev`, then GET /export/x and /__laneshift/health
 ```
@@ -218,7 +218,7 @@ name must be lowercase letters, digits, - or _
 --route must look like /reports/* (a path prefix ending in /*, without quotes, spaces, \, $ or braces)
 ```
 
-Rules the command enforces: `kind` is `rust` or `go`; `name` is lowercase letters, digits, `-` or `_`; `--route` is a prefix ending in `/*` (default `/<name>/*`), without quotes, spaces, backslashes, `$` or braces. The command edits `config/laneshift.php` (adds the route, points `dev.lanes.<kind>.cwd` at the new project) only while the file still has the published `'routes' => [` shape and no uncommented line already has the route. Otherwise it prints the line to add by hand.
+Rules the command enforces: `kind` is `rust` or `go`; `name` is lowercase letters, digits, `-` or `_`; `--route` is a prefix ending in `/*` (default `/<name>/*`), without quotes, spaces, backslashes, `$` or braces. The command edits `config/laneshift.php` (adds the route, points `dev.lanes.<kind>.cwd` at the new project) only while the file still has the published `'routes' => [` shape and no uncommented line already has the route. If the route is already there, it says so and where (nothing to do except check `dev.lanes.<kind>.cwd`). If the file was reshaped, it prints the line to add by hand.
 
 ### `laneshift:suggest`
 
