@@ -2,7 +2,6 @@
 name = "laneshift-laravel"
 version = "0.6.0"
 edition = "2024"
-rust-version = "1.99"
 description = "Read a PHP Laravel app's sessions from a Laravel Rust (laravel/rust) lane"
 license = "MIT"
 readme = "README.md"

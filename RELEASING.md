@@ -52,7 +52,12 @@ git push origin v0.6.0 proxy/v0.6.0
 
 ## 4. Laravel Rust adapter
 
+A `cargo` or `rustc` from another install (Homebrew, for one) can shadow rustup's even under `rustup run`, so put the
+toolchain first on `PATH`:
+
 ```bash
+export PATH="$(dirname "$(rustup which --toolchain stable rustc)"):$PATH"
+rustc -V                                              # must be 1.99 or newer
 (cd crates/laneshift-laravel && cargo publish --dry-run --locked && cargo publish --locked)
 ```
 
