@@ -144,6 +144,9 @@ Route::get('/site/{path?}', [DemoController::class, 'site'])->where('path', '.*'
 
 // The built documentation site (docs/.vitepress/dist), served from the same origin.
 Route::get('/docs/{path?}', [DemoController::class, 'docs'])->where('path', '.*');
+// The AI-readable index and the whole docs in one file, also at the root where tools look for them (llms.txt convention).
+Route::get('/llms.txt', fn () => app(DemoController::class)->docs('llms.txt'));
+Route::get('/llms-full.txt', fn () => app(DemoController::class)->docs('llms-full.txt'));
 
 // Fragments the demo pages fetch: shadow report, artisan output, the bench file.
 Route::get('/demo/shadow/data', [DemoController::class, 'shadowData'])->middleware('throttle:30,1,widgets-artisan');

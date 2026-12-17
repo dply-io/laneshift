@@ -91,6 +91,10 @@ Go and Rust:
   request to that lane. `tests/Feature/DemoCodeTest.php` fails if a snippet goes missing or empty. `/demo` and `/demo/`
   now redirect to the demo home (they answered 404 under `php artisan serve`), and the lane pickers no longer cut
   "rust" to "rus". The protected-route and export panels showed `&lt;lane&gt;` literally; fixed.
+- Docs for AI tools: every docs page has a **Markdown** button that opens its source (`/docs/<page>.md`, plain text,
+  no Vue tags, links under `/docs`), `/docs/llms.txt` lists every page and `/docs/llms-full.txt` is all of them in one
+  file. Both are also served at the demo's root (`/llms.txt`, `/llms-full.txt`), where tools look for them. Add the
+  two root routes to your own host if you serve the docs elsewhere. There is a **Changelog** page under Reference.
 - Lanes can be Laravel Rust or Laravel Go apps (tested with 0.4.0 of both): session adapters in the new
   `laneshift-laravel` crate and `go/laravelgo` module. A lane sees PHP's login, and login, logout and session changes
   made on the lane are written in PHP's format. A session write by name cannot change who is logged in.
