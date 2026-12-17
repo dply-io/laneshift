@@ -8,6 +8,16 @@ const internal = ['ANY-TO-ANY.md', 'ROADMAP-IDEAS.md', 'VERIFICATION.md', 'plans
 
 // AI-readable docs: every page's markdown source is published next to its HTML (/docs/features/cache.md), plus /docs/llms.txt (an index)
 // and /docs/llms-full.txt (every page in one file), the llms.txt convention.
+// For a reader that is not a browser: drop the lines that are only a Vue component (<TryIt>, <ArtHero .../>; never inside a code fence)
+// and make root-relative links point under /docs, where the pages are served.
+function plainMarkdown(src) {
+  let fence = false
+  return src.split('\n').filter((l) => {
+    if (/^\s*```/.test(l)) fence = !fence
+    return fence || !/^\s*<\/?[A-Z][A-Za-z]*(\s[^>]*)?\/?>\s*$/.test(l)
+  }).join('\n').replace(/\]\(\/(?!docs\/)/g, '](/docs/').replace(/\n{3,}/g, '\n\n')
+}
+
 function publishMarkdown({ srcDir, outDir }) {
   const pages = []
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) => {
@@ -17,7 +27,7 @@ function publishMarkdown({ srcDir, outDir }) {
     if (!e.name.endsWith('.md')) return
     const rel = path.relative(srcDir, f)
     if (internal.includes(rel)) return
-    const text = fs.readFileSync(f, 'utf8').replace(/<!--\s*@include:\s*(\S+?)\s*-->/g, (_, file) => fs.readFileSync(path.join(d, file), 'utf8'))
+    const text = plainMarkdown(fs.readFileSync(f, 'utf8').replace(/<!--\s*@include:\s*(\S+?)\s*-->/g, (_, file) => fs.readFileSync(path.join(d, file), 'utf8')))
     const title = (text.match(/^#\s+(.+)$/m)?.[1] ?? rel).replace(/[`*_]/g, '')
     const first = text.replace(/^---[\s\S]*?---\n/, '').split('\n').find((l) => l.trim() && !l.startsWith('#') && !l.startsWith('<') && !l.startsWith(':::') && !l.startsWith('```')) ?? ''
     pages.push({ rel, title, desc: first.replace(/[`*_]/g, '').slice(0, 160), text })
