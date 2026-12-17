@@ -6,7 +6,7 @@ Needs Rust 1.94 or newer. Your app's `sqlx` must be 0.9.
 
 ```toml
 [dependencies]
-laneshift = { version = "0.5", features = ["axum"] }
+laneshift = { version = "0.6", features = ["axum"] }
 ```
 
 Everything hangs off one cheap-to-clone handle:

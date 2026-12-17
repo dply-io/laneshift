@@ -10,4 +10,5 @@
 /phpunit.xml    export-ignore
 /paddock.sh     export-ignore
 /run.sh         export-ignore
+/RELEASING.md   export-ignore
 /.gitattributes export-ignore
