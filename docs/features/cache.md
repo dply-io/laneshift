@@ -60,7 +60,9 @@ func demo(ctx context.Context, cache *laneshift.Cache) error {
 ```
 :::
 
-Laravel's cache store must be Redis.
+Laravel's cache store must be Redis: set `CACHE_STORE=redis` (and `QUEUE_CONNECTION=redis` for the queue bridge below), and give Laravel and the lanes the same `CACHE_PREFIX` and Redis connection. [Send work](/send-work#set-up) lists the `.env` lines. Run `php artisan laneshift:export-config` (or start `laneshift:dev`) after changing them, so the lanes get the prefixes.
+
+A lock is held until its time-to-live ends or you release it. In Rust, `guard.release().await?` frees it; dropping the guard does not. In Go `WithLock` releases it after your function returns. Whoever asks while it is held gets `None` (Rust, PHP's `get()` returns `false`) or `acquired == false` (Go).
 
 ::::: details Other options
 
@@ -119,6 +121,8 @@ func jobs(ctx context.Context, q *laneshift.Queue) error {
 
 Laravel's queue must use Redis. Give lane jobs their own queue (`lanes` here) that your PHP workers do not read. Start the worker with the same `REDIS_PREFIX` as Laravel, plus `DATABASE_URL` for `failed_jobs`.
 
+The `lane` you pass to `RunLaneJob` (`'rust'` or `'go'`) must name the worker that should run it. If you run both a Rust and a Go worker, give each its own queue (`rust`, `go`, as in [Jobs, events and cache values](/send-jobs#queued-job)): when both read one queue, each puts back the jobs addressed to the other. In a test with both on `lanes`, every job ran, but one for Go ran 10 seconds after it was sent.
+
 Lane workers follow `queue:work`: they honour the job's tries, `backoff` and `retryUntil`, and take no job while the queue is paused or the app is down. To work anyway, set `queue.Force = true` (Go) or call `.force()` (Rust).
 
 A `put` with a ttl of zero removes the key, as in Laravel. Use `forever` (Go `Forever`) to keep a value.
@@ -133,13 +137,32 @@ Cache: run your lane code, then read the same key from PHP:
 php artisan tinker --execute="dump(Cache::get('report:42'));"
 ```
 
-You see what the lane wrote. `null` usually means the prefixes differ, or `export-config` has not run.
+You see what the lane wrote (`"payload"`, with the quotes `dump` adds). `null` usually means the prefixes differ, or `export-config` has not run. A value written by PHP reads back in a lane as the same string or number, and the reverse.
 
-Queue: start your lane worker, then dispatch from PHP. Your handler runs once. A job that keeps failing shows up in:
+Locks: while one side holds `export:42`, the other two cannot take it. With Rust holding it:
+
+```text
+php: lock is held
+go: lock is held
+rust: lock is held
+```
+
+After the holder releases it (or its time-to-live ends), the next call gets `php got the lock`.
+
+Queue: start your lane worker, then dispatch from PHP. Your handler runs once, and the worker prints it. From the Rust and Go samples above:
+
+```text
+[rust] rust ran lanes job resize_image {"id":7}
+[go] 2026/12/17 07:54:12 go ran lanes job resize_image id=7
+```
+
+A job that keeps failing shows up in:
 
 ```bash
 php artisan queue:failed
 ```
+
+A job for a lane whose worker is not running stays in Redis (`redis-cli llen queues:lanes` counts it) and fails nothing. Start the worker and it runs.
 
 ::: warning Common mistakes
 - **Cache or queue calls fail from a lane** — Laravel's cache store and queue must both be Redis. Switch them. [Limits](/reference/limits#cache-locks-and-queues)

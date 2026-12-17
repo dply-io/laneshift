@@ -58,7 +58,7 @@ func update(sessions *laneshift.SessionManager) http.HandlerFunc {
 ```
 :::
 
-See [Before you start](/quick-start#before-you-start) for the shared keys and the export. The `database` session store also needs `DATABASE_URL`.
+See [Before you start](/quick-start#before-you-start) for the shared keys and the export. The `database` session store also needs `DATABASE_URL`. What is not supported: [Limits](/reference/limits#shared-sessions-auth-csrf).
 
 ## Which session stores work
 
@@ -79,6 +79,8 @@ Sanctum's own `sanctum.middleware.authenticate_session` is separate, as in Larav
 
 ## Check it works
 
+You need a lane with the `/account` handler above (the `update` function, registered as a `POST /account` route), the `/account` rule in `routes`, and a logged-in browser or a script that holds the session cookie. The lane handler is the only code for `/account`: remove a PHP route of the same path.
+
 Log in on a PHP page. Then run this in the browser console on the same site:
 
 ```js
@@ -86,11 +88,27 @@ const token = decodeURIComponent(document.cookie.match(/XSRF-TOKEN=([^;]+)/)[1])
 await fetch('/account', { method: 'POST', headers: { 'X-XSRF-TOKEN': token } }).then(r => r.text())
 ```
 
-You see your user id. Without the header you get `419`. Still a guest, or a `500`? Check `APP_KEY`, the key prefixes, and that you ran `export-config` since changing the session settings.
+You see your user id: Rust answers `{"user_id":"1"}`, Go `user 1`. Without the header you get `419` (Rust sends no body, Go sends `CSRF token mismatch`), and a request with no session cookie at all gets `419` too. Still a guest, or a `500`? Check `APP_KEY`, the key prefixes, and that you ran `export-config` since changing the session settings.
+
+No browser? A script does the same. Save this as `account.mjs` (Node 20 or newer) and run `node account.mjs http://127.0.0.1:8080 /login-test /account`, where `/login-test` is any PHP route that logs a user in (see the throwaway `/php/login` in [Lane files](/send-lane-files)):
+
+```js
+const [base, login, path] = process.argv.slice(2)
+const jar = {}
+const keep = (r) => r.headers.getSetCookie().forEach((c) => { const [kv] = c.split(';'); jar[kv.split('=')[0]] = kv.slice(kv.indexOf('=') + 1) })
+const cookies = () => Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ')
+keep(await fetch(base + login, { headers: { Cookie: cookies() } }))
+const post = async (headers) => { const r = await fetch(base + path, { method: 'POST', headers: { Cookie: cookies(), ...headers } }); return `${r.status} ${await r.text()}` }
+console.log('with the token:   ', await post({ 'X-XSRF-TOKEN': decodeURIComponent(jar['XSRF-TOKEN']) }))
+console.log('without the token:', await post({}))
+```
+
+For a lane `/account` it prints `with the token:    200 {"user_id":"1"}` and `without the token: 419`.
 
 ::: warning Common mistakes
 - **Lane sees no user** — `APP_KEY` mismatch, wrong session store, or a config exported before you changed session settings. [Compatibility](/compatibility#sessions)
 - **Everyone is logged out of the lane** — keys were rotated in one place only. Match `APP_KEY` and `APP_PREVIOUS_KEYS`. [Compatibility](/compatibility#sessions)
+- **`419` on every POST** — the request carries no `X-XSRF-TOKEN` or `X-CSRF-TOKEN` header (or `_token` field, in Go), or no session cookie. A browser sends the cookie; a script has to send both. In Rust, pass the `_token` form field as the second argument of `verify_csrf` when the body has one.
 - **A login or logout route goes to a lane** — it never does. Those routes always stay in Laravel. [Login and logout](#login-and-logout-stay-in-laravel)
 :::
 

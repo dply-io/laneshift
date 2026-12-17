@@ -184,6 +184,9 @@ Proxy and PHP:
   without it (which answered 401).
 - Docs: the Rust Inertia sample sends a full `X-Inertia-Location`, and the `suggest.ignore` example has the regex
   delimiters the command requires.
+- Docs: Send work, Jobs/events/cache, Lane files, Sessions, Sanctum, Cache, Models, Storage, Signed URLs and Rate
+  limiting say what to have first, show the output of a real run and the errors you can meet. Sanctum lists the
+  missing `abilities` middleware alias, and the Lane files have a login route and a PHP job listener.
 
 ### Performance
 
