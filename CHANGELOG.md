@@ -200,8 +200,12 @@ Proxy and PHP:
   PHP, Rust and Go, and show real command output and error messages.- Docs: the validation, resources, Inertia, contracts, Livewire and Laravel Rust and Go pages and the Rust API, Go API
   and commands references now have runnable steps with the output of a real run (whole lane programs, routes,
   environment, the errors you get when a step is missed). The Inertia samples use `../../public` as the public folder,
-  as seen from `lanes/<name>` where `laneshift:dev` runs a lane. The Livewire page documents the Livewire 4
-  `js/` and `css/` routes, which need a pin of your own.
+  as seen from `lanes/<name>` where `laneshift:dev` runs a lane.
+- Livewire 4's `/livewire-<hash>/js/{component}.js`, `css/{component}.css` and `css/{component}.global.css` routes
+  (and `livewire.csp.min.js.map`) are pinned to PHP like the rest of Livewire's routes: exported from your route list,
+  built into the proxy, and now in the generated nginx, Apache, Caddy and Traefik rules (which had no Livewire pins).
+  With `fallback_lane` set to `rust` or `go` they used to go to the lane and answer `404`. Re-run
+  `laneshift:export-config` and `laneshift:proxy`; the `'/livewire*/js/*'` pins you added by hand can go.
 
 ### Performance
 

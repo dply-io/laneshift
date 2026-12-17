@@ -54,6 +54,24 @@ it('pins Livewire own routes and page components from the real router, nothing e
     expect($update['methods'])->toBe(['POST'])->and($update['reason'])->toBe('livewire');
 });
 
+it('pins Livewire 4 component js and css routes (unnamed closures under the hashed prefix)', function () {
+    foreach (['js/{component}.js', 'css/{component}.css', 'css/{component}.global.css', 'update', 'livewire.js'] as $p) {
+        Route::get("livewire-3aaab266/$p", fn () => 'x');
+    }
+    expect(pinPaths())->toContain('/livewire-3aaab266/js/*.js', '/livewire-3aaab266/css/*.css', '/livewire-3aaab266/css/*.global.css')
+        ->and(Livewire::isLivewire('livewire-3aaab266/js/{component}.js', null, 'Closure'))->toBeTrue()
+        ->and(Livewire::isLivewire('livewire-docs', null, 'Closure'))->toBeFalse();
+});
+
+it('static proxy configs keep Livewire routes on php ahead of a catch-all rule', function () {
+    Route::get('livewire-3aaab266/js/{component}.js', fn () => 'x');
+    $map = lwMap([['path' => '/*', 'lane' => 'rust']]);
+    foreach (array_keys(Laneshift\Proxy\Generator::FILES) as $target) {
+        $out = Laneshift\Proxy\Generator::generate($target, $map, '127.0.0.1:8080');
+        expect($out)->toMatch('#livewire\\\\?-3aaab266/js/\.\*#'); // preg_quote may escape the dash
+    }
+});
+
 it('exports pins in config.json and keeps the file in sync for doctor', function () {
     lwMap([]);
     $this->artisan('laneshift:export-config')->assertSuccessful();

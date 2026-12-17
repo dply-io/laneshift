@@ -70,19 +70,13 @@ A Livewire component is a PHP object. Its state lives on the server, travels to 
 
 The proxy keeps a list of pins. A request that matches one goes to PHP before the route map, the canary, shadowing and the [fallback lane](/features/shadow#fallback-lane) are even looked at. (Login, logout and password routes are pinned too: see [sessions](/features/sessions).) Two kinds of Livewire pin:
 
-- **Built in, always on** (compiled into the proxy, so an old or broken `config.json` cannot unpin them): `/livewire*/update`, `/livewire*/upload-file`, `/livewire*/preview-file/*`, and Livewire's JavaScript, `/livewire*/livewire.js`, `livewire.min.js`, `livewire.min.js.map`, `livewire.csp.min.js`. The `*` also matches Livewire 3.6's hashed prefix, `/livewire-<hash>/update`.
+- **Built in, always on** (compiled into the proxy, so an old or broken `config.json` cannot unpin them): `/livewire*/update`, `/livewire*/upload-file`, `/livewire*/preview-file/*`, and Livewire's JavaScript, `/livewire*/livewire.js`, `livewire.min.js`, `livewire.min.js.map`, `livewire.csp.min.js` (and its `.map`), and Livewire 4's `/livewire*/js/*` and `/livewire*/css/*`. The `*` also matches Livewire 3.6's hashed prefix, `/livewire-<hash>/update`.
 - **Exported from your router.** `php artisan laneshift:export-config` reads the real router and writes `pins` into `config.json`: every route Livewire registered (at its actual URI, so `Livewire::setUpdateRoute()` is followed) and every page route whose action is a Livewire component (`Route::get('/counter', Counter::class)`, Volt pages, any class that extends `Livewire\Component`). `{param}` becomes `*`.
 
 A pinned response carries `X-Laneshift-Lane: php` and `X-Laneshift-Pinned: livewire`. Even a route-map rule that sends a pinned path to Rust is ignored by the proxy (the edge rate limit of that rule still applies); `laneshift:doctor` tells you the rule is wrong.
 
-::: warning Livewire 4 single-file components
-Livewire 4 adds `GET /livewire-<hash>/js/{component}.js` and `/css/{component}.css`, which a component with its own script or style loads. Laneshift does not pin these yet (seen with Livewire 4.4.13: `laneshift:suggest` and the doctor's pin count leave them out), so with `fallback_lane` set to `rust` or `go` they go to the lane and answer `404`. Pin them yourself:
-
-```php
-'pins' => ['/livewire*/js/*', '/livewire*/css/*'],
-```
-
-Re-export, and both answer from PHP again.
+::: info Livewire 3 and 4
+Livewire 4 (checked with 4.4.13) adds `GET /livewire-<hash>/js/{component}.js`, `css/{component}.css` and `css/{component}.global.css`, which a component with its own script or style loads. They are pinned like the other Livewire routes: exported from the real route list, built into the proxy, and part of the generated nginx, Apache, Caddy and Traefik rules. Livewire 3 needs nothing extra. In a Livewire 4 app with `fallback_lane` set to `rust`, the page, `livewire.js`, `js/counter.js`, `css/counter.css` and the `wire:click` update POST (driven by Chrome) all answered `200` from `X-Laneshift-Lane: php` with `X-Laneshift-Pinned: livewire`.
 :::
 
 ### The one case that is yours

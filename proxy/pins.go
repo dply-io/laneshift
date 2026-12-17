@@ -50,6 +50,7 @@ const authPattern = `(?is)^(?:/index\.php)?(?:/(?:auth|settings|(?:users?|admins
 var builtinPins = []string{
 	"/livewire*/update", "/livewire*/upload-file", "/livewire*/preview-file/*",
 	"/livewire*/livewire.js", "/livewire*/livewire.min.js", "/livewire*/livewire.min.js.map", "/livewire*/livewire.csp.min.js",
+	"/livewire*/livewire.csp.min.js.map", "/livewire*/js/*", "/livewire*/css/*", // Livewire 4 component assets
 }
 
 func builtinPinList() []Pin {
