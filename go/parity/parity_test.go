@@ -653,8 +653,15 @@ func TestParityCacheOps(t *testing.T) {
 			case "add":
 				res, err = c.Add(ctx, s.Key, untag(s.Arg), ttl)
 			case "put":
-				err = c.Put(ctx, s.Key, untag(s.Arg), ttl)
-				res = err == nil
+				// Laravel's put with ttl <= 0 is forget(), which answers whether a key was there; Go's Put answers only err
+				existed := true
+				if ttl <= 0 {
+					existed, err = c.Has(ctx, s.Key)
+				}
+				if err == nil {
+					err = c.Put(ctx, s.Key, untag(s.Arg), ttl)
+				}
+				res = err == nil && existed
 			case "increment":
 				res, err = c.Increment(ctx, s.Key, untag(s.Arg).(int64))
 			case "get":
@@ -1171,6 +1178,9 @@ func TestParitySessions(t *testing.T) {
 				wantUser := ""
 				if wantAuth {
 					wantUser = fmt.Sprint(untag(c.User))
+				}
+				if wantUser == "" {
+					wantAuth = false // an empty id names nobody: the lane has no users table to ask
 				}
 				_, scalar := untag(c.User).(*ls.Array)
 				a.check(s.Authenticated() == wantAuth && (scalar || !wantAuth || s.UserID == wantUser), "user-id", c.I, c.User, wantUser, s.UserID)

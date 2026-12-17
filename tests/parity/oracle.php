@@ -3,7 +3,7 @@
 // The oracle: real Laravel (tests/parity/php/vendor, `composer install` there) decides what is right.
 //   PARITY_REDIS_PORT=6519 go test ./parity/          (in go/; a throwaway redis, never yours)
 //   PARITY_REDIS_PORT=6519 cargo test --features parity --test parity   (in crates/laneshift)
-// Each mismatch is written to tests/parity/out/*.jsonl; failing/ holds the ones found so far.
+// Each mismatch is written to tests/parity/out/*.jsonl; failing/ lists the rows still open (empty when every area matches).
 //   php oracle.php gen                      writes cases/<area>.json (deterministic; commit them)
 //   php oracle.php <op> <redis-port> < json  batch operations the Go and Rust tests call back into
 declare(strict_types=1);

@@ -118,7 +118,8 @@ impl RateLimiter {
     }
 
     pub async fn remaining(&self, key: &str, max: i64) -> Result<i64> {
-        Ok((max - self.attempts(key).await?).max(0))
+        // Laravel cleans the key, then `attempts` cleans it again: a key that changes when cleaned reads another counter.
+        Ok((max - self.attempts(&clean_key(key)).await?).max(0))
     }
 
     pub async fn available_in(&self, key: &str) -> Result<i64> {

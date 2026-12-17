@@ -165,7 +165,8 @@ func (l *RateLimiter) ResetAttempts(ctx context.Context, key string) error {
 
 // Remaining is RateLimiter::remaining (also RetriesLeft).
 func (l *RateLimiter) Remaining(ctx context.Context, key string, max int64) (int64, error) {
-	n, err := l.Attempts(ctx, key)
+	// Laravel cleans the key, then Attempts cleans it again: a key that changes when cleaned reads another counter.
+	n, err := l.Attempts(ctx, CleanKey(key))
 	if n > max {
 		return 0, err
 	}

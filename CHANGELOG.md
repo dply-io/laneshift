@@ -34,9 +34,6 @@ Read these before upgrading; several are behaviour changes.
     password cannot log in from a lane and nobody is remembered. The password lookup must tolerate a NULL password
     (Go `*string` column; Rust returns `Some("")`). Keep the framework's own "remember me" off and use
     `laravelgo.Remember(req)` / the Rust `Remember` extractor to remember a user.
-11. Releasing: tag `go/` and publish the `laneshift` crate first, then the adapters. `go/laravelgo` needs its own tag
-    (`go/laravelgo/vX.Y.Z`) after its `go.mod` requires the new `go/` tag, and `laneshift-laravel` must depend on the
-    new crate version.
 
 ### Security
 
@@ -101,9 +98,11 @@ Go and Rust:
   and Rust base libraries read PHP's `remember_web_<hash>` cookie (Go `SessionManager.Recall`/`Recaller`,
   `Session.ViaRemember`; Rust `session::recall`/`recaller`, `Session::via_remember`); the Laravel Rust and Go adapters
   log the user in, end the cookie on logout and issue it (`laravelgo.Remember`, Rust `Remember`). Tested against real
-  PHP. [Docs](docs/features/laravel-frameworks.md#remember-me).
+  PHP. [Docs](https://github.com/dply-io/laneshift/blob/main/docs/features/laravel-frameworks.md#remember-me).
 - Users without a password can log in from a Laravel Rust or Go lane (with the adapter middleware).
 - Rust: `Session::load_by_id`, `Session::data` and `session::LOGIN_KEY`.
+- `laneshift-laravel` ships its MIT licence and README, and depends on the 0.6 `laneshift` crate; `go/laravelgo`
+  requires the new `go/` module version. Version numbers are 0.6.0 (`RELEASING.md` has the release steps).
 - CI runs the Laravel lanes against SQLite, MySQL, MariaDB and PostgreSQL.
 
 ### Fixed: matching Laravel
@@ -122,6 +121,9 @@ Most were found by differential tests against Laravel 13 (`tests/parity`).
 - Cache numbers are stored and read as Laravel does; only numeric values are stored unserialized.
 - A feature flag that is neither a bool nor an array (a bare number or string) is off.
 - Go rate limiter: a decay of zero or less is kept as zero.
+- Go and Rust `remaining` (and `RetriesLeft`, and the remaining count of Rust's `throttle`) clean the key twice, as
+  Laravel's `RateLimiter::remaining` does: for a key that changes when cleaned (`é`, `<`, `&`, `'`), it read the wrong
+  counter.
 - Signed URLs are built byte for byte as Laravel builds them: the path is decoded and re-encoded (`%2F` becomes `/`),
   and the query is read as `parse_str` reads it (`a[]=1` becomes `a[0]=1`, the last duplicate wins, `.` becomes `_`),
   sorted as `ksort` sorts, with numeric keys written as bare values after the signature. Links already issued still

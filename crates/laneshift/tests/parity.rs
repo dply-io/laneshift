@@ -742,11 +742,13 @@ async fn parity_sessions() {
             let (want, got) = (J::Object(want), J::Object(got));
             a.check(same(&want, &got), "data", id.clone(), c["all"].clone(), want, got);
             let user = &c["user"];
-            let authed = !user.is_null();
             let plain = user.get("i").or_else(|| user.get("s")).map(s);
+            // a float, bool, "" or array id names somebody only through the users table, which this config has not
+            // (tests/session_id_types.rs covers that lookup against real PHP): here it is a guest
+            let authed = plain.is_some_and(|p| !p.is_empty());
             let got_user = sess.user_id.clone();
             let kind = if authed && sess.user_id.is_none() { "logged-in-user-is-guest" } else { "user-id" };
-            a.check(sess.user_id.is_some() == authed && (plain.is_none() || got_user.as_deref() == plain), kind, id.clone(), user.clone(), user.clone(), json!(got_user));
+            a.check(sess.user_id.is_some() == authed && (!authed || got_user.as_deref() == plain), kind, id.clone(), user.clone(), user.clone(), json!(got_user));
             a.check(sess.csrf_token.as_deref() == c["token"].as_str(), "csrf-token", id, c["all"].clone(), c["token"].clone(), json!(sess.csrf_token));
         }
         areas.push(a);

@@ -15,8 +15,18 @@ php artisan laneshift:compose --force       # if you use it; --force replaces yo
 
 Without `--force`, `laneshift:compose` keeps your files; add `LANESHIFT_TRUSTED_PROXIES=*` to the lane services by hand.
 
-3. Rust lanes: see [Rust](#rust) below.
+3. Rust lanes: see [Rust](#rust) below. Laravel Rust and Go lanes: see [Laravel Rust and Go lanes](#laravel-lanes).
 4. If you run a canary on a route with several methods, run `laneshift:canary set` again for that route. It uses a new Redis key.
+
+## Laravel Rust and Go lanes {#laravel-lanes}
+
+Remember-me and users without a password now work on these lanes, through the adapter's middleware. Without it nothing breaks, but a user without a password cannot log in from a lane and nobody is remembered.
+
+- Re-run `php artisan laneshift:export-config`: `users` now carries the `remember_token` column.
+- Go: replace `auth.Session[User]{}` in the web middleware with `laravelgo.Session[User]{Store: store}`.
+- Rust: register `PhpSessions` as a singleton and add `PhpGuard::<User>::default()` to the web group.
+- The password lookup must tolerate a NULL password (Go: a `*string` column; Rust: return `Some("")`).
+- Keep the framework's own "remember me" off, and remember a user with `laravelgo.Remember(req)` (Go) or the `Remember` extractor (Rust). See [Remember me](/features/laravel-frameworks#remember-me).
 
 ## Rust {#rust}
 
