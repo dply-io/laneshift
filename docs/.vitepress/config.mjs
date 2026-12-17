@@ -17,7 +17,7 @@ function publishMarkdown({ srcDir, outDir }) {
     if (!e.name.endsWith('.md')) return
     const rel = path.relative(srcDir, f)
     if (internal.includes(rel)) return
-    const text = fs.readFileSync(f, 'utf8')
+    const text = fs.readFileSync(f, 'utf8').replace(/<!--\s*@include:\s*(\S+?)\s*-->/g, (_, file) => fs.readFileSync(path.join(d, file), 'utf8'))
     const title = (text.match(/^#\s+(.+)$/m)?.[1] ?? rel).replace(/[`*_]/g, '')
     const first = text.replace(/^---[\s\S]*?---\n/, '').split('\n').find((l) => l.trim() && !l.startsWith('#') && !l.startsWith('<') && !l.startsWith(':::') && !l.startsWith('```')) ?? ''
     pages.push({ rel, title, desc: first.replace(/[`*_]/g, '').slice(0, 160), text })
@@ -93,7 +93,7 @@ export default defineConfig({
       ]),
       { text: 'Reference', collapsed: true, items: [
         page('Commands', '/reference/commands'), page('Rust API', '/reference/rust'), page('Go API', '/reference/go'),
-        page('Helpers', '/reference/helpers'), page('Limits', '/reference/limits'), page('Benchmark results', '/reference/benchmarks'), page('Compatibility & gotchas', '/compatibility'), page('Upgrading', '/upgrade'),
+        page('Helpers', '/reference/helpers'), page('Limits', '/reference/limits'), page('Benchmark results', '/reference/benchmarks'), page('Compatibility & gotchas', '/compatibility'), page('Upgrading', '/upgrade'), page('Changelog', '/changelog'),
       ]},
     ],
     outline: false, // replaced by the sticky OutlineBar at the top of each page (theme/OutlineBar.vue)

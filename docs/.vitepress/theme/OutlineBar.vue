@@ -2,10 +2,11 @@
 // "On this page" as a sticky row of jump links at the top of the article (replaces VitePress's right-hand outline).
 // Items come from the page's build-time headers (config markdown.headers) so the row is in the server HTML and never pops in.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useData, useRoute } from 'vitepress'
+import { useData, useRoute, withBase } from 'vitepress'
 
 const { frontmatter, page } = useData()
 const route = useRoute()
+const md = computed(() => withBase('/' + page.value.relativePath)) // the markdown source the build publishes next to the page (config.mjs publishMarkdown)
 const items = computed(() => (page.value.headers || []).map((h) => ({ title: h.title.replace(/[\u200b#]/g, '').trim(), id: h.slug })).filter((h) => h.title))
 const show = computed(() => frontmatter.value.outline !== false && items.value.length > 1)
 const active = ref('')
@@ -25,11 +26,14 @@ onBeforeUnmount(() => io?.disconnect())
 </script>
 
 <template>
-  <nav v-if="show" class="ob" aria-label="On this page">
-    <span class="ob-k">On this page</span>
-    <ul>
-      <li v-for="h in items" :key="h.id"><a :href="'#' + h.id" :class="{ on: active === h.id }" :aria-current="active === h.id ? 'location' : undefined">{{ h.title }}</a></li>
-    </ul>
+  <nav class="ob" aria-label="On this page">
+    <template v-if="show">
+      <span class="ob-k">On this page</span>
+      <ul>
+        <li v-for="h in items" :key="h.id"><a :href="'#' + h.id" :class="{ on: active === h.id }" :aria-current="active === h.id ? 'location' : undefined">{{ h.title }}</a></li>
+      </ul>
+    </template>
+    <a class="ob-md" :href="md" title="This page as plain Markdown, for AI tools and copying">Markdown</a>
   </nav>
 </template>
 
@@ -38,6 +42,8 @@ onBeforeUnmount(() => io?.disconnect())
 .ob-k { flex: none; font: 600 11px/1 var(--vp-font-family-mono, ui-monospace, monospace); letter-spacing: .12em; text-transform: uppercase; color: var(--vp-c-text-3, #8a8f98); }
 .ob ul { display: flex; gap: 8px; margin: 0; padding: 0 0 2px; list-style: none; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 94%, transparent); mask-image: linear-gradient(90deg, #000 94%, transparent); }
 .ob ul::-webkit-scrollbar { display: none; }
+.ob .ob-md { flex: none; margin-left: auto; padding: 6px 12px; border: 1px solid var(--vp-c-divider, rgba(255, 255, 255, .1)); border-radius: 999px; font: 500 13px/1.1 var(--vp-font-family-mono, ui-monospace, monospace); color: var(--vp-c-text-2, #b4b8c0); text-decoration: none; }
+.ob .ob-md:hover { color: var(--vp-c-text-1, #fff); border-color: var(--vp-c-brand-1, #c6ff3d); }
 .ob li { flex: none; margin: 0; }
 .ob a { display: block; padding: 6px 12px; border: 1px solid var(--vp-c-divider, rgba(255, 255, 255, .1)); border-radius: 999px; font: 500 13px/1.1 var(--vp-font-family-mono, ui-monospace, monospace); color: var(--vp-c-text-2, #b4b8c0); text-decoration: none; white-space: nowrap; transition: color .15s, border-color .15s, background .15s; }
 .ob a:hover { color: var(--vp-c-text-1, #fff); border-color: var(--vp-c-brand-1, #c6ff3d); }
