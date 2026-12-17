@@ -184,6 +184,10 @@ Proxy and PHP:
   without it (which answered 401).
 - Docs: the Rust Inertia sample sends a full `X-Inertia-Location`, and the `suggest.ignore` example has the regex
   delimiters the command requires.
+- Docs: the shadow, canary, fallback, flags and maintenance, benchmark, tracing, response cache, console and streaming
+  pages now list what to set first (`CACHE_STORE=redis`, a cacheable PHP route, the PHP middleware), give the steps in
+  PHP, Rust and Go, and show real command output and error messages. They also say that `laneshift:dev` does not start
+  a lane that is only a canary target or the fallback lane.
 
 ### Performance
 

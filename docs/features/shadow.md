@@ -6,6 +6,12 @@ Move traffic to Rust or Go a little at a time. Shadow compares a lane with PHP o
 
 First: [Before you start](/quick-start#before-you-start).
 
+Also needed:
+
+- **A running setup.** `php artisan laneshift:dev` starts PHP, the lanes and the proxy at `http://127.0.0.1:8080`. Every `curl` below goes to that address.
+- **Redis as the cache store, for canary and fallback.** Set `CACHE_STORE=redis` in `.env` (the Laravel default is `database`). Without it `laneshift:canary` and `laneshift:fallback` stop with `laneshift canary/response cache need the Redis cache store (set laneshift.flags.store or CACHE_STORE=redis).` Shadow does not use Redis.
+- **A lane that answers the route.** The examples use `/reports/*`, the route `php artisan laneshift:make:lane rust reports` wires. See [make:lane](/features/make-lane).
+
 ::: info At a glance
 - **Does:** moves traffic to a lane in steps: compare with PHP, then a small share, then a default lane.
 - **Need it when:** you want to prove a lane is right on real traffic before it takes over.
@@ -16,22 +22,43 @@ First: [Before you start](/quick-start#before-you-start).
 
 ### Shadow requests
 
+Shadow answers every visitor from the lane, and also asks PHP the same question for a share of GET requests, so you can see where the two differ. PHP's answer is the reference, so **PHP must still answer the same path**: keep your Laravel route and add the lane's version next to it.
+
+```php
+// routes/web.php: the reference answer, unchanged
+Route::get('/reports/products', fn () => ['products' => [['id' => 1], ['id' => 2]]]);
+```
+
 ::: code-group
 ```php [PHP]
 // config/laneshift.php
-['path' => '/api/v2/*', 'lane' => 'rust', 'shadow' => true],   // in 'routes'
-'shadow' => ['sample' => 0.1, 'report' => storage_path('laneshift/shadow.jsonl')],
+['path' => '/reports/*', 'lane' => 'rust', 'shadow' => true],   // in 'routes'
+'shadow' => ['sample' => 1.0, 'report' => storage_path('laneshift/shadow.jsonl')],   // 1.0 = every request, while testing
 
 // then: php artisan laneshift:export-config
 ```
 ```rust [Rust]
-// Nothing to add: respond deterministically. Avoid timestamps/random ids
-// in JSON, or the diff will flag them.
+// The lane gives the same JSON as PHP. Keep it deterministic: a timestamp
+// or random id in the body is reported as a difference.
+use axum::{routing::get, Json, Router};
+use serde_json::json;
+
+fn routes() -> Router {
+    Router::new().route("/reports/products", get(|| async {
+        Json(json!({ "products": [{ "id": 1 }, { "id": 2 }] }))
+    }))
+}
 ```
 ```go [Go]
-// Same: keep output deterministic so mismatches mean something.
+// Same JSON as PHP, and deterministic, so a mismatch means something.
+mux.HandleFunc("GET /reports/products", func(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"products": []map[string]int{{"id": 1}, {"id": 2}}})
+})
 ```
 :::
+
+`sample` is the share of requests that are compared (default `0.1`). Lower it in production, where every compared request costs PHP one extra request.
 
 ::::: details Other options
 
@@ -42,9 +69,9 @@ First: [Before you start](/quick-start#before-you-start).
 ::: code-group
 ```php [PHP]
 // config/laneshift.php
-['path' => '/api/v2/*', 'lane' => 'php', 'canary' => [
+['path' => '/exports/*', 'lane' => 'php', 'methods' => ['GET'], 'canary' => [
     'percent' => 10,                 // 10% of requests go to the canary lane
-    'lane' => 'rust',
+    'lane' => 'go',                  // the lane being tried; `lane` above is the stable side
     'sticky' => 'session',           // session | ip | none
     'rollback' => ['max_error_rate' => 0.05, 'min_requests' => 50, 'window_seconds' => 60],
 ]],
@@ -62,7 +89,11 @@ side := r.Header.Get("X-Laneshift-Canary")
 ```
 :::
 
-The live percentage is kept in Redis, so start the proxy with the same `REDIS_URL` as Laravel (it uses the cache database and key prefixes that `export-config` wrote).
+The live percentage is kept in Redis, so start the proxy with the same `REDIS_URL` as Laravel (it uses the cache database and key prefixes that `export-config` wrote). Give a canary route explicit `methods`: the route key the commands use includes them.
+
+::: warning `laneshift:dev` does not start a lane that only a canary uses
+`laneshift:dev` starts the lanes that a route names in its own `lane`. A lane that is only the canary target (or only the `fallback_lane`) is not started, and the canary answers `502 laneshift: lane go unavailable` until you start it. Either name that lane in a route of its own (such as `/lane/go/*`), or run it yourself.
+:::
 
 ### Fallback lane
 
@@ -89,36 +120,71 @@ PHP answers every unlisted route by default. To change that:
 ```
 :::
 
+The proxy refuses to start when the fallback lane is not running (it waits about five seconds). `laneshift:dev` starts a lane only when some route names it, so name the fallback lane in a route as well, or run it yourself.
+
 :::::
 
 ## Check it works
 
-**Shadow.** Send a few `GET` requests (set `sample` to `1.0` while testing, then export again), then:
+**Shadow.** Send a few `GET` requests (the second one below is a path where the lane differs from PHP), then read the report:
 
 ```bash
+for i in 1 2 3 4 5; do curl -s -o /dev/null http://127.0.0.1:8080/reports/products; done
+curl -s -o /dev/null http://127.0.0.1:8080/reports/legacy
 php artisan laneshift:shadow:report
 ```
 
-It shows each route's mismatches and timings. You should see something like this (numbers differ):
+It shows each route's mismatches and timings (times are milliseconds). You should see something like this (numbers differ):
 
 ```text
-+-----------+-----+---------+-------+----------+----------+---------+---------+
-| route     | n   | status≠ | body≠ | lane p50 | lane p95 | php p50 | php p95 |
-+-----------+-----+---------+-------+----------+----------+---------+---------+
-| /api/v2/* | 229 | 1       | 1     | 0        | 10       | 29      | 182     |
-| /api/v3/* | 100 | 0       | 0     | 0        | 1        | 20      | 29      |
-+-----------+-----+---------+-------+----------+----------+---------+---------+
-2 diff(s)
++------------+---+---------+-------+----------+----------+---------+---------+
+| route      | n | status≠ | body≠ | lane p50 | lane p95 | php p50 | php p95 |
++------------+---+---------+-------+----------+----------+---------+---------+
+| /reports/* | 6 | 0       | 1     | 0        | 2        | 521     | 1888    |
++------------+---+---------+-------+----------+----------+---------+---------+
+1 diff(s)
 ```
 
-**Canary.**
+The one body difference is `/reports/legacy`, where the scaffolded lane and PHP answer with different JSON. The first PHP requests are slow because PHP was cold. `--fail-on-diff` exits `1` when there is any diff (for CI), and `--json` prints the same summary as JSON. Each compared request is also one line in the report file:
+
+```json
+{"ts":"2026-12-17T14:50:28.287106Z","request_id":"3847dcd88159043a5429485749c60461","method":"GET","path":"/reports/legacy","route":"/reports/*","primary":{"lane":"rust","status":200,"ms":0},"shadow":{"lane":"php","status":200,"ms":74},"status_match":true,"body_match":false,"latency_delta_ms":-74}
+```
+
+`primary` is the lane that answered the visitor and `shadow` is the PHP replay.
+
+**Canary.** Set it to 100% so the effect is easy to see, then look at which side answers:
 
 ```bash
-php artisan laneshift:canary set '/api/v2/*' 100
-curl -s -D - -o /dev/null http://127.0.0.1:8080/api/v2/products
+php artisan laneshift:canary set '/exports/*' 100
+curl -s -D - -o /dev/null http://127.0.0.1:8080/exports/products | grep -iE '^x-laneshift-(canary|lane)'
+php artisan laneshift:canary list
 ```
 
-After a couple of seconds the response says `X-Laneshift-Canary: canary`. Set it back with `set '/api/v2/*' 10`.
+```text
+set /exports/*: now 100% to go
+X-Laneshift-Canary: canary
+X-Laneshift-Lane: go
++------------+-----------+--------+------+--------+----------+
+| route      | lanes     | config | live | state  | key      |
++------------+-----------+--------+------+--------+----------+
+| /exports/* | php -> go | 10%    | 100% | active | e17e2be3 |
++------------+-----------+--------+------+--------+----------+
+```
+
+The proxy reads the live percentage at most every 2 seconds, and it reads it when a request arrives, so **the first request after a change can still use the old value**. Send the request twice. A response from the stable side says `X-Laneshift-Canary: stable`. Set the percentage back with `laneshift:canary set '/exports/*' 10`.
+
+**Rollback.** When the canary lane's 5xx rate passes `max_error_rate` the proxy sets the live percentage to `0` by itself, and `list` shows why:
+
+```text
++------------+-----------+--------+------+--------------------------------------------------------------------------------+----------+
+| route      | lanes     | config | live | state                                                                          | key      |
++------------+-----------+--------+------+--------------------------------------------------------------------------------+----------+
+| /exports/* | php -> go | 10%    | 0%   | rolled back 14:43:52 (5xx rate 98.0% > 5.0% (49 of 50 canary requests in 60s)) | e17e2be3 |
++------------+-----------+--------+------+--------------------------------------------------------------------------------+----------+
+```
+
+`laneshift:canary set '/exports/*' 10` starts it again.
 
 **Fallback lane.**
 
@@ -126,17 +192,36 @@ After a couple of seconds the response says `X-Laneshift-Canary: canary`. Set it
 php artisan laneshift:fallback status
 ```
 
-You should see something like this (your lane and route count may differ):
+You should see something like this (your lane and route count may differ). "Pinned" counts every route whose lane is `php`, a canary route included:
 
 ```text
 fallback lane: php (config php, live not set)
-29 route(s) pinned to php; failover: php
+4 route(s) pinned to php; failover: off
 ```
 
-Then request a page your lane serves and no route lists. `X-Laneshift-Lane` names the fallback lane.
+Flip it and look at who answers a path no route lists:
+
+```bash
+php artisan laneshift:fallback rust
+curl -s -D - -o /dev/null http://127.0.0.1:8080/not-listed | grep -iE '^(HTTP|x-laneshift-lane)'
+php artisan laneshift:fallback --clear
+```
+
+```text
+fallback lane: rust (config php, live rust)
+4 route(s) pinned to php; failover: off
+HTTP/1.1 404 Not Found
+X-Laneshift-Lane: rust
+fallback lane: php (config php, live not set)
+4 route(s) pinned to php; failover: off
+```
+
+The `404` is the lane saying it has no such route, which is what a lane that has not ported a page answers. A name that is not `php` or a configured lane is refused: `'bogus' is not php or a configured lane (rust, go).`
 
 ::: warning Common mistakes
-- **The shadow report is empty** — the route lacks `shadow: true`, the request is not GET/HEAD, or the sample is too low. [Troubleshooting](/features/doctor#troubleshooting)
+- **The shadow report is empty** — `No shadow report at …/shadow.jsonl` means nothing was compared yet: the route lacks `shadow: true`, the request is not GET/HEAD, you did not run `export-config` again, or the sample is too low. [Troubleshooting](/features/doctor#troubleshooting)
+- **`laneshift canary/response cache need the Redis cache store`** — set `CACHE_STORE=redis` (or `laneshift.flags.store`) and use the same Redis for the proxy.
+- **A canary answers `502 laneshift: lane go unavailable`** — nothing listens on the canary lane. `laneshift:dev` did not start it. See the note under [Canary rollout](#canary-rollout).
 - **A canary fails on a route** — it receives the original request unchanged, so both sides must answer that path. [How the canary works](#how-the-canary-works)
 - **A `404` did not fail over** — only 5xx and connection errors do. Writes are never retried. [Fallback lane](#how-the-fallback-lane-works)
 :::
