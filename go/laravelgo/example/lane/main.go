@@ -31,18 +31,26 @@ import (
 type User struct {
 	ID            int64
 	Name, Email   string
-	Password      string
+	Password      *string // NULL for a user without a password
 	RememberToken *string
 }
 
 func (u User) AuthIdentifier() string { return strconv.FormatInt(u.ID, 10) }
-func (u User) AuthPassword() string   { return u.Password }
 
-// No token, so no "remember me" on the lane: PHP's logoutCurrentDevice could not end the lane's cookie. Logout
-// still writes a new remember_token, which ends PHP's remember cookies.
+func (u User) AuthPassword() string {
+	if u.Password == nil {
+		return ""
+	}
+	return *u.Password
+}
+
+// No token, so the framework's own "remember me" stays off: PHP could not read or end its cookie. laravelgo's
+// Remember sets PHP's instead. Logout still writes a new remember_token, which ends PHP's remember cookies.
 func (u User) AuthRememberToken() string { return "" }
 
-func sessions() (session.Store, string, error) {
+var users *sql.DB
+
+func sessions() (*laravelgo.Store, string, error) {
 	cfg, err := ls.LoadConfig("") // LANESHIFT_CONFIG
 	if err != nil {
 		return nil, "", err
@@ -65,12 +73,14 @@ func sessions() (session.Store, string, error) {
 	if driver == "pgx" {
 		manager.Placeholder, query = ls.PgPlaceholder, "select password from users where id = $1"
 	}
-	store, err := laravelgo.New(manager, func(ctx context.Context, id string) (hash string, err error) {
-		err = conn.QueryRowContext(ctx, query, id).Scan(&hash)
+	users = conn
+	store, err := laravelgo.New(manager, func(ctx context.Context, id string) (string, error) {
+		var hash sql.NullString
+		err := conn.QueryRowContext(ctx, query, id).Scan(&hash)
 		if errors.Is(err, sql.ErrNoRows) {
 			err = nil
 		}
-		return hash, err
+		return hash.String, err
 	})
 	if err != nil {
 		return nil, "", err
@@ -110,11 +120,36 @@ func routes(r *routing.Router, _ *config.Config) {
 		return web.JSON(out)
 	})
 	r.Post("/lane/login", func(req *web.Request) *web.Response {
-		if err := auth.Attempt(req, req.URL.Query().Get("email"), req.URL.Query().Get("password"), req.URL.Query().Get("remember") != ""); err != nil {
+		// false: the framework's remember cookie is one PHP cannot read
+		if err := auth.Attempt(req, req.URL.Query().Get("email"), req.URL.Query().Get("password"), false); err != nil {
 			return web.JSON(map[string]any{"ok": false, "error": err.Error()}).WithStatus(401)
+		}
+		if req.URL.Query().Get("remember") != "" {
+			if err := laravelgo.Remember(req); err != nil {
+				return fail(err)
+			}
 		}
 		return ok()
 	})
+	// a login without a password, as a magic link or social login does; this test app lets anyone ask
+	r.Post("/lane/login-as", act(func(r *web.Request) error {
+		id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+		if err != nil {
+			return err
+		}
+		u := User{ID: id}
+		// id is a number, so it is safe in the query for every driver
+		if err := users.QueryRowContext(r.Context(), "select password from users where id = "+strconv.FormatInt(id, 10)).Scan(&u.Password); err != nil {
+			return err
+		}
+		if err := auth.Login(r, &u, false); err != nil {
+			return err
+		}
+		if r.URL.Query().Get("remember") != "" {
+			return laravelgo.Remember(r)
+		}
+		return nil
+	}))
 	r.Post("/lane/logout", act(auth.Logout))
 	r.Post("/lane/logout-current", act(auth.LogoutCurrentDevice))
 	r.Post("/lane/password", act(func(r *web.Request) error { return auth.UpdatePassword(r, r.URL.Query().Get("password")) }))
@@ -150,7 +185,7 @@ func main() {
 		Drivers:       []db.Driver{sqlite.Driver, mysql.Driver, postgres.Driver},
 		SessionStores: map[string]session.Store{driver: store},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
-			m.Web.Append(auth.Session[User]{})
+			m.Web.Append(laravelgo.Session[User]{Store: store})
 		},
 		Routes: laravel.Routes{Web: routes},
 	})

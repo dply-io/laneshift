@@ -17,7 +17,11 @@ logs the user out of PHP.
    `SESSION_ENCRYPT=false`. If PHP changes `SESSION_LIFETIME`, `SESSION_PATH`, `SESSION_DOMAIN`,
    `SESSION_SECURE_COOKIE` or `SESSION_SAME_SITE`, set the same values on the lane.
 2. Register the store under PHP's driver name (`redis` or `database`). You pass it one function: the user's stored
-   password hash, which the framework needs to accept the login.
+   password hash, which the framework needs to accept the login. Rust: `None` for no such user, `Some("")` for a user
+   without a password (a NULL `password` column). Go: `""` for both, and the user type's `AuthPassword` must cope
+   with NULL (a `*string` column).
+3. Replace the framework's session middleware with the adapter's, for [PHP's "remember me"](#remember-me) and for
+   users without a password.
 
 ::: code-group
 <!-- not-checked: needs go.laravel.com; the full program is go/laravelgo/example/lane -->
@@ -28,23 +32,28 @@ store, err := laravelgo.New(manager, passwordHash) // func(ctx, userID) (string,
 
 laravel.Run(laravel.Options{
     SessionStores: map[string]session.Store{"redis": store},
-    // drivers, middleware and routes as usual
+    Middleware: func(m *laravel.Middleware, _ *config.Config) {
+        m.Web.Append(laravelgo.Session[User]{Store: store}) // instead of auth.Session[User]{}
+    },
+    // drivers and routes as usual
 })
 ```
 <!-- not-checked: needs laravel-rust; the full program is crates/laneshift-laravel/examples/lane.rs -->
 ```rust [Rust]
 // crate laneshift-laravel
-app.sessions().extend("redis", |_| async {
-    PhpSessions::new(shift().await?, |user_id| password_hash(user_id))
-});
+app.sessions().extend("redis", |_| php_sessions()); // PhpSessions::new(shift, |user_id| password_hash(user_id))
+app.singleton(|_| php_sessions());                   // what the middleware reads
+// ... and in with_middleware:
+middleware.web(|web| { web.append(laneshift_laravel::PhpGuard::<User>::default()); });
 ```
 :::
 
-3. Turn "remember me" off on the lane: your user type returns no remember token (`AuthRememberToken` returns `""`,
-   `remember_token` returns `None`). PHP's `logoutCurrentDevice` cannot end a lane's remember cookie. Keep writing
-   the token when the framework asks (`UpdateRememberToken`, `update_remember_token`): that is how a logout on the
-   lane ends PHP's remember cookies.
-4. Add the health route the proxy asks for. The frameworks' own health page is HTML, and the proxy needs JSON:
+4. Keep the framework's own "remember me" off: your user type returns no remember token (`AuthRememberToken` returns
+   `""`, `remember_token` returns `None`), and you never pass `remember: true` to its login (that would also rotate
+   the user's token and end their PHP remember cookies). The framework's remember cookie is one PHP can neither read
+   nor end. Keep writing the token when the framework asks (`UpdateRememberToken`, `update_remember_token`): that is
+   how a logout on the lane ends PHP's remember cookies. To remember a user, see [below](#remember-me).
+5. Add the health route the proxy asks for. The frameworks' own health page is HTML, and the proxy needs JSON:
    `GET /__laneshift/health` answering `{"ok": true}`.
 
 `laneshift:dev` sets `SERVER_HOST` and `SERVER_PORT`, which these frameworks listen on.
@@ -61,10 +70,39 @@ The lane writes PHP's own format, for both `session.serialization` values:
 - Flash messages and validation errors reach the next request, on PHP or on the lane.
 - A session PHP destroyed while the lane was working on it is not created again.
 - Writing a session key never changes who is logged in: the adapter ignores `login_*`, `password_hash_*` and
-  `_laneshift`, and takes a login from `_auth` only when the framework's own login made it. So a user without a
-  password cannot be logged in from the lane.
+  `_laneshift*`, and takes a login from `_auth` only when the framework's own login made it.
+- A user without a password logs in as `SessionGuard::login()` does it: PHP gets the user's id and no
+  `password_hash_web`. All such users share one framework fingerprint, so the fingerprint cannot prove who logged in.
+  The adapter's middleware proves it instead: after the handler it signs the id of the user the framework's guard
+  holds (the guard sets that only by its own load or login), and a login for a user without a password counts only
+  with that signature. Without the middleware, such a login is still ignored.
 
 As in Laravel, two requests that change the same session at once do not merge: the later write of a key wins.
+
+## Remember me
+
+The adapter's middleware (`laravelgo.Session`, `PhpGuard`) honours PHP's `remember_web_<hash>` cookie as
+`SessionGuard::user()` does, on lanes and on the [base lanes](/features/sessions#remember-me).
+
+- When the session names no user, a remember cookie that decrypts with `APP_KEY`, whose token equals the user's
+  `remember_token` and whose password part is the HMAC of the user's password (or the hash itself, as older Laravel
+  wrote it) logs that user in: the session gets a new id and the login, in PHP's format. PHP then sees the same login.
+- A user without a password, a missing or empty (or `"0"`) token, a changed password, a rotated token and a deleted or
+  soft-deleted user are all guests.
+- A session whose login no longer counts (a changed password, with `AuthenticateSession`) is never brought back by a
+  remember cookie that is still good.
+- A logout, or a login the framework drops, removes the cookie from that browser, as `logoutCurrentDevice` does. A
+  logout also writes a new token, which ends every copy. A copy of the cookie kept elsewhere survives
+  `logoutCurrentDevice`, as it does in PHP.
+- To remember a user at login, log in with the framework's `remember` flag off and then call
+  `laravelgo.Remember(req)` (Go) or take the `Remember` extractor and call `remember.me()` (Rust). The cookie is
+  PHP's own format, lasts 400 days, and is set only for a user with a password; a user without a remember token gets
+  one. After a password change on the lane, the current browser's cookie is not set again: it stops working, and
+  the next login with "remember me" sets a new one.
+- The lane needs `users` in the export with the `remember_token` column (`php artisan laneshift:export-config`) and
+  a database. Without them nobody is remembered. A custom provider or a global scope on the user model is not
+  known to the lane: only `deleted_at` is checked.
+- A lane marked `read_only_session` honours the cookie but never sets or removes it.
 
 ## A lane that only reads
 
@@ -89,7 +127,8 @@ Do not mark a lane that writes: its users could not log in through it.
 ## Limits
 
 - `SESSION_ENCRYPT` must be off. The adapter refuses to start otherwise.
-- Only the `redis` and `database` session drivers. A user who is logged in only through "remember me" is a guest.
+- Only the `redis` and `database` session drivers.
+- The framework's own "remember me" is off: use [the adapter's](#remember-me).
 - "Log out other devices" on the lane deletes the other sessions with the `database` driver. With `redis`, only
   `AuthenticateSession` ends them.
 - A request without a valid token is refused with 403.

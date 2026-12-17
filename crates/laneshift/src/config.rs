@@ -94,6 +94,9 @@ pub struct UsersTable {
     /// The soft-delete column, "" when the user model does not soft delete.
     #[serde(default)]
     pub deleted_at: String,
+    /// The `remember_token` column, "" for no "remember me".
+    #[serde(default)]
+    pub remember_token: String,
 }
 
 /// `PreventRequestForgery::hasValidOrigin` and its two switches.

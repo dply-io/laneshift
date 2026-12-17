@@ -68,7 +68,7 @@ Everything else is below, one section per feature.
 ## Laravel Rust and Go lanes
 
 - `SESSION_ENCRYPT` must be off, and the session driver `redis` or `database`. [Laravel Rust and Go](/features/laravel-frameworks#limits)
-- A user who is logged in only through "remember me" is a guest on the lane.
+- The framework's own "remember me" stays off; the adapter's middleware honours and sets PHP's remember cookie. [Remember me](/features/laravel-frameworks#remember-me)
 - Laravel Rust needs Rust 1.99, and every `sqlx` in the app must be 0.9. Laravel Go needs Go 1.27.
 - Tested with version 0.4.0 of both frameworks. The adapters are not in a release yet.
 

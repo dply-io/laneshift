@@ -165,7 +165,7 @@ func newStack(t *testing.T, rdb *redis.Client, script, redisPort, laneBin, proxy
 			"lanes":    map[string]any{lane: map[string]any{"url": "http://127.0.0.1:" + lanePort, "read_only_session": readOnly}},
 			"routes":   []any{map[string]any{"path": "/lane/*", "lane": lane}},
 			"app":      map[string]any{"url": "http://" + host},
-			"session":  map[string]any{"driver": driver, "cookie": session, "table": "sessions", "serialization": serialization, "lifetime": 120, "authenticate_session": true, "users": map[string]any{"table": "users", "id": "id", "password": "password"}},
+			"session":  map[string]any{"driver": driver, "cookie": session, "table": "sessions", "serialization": serialization, "lifetime": 120, "authenticate_session": true, "users": map[string]any{"table": "users", "id": "id", "password": "password", "remember_token": "remember_token", "deleted_at": "deleted_at"}},
 			"redis":    map[string]any{"url": "redis://127.0.0.1:" + redisPort, "prefix": "app-database-", "session_db": 0},
 			"cache":    map[string]any{"prefix": "app-cache-"},
 			"database": map[string]any{"url": on.url},
@@ -622,6 +622,8 @@ func testLane(t *testing.T, s *stack) {
 		want(t, "stored session", after, before)
 		want(t, "still logged in on PHP", b.user("/whoami"), "1")
 	})
+
+	testRememberAndPasswordless(t, s)
 
 	// the last two change the password
 	t.Run("AuthenticateSession: PHP logs out other devices", func(t *testing.T) {

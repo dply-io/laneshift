@@ -44,7 +44,7 @@ it('says no password check is needed when no route authenticates the session', f
 it('asks lanes to check the password hash where a route uses AuthenticateSession', function () {
     Route::get('/account', fn () => 1)->middleware(['web', AuthenticateSession::class]);
     expect(ExportExtras::all()['session'])->toHaveKey('authenticate_session', true)
-        ->toHaveKey('users', ['table' => 'users', 'id' => 'id', 'password' => 'password']);
+        ->toHaveKey('users', ['table' => 'users', 'id' => 'id', 'password' => 'password', 'remember_token' => 'remember_token']);
 });
 
 // artisan alone never builds the HTTP kernel, which is what hands groups and aliases to the router

@@ -27,7 +27,14 @@ Read these before upgrading; several are behaviour changes.
 8. The response cache is skipped for more requests (any cookie, or a credential-looking header). Expect a lower hit
    rate where browsers send cookies.
 9. `export-config`, `make:lane`, `contracts:test` and `contracts:generate` now refuse input they used to ignore.
-10. Releasing: tag `go/` and publish the `laneshift` crate first, then the adapters. `go/laravelgo` needs its own tag
+10. **Laravel Rust and Laravel Go lanes:** re-run `laneshift:export-config` (`users` now carries the `remember_token`
+    column). Go: replace `auth.Session[User]{}` in the web middleware with
+    `laravelgo.Session[User]{Store: store}`. Rust: register `PhpSessions` as a singleton and add
+    `PhpGuard::<User>::default()` to the web group. Without the middleware nothing breaks, but a user without a
+    password cannot log in from a lane and nobody is remembered. The password lookup must tolerate a NULL password
+    (Go `*string` column; Rust returns `Some("")`). Keep the framework's own "remember me" off and use
+    `laravelgo.Remember(req)` / the Rust `Remember` extractor to remember a user.
+11. Releasing: tag `go/` and publish the `laneshift` crate first, then the adapters. `go/laravelgo` needs its own tag
     (`go/laravelgo/vX.Y.Z`) after its `go.mod` requires the new `go/` tag, and `laneshift-laravel` must depend on the
     new crate version.
 
@@ -67,6 +74,11 @@ Go and Rust:
 - With Sanctum installed, a session cookie on an API request counts only from a stateful frontend, whether or not
   Sanctum's `authenticate_session` is on. A cookie no longer beats a bearer key from any origin, and a stolen session
   cannot outlive a password change by leaving out `Origin` and `Referer`.
+- A user without a password can be logged in from a Laravel Rust or Go lane only with the adapter middleware's
+  id-bound signature (all such users share one framework fingerprint, so the fingerprint alone proves nothing). A
+  forged `_auth` id, fingerprint or marker never logs one in, or turns one into another user.
+- A remember cookie never revives a session whose login was ended by a changed password. Remember cookies fail
+  closed: a bad token, a password-less user, a deleted or soft-deleted user and a changed password are all guests.
 - Rust: a lock with a zero ttl has no expiry, as in Laravel (it expired after 1 ms).
 - Validation is as strict as Laravel where it was looser (blank and required, including Unicode-only whitespace,
   numeric, integer, regex, email including Go's, URL, UUID, dates). `validated()` no longer returns unlisted keys of
@@ -83,6 +95,12 @@ Go and Rust:
   `Session.Raw` and `ParseErrors`. Rust: `session_write`, `Session::raw` and `SessionCfg::serialization`.
 - A lane marked `'read_only_session' => true` cannot set the session or `XSRF-TOKEN` cookie through the proxy. The
   generated nginx, Apache, Caddy and Traefik rules drop all of that lane's cookies.
+- "Remember me" on lanes, matching Laravel 13's `SessionGuard` (token, password HMAC, deleted users, logout). The Go
+  and Rust base libraries read PHP's `remember_web_<hash>` cookie (Go `SessionManager.Recall`/`Recaller`,
+  `Session.ViaRemember`; Rust `session::recall`/`recaller`, `Session::via_remember`); the Laravel Rust and Go adapters
+  log the user in, end the cookie on logout and issue it (`laravelgo.Remember`, Rust `Remember`). Tested against real
+  PHP. [Docs](docs/features/laravel-frameworks.md#remember-me).
+- Users without a password can log in from a Laravel Rust or Go lane (with the adapter middleware).
 - Rust: `Session::load_by_id`, `Session::data` and `session::LOGIN_KEY`.
 - CI runs the Laravel lanes against SQLite, MySQL, MariaDB and PostgreSQL.
 
@@ -93,6 +111,8 @@ Most were found by differential tests against Laravel 13 (`tests/parity`).
 - Sanctum's `authenticate_session` no longer turns the password check on for every request. It applies to stateful
   API requests only, as in Laravel, so a password change no longer signs web sessions out of lanes while PHP keeps
   them.
+- A user whose password is NULL is never remembered, as in Laravel 13 (12 accepts or throws). A user model's global
+  scopes are not known to the lane: only `deleted_at` is checked.
 - Of two uploaded files with the same field name, Go and Rust keep the last, as PHP does.
 - On Laravel 13 an unsafe request with `Sec-Fetch-Site: same-origin` needs no CSRF token, as in PHP; `allowSameSite`
   and `originOnly` are honoured. This trusts the browser's header: any page or script on the same origin (and, with
