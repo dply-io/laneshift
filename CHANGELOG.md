@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Docs
+
+- Benchmarks: the `ping` route re-measured on v0.6.0 (median of 3 runs, load average 23 to 43 on 10 CPUs, so still
+  a busy machine). The chart, the table and the ratios on the Benchmark results page and the site follow
+  `docs/bench/ping.json`. The v0.2.0 against v0.3.0 proxy comparison and the `products` run stay as measured on those
+  versions.
+
 ## 0.6.0 - 2026-12-17
 
 ### Upgrade notes
