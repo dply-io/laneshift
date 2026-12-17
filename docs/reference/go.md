@@ -13,6 +13,37 @@ sessions, _ := laneshift.NewSessionManager(cfg, rdb, nil)   // pass a *sql.DB fo
 cache := laneshift.NewCacheFromConfig(rdb, cfg)
 ```
 
+### A smallest lane
+
+A whole program: it answers the proxy's health check and one route. The `lanes/go` that `laneshift:install` writes uses none of the module; start from this when a feature page says "link the library". Run it from `lanes/<name>` inside the Laravel app, with `go get github.com/dply-io/laneshift/go` done.
+
+```go
+package main
+
+import (
+	"log"
+	"net/http"
+	"os"
+
+	laneshift "github.com/dply-io/laneshift/go"
+)
+
+func main() {
+	cfg, err := laneshift.LoadConfig("") // $LANESHIFT_CONFIG, else storage/laneshift/config.json
+	if err != nil {
+		log.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	laneshift.MountHealth(mux, "go")
+	mux.HandleFunc("GET /go/hello", func(w http.ResponseWriter, r *http.Request) {
+		laneshift.WriteJSON(w, 200, map[string]any{"lane": "go", "routes": len(cfg.Routes)})
+	})
+	log.Fatal(http.ListenAndServe("127.0.0.1:"+os.Getenv("PORT"), mux))
+}
+```
+
+Add `['path' => '/go/*', 'lane' => 'go']` to the route map, run `php artisan laneshift:export-config` and `php artisan laneshift:dev`. `laneshift:dev` gives the lane `PORT`, `LANESHIFT_CONFIG` and Laravel's environment from `.env`. Started by hand, set `PORT` and the variables you use (`APP_KEY`, `REDIS_URL`).
+
 `go doc -all github.com/dply-io/laneshift/go` prints every identifier. Imports below are `laneshift`.
 
 ## Core

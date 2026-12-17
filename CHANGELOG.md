@@ -184,6 +184,11 @@ Proxy and PHP:
   without it (which answered 401).
 - Docs: the Rust Inertia sample sends a full `X-Inertia-Location`, and the `suggest.ignore` example has the regex
   delimiters the command requires.
+- Docs: the validation, resources, Inertia, contracts, Livewire and Laravel Rust and Go pages and the Rust API, Go API
+  and commands references now have runnable steps with the output of a real run (whole lane programs, routes,
+  environment, the errors you get when a step is missed). The Inertia samples use `../../public` as the public folder,
+  as seen from `lanes/<name>` where `laneshift:dev` runs a lane. The Livewire page documents the Livewire 4
+  `js/` and `css/` routes, which need a pin of your own.
 
 ### Performance
 

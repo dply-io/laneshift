@@ -23,7 +23,8 @@ use serde_json::json;
 
 // needs the "axum" feature
 async fn users(uri: Uri, headers: HeaderMap) -> InertiaResponse {
-    let inertia = Inertia::new(InertiaConfig { public_dir: Some("public".into()), ..Default::default() });
+    // public_dir: the app's public folder, here as seen from lanes/rust (where laneshift:dev runs the lane)
+    let inertia = Inertia::new(InertiaConfig { public_dir: Some("../../public".into()), ..Default::default() });
     // Laravel sends a full URL in X-Inertia-Location: give the request the scheme and host the visitor used
     let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
     let origin = format!("{}://{}", header("x-forwarded-proto").unwrap_or("http"), header("x-forwarded-host").or(header("host")).unwrap_or(""));
@@ -34,7 +35,8 @@ async fn users(uri: Uri, headers: HeaderMap) -> InertiaResponse {
 }
 ```
 ```go [Go]
-in := laneshift.NewInertia(laneshift.InertiaConfig{})
+// PublicDir: the app's public folder, here as seen from lanes/go (where laneshift:dev runs the lane)
+in := laneshift.NewInertia(laneshift.InertiaConfig{PublicDir: "../../public"})
 
 mux.HandleFunc("GET /users", func(w http.ResponseWriter, r *http.Request) {
 	req, _ := in.Request(r)
@@ -45,17 +47,88 @@ mux.HandleFunc("GET /users", func(w http.ResponseWriter, r *http.Request) {
 ```
 :::
 
-Run the lane from your Laravel app folder, so it finds `public/build/manifest.json`. For full page loads, add your CSS and JS tags with `root_view` (Rust) or `RootView` (Go). These examples do not read the session: `demo/lanes` in the repository shows logged-in users, flash messages and errors.
+The lane finds `public/build/manifest.json` through `public_dir` / `PublicDir`. `laneshift:dev` runs a lane from `lanes/<name>`, so the app's public folder is `../../public` there; use an absolute path if you start the lane from somewhere else. For full page loads, add your CSS and JS tags with `root_view` (Rust) or `RootView` (Go). These examples do not read the session: `demo/lanes` in the repository shows logged-in users, flash messages and errors.
+
+## Run it
+
+You need a lane that links the library and the Vue or React app Inertia already serves from Laravel. Add the library as on [Validation](/features/validation#run-it) (Rust also needs the `axum` feature, which `laneshift = { version = "0.6", features = ["axum"] }` has), send the page to the lane and export:
+
+```php
+'routes' => [
+    ['path' => '/users', 'lane' => 'rust'],   // or 'go'
+],
+```
+
+Then run `php artisan laneshift:export-config` and start everything with `php artisan laneshift:dev`. Whole programs, from `lanes/<name>`:
+
+::: code-group
+```rust [Rust]
+use axum::{http::{HeaderMap, Uri}, routing::get, Router};
+use laneshift::{axum_support::health_router, inertia::{Inertia, InertiaConfig, InertiaRequest, InertiaResponse, Prop, Props}};
+use serde_json::json;
+
+async fn users(uri: Uri, headers: HeaderMap) -> InertiaResponse {
+    let inertia = Inertia::new(InertiaConfig { public_dir: Some("../../public".into()), ..Default::default() });
+    let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
+    let origin = format!("{}://{}", header("x-forwarded-proto").unwrap_or("http"), header("x-forwarded-host").or(header("host")).unwrap_or(""));
+    let req = InertiaRequest::new("GET", uri.path_and_query().unwrap().as_str(), headers).with_origin(&origin);
+    let props = Props::new().set("users", Prop::value(json!([{ "id": 1, "name": "Ann" }])));
+    inertia.finish(&req, inertia.render(&req, "Users/Index", props))
+}
+
+#[tokio::main]
+async fn main() {
+    let app: Router = Router::new().route("/users", get(users)).merge(health_router());
+    let port = std::env::var("PORT").unwrap_or("7001".into());
+    axum::serve(tokio::net::TcpListener::bind(format!("127.0.0.1:{port}")).await.unwrap(), app).await.unwrap();
+}
+```
+```go [Go]
+package main
+
+import (
+	"log"
+	"net/http"
+	"os"
+
+	laneshift "github.com/dply-io/laneshift/go"
+)
+
+func main() {
+	in := laneshift.NewInertia(laneshift.InertiaConfig{PublicDir: "../../public"})
+	mux := http.NewServeMux()
+	laneshift.MountHealth(mux, "go")
+	mux.HandleFunc("GET /users", func(w http.ResponseWriter, r *http.Request) {
+		req, _ := in.Request(r)
+		props := laneshift.NewInertiaProps().
+			Set("users", laneshift.InertiaValue([]map[string]any{{"id": 1, "name": "Ann"}}))
+		in.Send(w, req, in.Render(req, "Users/Index", props))
+	})
+	log.Fatal(http.ListenAndServe("127.0.0.1:"+os.Getenv("PORT"), mux))
+}
+```
+:::
 
 ## Check it works
 
+A browser load gets the HTML shell with the page in `data-page`; an Inertia visit (the `X-Inertia` header) gets the page as JSON. Both carry the version the client must send back.
+
 ```bash
 curl -si http://127.0.0.1:8080/users | grep -iE 'x-laneshift-lane|data-page'
+curl -s http://127.0.0.1:8080/users -H 'X-Inertia: true' -H 'X-Inertia-Version: 7dde271add73f61147ee4c6b38a680b0'
 ```
 
-The lane is `rust` or `go`, and the page data is in the HTML. Then click to it in your app: it loads like any other Inertia page.
+```text
+X-Laneshift-Lane: rust
+<script data-page="app" type="application/json">{"component":"Users\/Index","props":{"errors":{},"users":[{"id":1,"name":"Ann"}]},"url":"\/users","version":"7dde271add73f61147ee4c6b38a680b0","sharedProps":["errors"]}</script><div id="app"></div></body>
+{"component":"Users\/Index","props":{"errors":{},"users":[{"id":1,"name":"Ann"}]},"url":"\/users","version":"7dde271add73f61147ee4c6b38a680b0","sharedProps":["errors"]}
+```
+
+The version is `xxh128` of `public/build/manifest.json`: `php -r 'echo hash("xxh128", file_get_contents("public/build/manifest.json"));'` prints the same string. Send a stale version on a `GET` and the lane answers `409` with an `X-Inertia-Location: <full url>` header and an empty body; the Inertia client then reloads the page. Click through to the page in your app: it loads like any other Inertia page.
 
 ::: warning Common mistakes
+- **`"version":""` in the page** — the lane did not find `public/build/manifest.json`, so every visit sends the wrong version after a deploy and nothing refreshes. Check `public_dir` / `PublicDir` as seen from where the lane runs.
+- **Every Inertia visit answers `409`** — the client's `X-Inertia-Version` is not the lane's version. A client without the header (such as a plain `curl -H 'X-Inertia: true'`) gets `409` once a manifest exists.
 - **Flash or errors do not stick on a lane** — session writes need the `redis`, `file` or `cookie` driver. With `database` they return an error. With `cookie`, use the calls that take the response. [Session, flash and errors](#session-flash-and-errors)
 - **No server-side rendering in Rust** — `render` never calls the SSR server. Use `render_ssr`. [Server-side rendering](#server-side-rendering)
 - **A setting from `config/inertia.php` has no effect** — lanes do not read that file. Set the same value in `InertiaConfig`. [Settings](#settings)
@@ -215,7 +288,7 @@ The page `version` and the `X-Inertia-Version` comparison use one string:
 use laneshift::inertia::{Inertia, InertiaConfig, InertiaRequest, Prop, Props};
 use serde_json::json;
 
-let inertia = Inertia::new(InertiaConfig { public_dir: Some("public".into()), ..Default::default() }); // version = xxh128 of public/build/manifest.json
+let inertia = Inertia::new(InertiaConfig { public_dir: Some("../../public".into()), ..Default::default() }); // version = xxh128 of public/build/manifest.json
 
 async fn users(inertia: &Inertia, req: &InertiaRequest) -> laneshift::inertia::InertiaResponse {
     let props = Props::new()
@@ -234,6 +307,7 @@ let away = inertia.location(&req, "https://example.com/away"); // 409 + X-Inerti
 ```
 ```go [Go]
 in := laneshift.NewInertia(laneshift.InertiaConfig{
+	PublicDir: "../../public",
 	// Version: "" means xxh128 of public/build/manifest.json; set VersionAlgo to Md5 for the v1/v2 default.
 })
 

@@ -58,6 +58,45 @@ middleware.web(|web| { web.append(laneshift_laravel::PhpGuard::<User>::default()
 
 `laneshift:dev` sets `SERVER_HOST` and `SERVER_PORT`, which these frameworks listen on.
 
+## Run the example
+
+The example lanes are the quickest way to see it work. They add `/lane/me`, `/lane/login`, `/lane/logout`, `/lane/put` and `/lane/flash`. Needed first: a Laravel app with `SESSION_DRIVER=redis` (or `database`), a user whose password is hashed with bcrypt, and a `GET /whoami` route in PHP that returns `Auth::id()` as JSON, so you can see the login from the PHP side.
+
+1. Put these in the app's `.env`. The first group is what the adapter needs; the rest is what these frameworks read themselves, and they stop at boot when it does not fit them.
+
+```bash
+SESSION_COOKIE=ls_session              # PHP's cookie name, spelled out (a new app derives it from APP_NAME)
+SESSION_ENCRYPT=false                  # the adapter refuses to start otherwise
+LOG_CHANNEL=stderr                     # "stack" stops Laravel Go at boot: LOG_CHANNEL is set to "stack", which isn't a list of the log channels stderr, stdout, daily, and laravel-cloud-socket
+LANE_DB_DRIVER=sqlite                  # Go example only: sqlite, mysql or pgx
+LANE_DB_DSN=/abs/path/database.sqlite  # Go example only: without the pair, sql: unknown driver "" (forgotten import?)
+```
+
+`DB_CONNECTION=sqlite` also stops Laravel Go (`laravel: DB_CONNECTION is set to "sqlite", which isn't a connection in config.Database.Connections`), so start that lane without it, for example `env -u DB_CONNECTION go run .`. The Rust example reads `users` with `deleted_at is null`: Laravel's default `users` table has no `deleted_at`, and without it the login answers `500 no such column: deleted_at`. Add the column, or take that condition out of the example's query.
+
+2. Send `/lane/*` to the lane and tell `laneshift:dev` how to start it (the dev command runs in the example's folder):
+
+```php
+'lanes' => ['go' => ['url' => env('LANESHIFT_GO_URL', 'http://127.0.0.1:7002')]],
+'routes' => [['path' => '/lane/*', 'lane' => 'go']],
+'dev' => ['lanes' => ['go' => ['command' => 'env -u DB_CONNECTION go run .', 'cwd' => '/path/to/laneshift/go/laravelgo/example/lane']]], // your checkout of the repository
+```
+
+For the Rust example use `cargo run --example lane` in `/path/to/laneshift/crates/laneshift-laravel`. Run `php artisan laneshift:export-config`, then `php artisan laneshift:dev`.
+
+3. Log in on the lane and ask PHP who you are. The lane's POST routes need the CSRF token that `/lane/me` returns, sent as `X-CSRF-TOKEN` (without it: `403 {"message":"CSRF token mismatch."}`). Run in order, with one cookie jar (`-c jar -b jar` in curl):
+
+```text
+GET  /whoami                                                    -> 200 php  {"id":null}
+GET  /lane/me                                                   -> 200 go   {"user":null,"token":"…","session":{},"errors":{}}
+POST /lane/login?email=ann@example.com&password=secret          -> 200 go   {"ok":true}
+GET  /whoami                                                    -> 200 php  {"id":1}
+POST /lane/logout                                               -> 200 go   {"ok":true}
+GET  /whoami                                                    -> 200 php  {"id":null}
+```
+
+PHP sees the user logged in after the lane's login and a guest after its logout. That is the whole check: both examples gave this output in a fresh app.
+
 ## What a lane writes
 
 The lane writes PHP's own format, for both `session.serialization` values:
