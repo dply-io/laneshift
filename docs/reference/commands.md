@@ -56,6 +56,63 @@ Arguments and options:
 
 Every command also takes Laravel's standard options (`-q`, `-v`, `--env`, ...). Quote globs in your shell: `--route='/reports/*'`.
 
+### What you see
+
+Output from a real run, in an app with two lanes and one typed endpoint (your ports, names and numbers differ).
+
+`laneshift:routes`, the merged map with where each rule comes from:
+
+```text
++---+-----------------+---------+------+---------+-------------------------------------------+
+| # | path            | methods | lane | options | source                                    |
++---+-----------------+---------+------+---------+-------------------------------------------+
+| 1 | /rust/*         | *       | rust |         | config                                    |
+| 2 | /go/*           | *       | go   |         | config                                    |
+| 3 | /api/products/* | GET     | rust |         | contract app/Contracts/FindProduct.php:12 |
++---+-----------------+---------+------+---------+-------------------------------------------+
+```
+
+`laneshift:fallback go`, then `laneshift:fallback --clear` (the second line counts routes pinned to PHP):
+
+```text
+fallback lane: go (config php, live go)
+1 route(s) pinned to php; failover: off
+fallback lane: php (config php, live not set)
+1 route(s) pinned to php; failover: off
+```
+
+`laneshift:top --once` is one snapshot of the proxy's stats: a row per lane, then a row per route.
+
+```text
+laneshift top http://127.0.0.1:8080/__laneshift/stats uptime 0h 01m 23s
+
++------+-----+---------+----------+----------+--------+----------+
+| lane | rps | p50     | p95      | p99      | errors | inflight |
++------+-----+---------+----------+----------+--------+----------+
+| go   | 0.0 | 3.4 ms  | 945.9 ms | 945.9 ms | 5      | 0        |
+| php  | 0.0 | 11.9 ms | 39.3 ms  | 39.3 ms  | 0      | 0        |
+| rust | 0.0 | 0.0 ms  | 0.0 ms   | 0.0 ms   | 0      | 0        |
++------+-----+---------+----------+----------+--------+----------+
+
++---------------+------+------+--------+-----------+-------------+
+| route         | lane | hits | canary | cache hit | shadow diff |
++---------------+------+------+--------+-----------+-------------+
+| /rust/*       | rust | 0    | -      | -         | -           |
+| /lane/*       | go   | 12   | -      | -         | -           |
++---------------+------+------+--------+-----------+-------------+
+```
+
+`laneshift:dev` prints its address, then every process's lines with a prefix, and the proxy starts once PHP and the lanes answer:
+
+```text
+laneshift dev: http://127.0.0.1:8080 (Ctrl-C to stop)
+[rust]      Running `target/debug/lane-rust`
+[php]    INFO  Server running on [http://127.0.0.1:8000].
+[proxy] 2026/12/17 07:40:56 laneshift-proxy listening on 127.0.0.1:8080 (2 routes)
+```
+
+If a lane's port is already taken (a lane left over from an earlier run), that lane prints `Address already in use`, and `laneshift:dev` stops everything and exits with code 1. Stop the old process, then start again.
+
 
 ### laneshift:dev
 
@@ -96,7 +153,17 @@ Go's flag package accepts one or two dashes (`-listen` and `--listen`).
 | `--ws-handshake-timeout` | `10s` | Max wait for a lane to answer a WebSocket upgrade (`0` = none). |
 | `--stream-idle-timeout` | `5m0s` | Close SSE streams and WebSockets silent this long (`0` = never). See [Streaming](/features/streaming). |
 
-Endpoints: `GET /__laneshift/health` aggregates all lanes (503 if any is down).
+Endpoints: `GET /__laneshift/health` aggregates all lanes (503 if any is down). With three healthy lanes:
+
+```text
+{"lane":"proxy","lanes":{"go":{"ok":true,"status":200},"php":{"ok":true,"status":200},"rust":{"ok":true,"status":200}},"ok":true}
+```
+
+Every request is one JSON line in the access log (`--access-log`), with the lane and the route rule that matched:
+
+```json
+{"ts":"2026-12-17T14:45:28.738Z","request_id":"bd333272563be7cfdfd1c3c008f0c20c","trace_id":"246cce1a5296464022a0d3993475f26b","span_id":"4f087a4dbcce27dc","method":"GET","path":"/rust/users","status":200,"bytes":174,"duration_ms":0.676,"lane":"rust","route":"/rust/*","remote":"127.0.0.1","user_agent":"node","kind":"http"}
+```
 
 ## laneshift-bench
 

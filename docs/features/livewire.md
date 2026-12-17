@@ -19,13 +19,17 @@ If a Blade page embeds a component (`<livewire:stats />`), pin that page to PHP,
 
 This is PHP config only. Rust and Go lanes need no code.
 
+You need the pin only when something would send that page to a lane: a route rule whose glob covers it (`/dash*`), or `fallback_lane` set to `rust` or `go`. With the default `fallback_lane` of `php` and no such rule, a Blade page is already served by PHP and needs no pin. Livewire's own routes and every page route that is a Livewire component (`Route::get('/counter', Counter::class)`) are pinned for you.
+
+Run it end to end in a throwaway app with Livewire installed: `composer require livewire/livewire`, a component made with Livewire's `make:livewire counter` command, a Blade view with `<livewire:counter />` served at `/dashboard`, `'fallback_lane' => 'rust'` in `config/laneshift.php`, then the `'pins'` line above, `php artisan laneshift:export-config` and `php artisan laneshift:dev`.
+
 ## Check it works
 
 ```bash
 php artisan laneshift:doctor
 ```
 
-Look for `✔ Livewire routes stay on php`. In the browser, a `wire:click` request answers with `X-Laneshift-Pinned: livewire`.
+Look for `✔ Livewire routes stay on php`. Without the `pins` line, `/dashboard` answered `404` from `X-Laneshift-Lane: rust` in that app. With it the page comes from PHP, and a `wire:click` request to `/livewire-<hash>/update` answers with `X-Laneshift-Lane: php` and `X-Laneshift-Pinned: livewire` (a pin you wrote in `pins` carries the same `livewire` header).
 
 The doctor prints (your lane lines and pin count may differ):
 
@@ -70,6 +74,16 @@ The proxy keeps a list of pins. A request that matches one goes to PHP before th
 - **Exported from your router.** `php artisan laneshift:export-config` reads the real router and writes `pins` into `config.json`: every route Livewire registered (at its actual URI, so `Livewire::setUpdateRoute()` is followed) and every page route whose action is a Livewire component (`Route::get('/counter', Counter::class)`, Volt pages, any class that extends `Livewire\Component`). `{param}` becomes `*`.
 
 A pinned response carries `X-Laneshift-Lane: php` and `X-Laneshift-Pinned: livewire`. Even a route-map rule that sends a pinned path to Rust is ignored by the proxy (the edge rate limit of that rule still applies); `laneshift:doctor` tells you the rule is wrong.
+
+::: warning Livewire 4 single-file components
+Livewire 4 adds `GET /livewire-<hash>/js/{component}.js` and `/css/{component}.css`, which a component with its own script or style loads. Laneshift does not pin these yet (seen with Livewire 4.4.13: `laneshift:suggest` and the doctor's pin count leave them out), so with `fallback_lane` set to `rust` or `go` they go to the lane and answer `404`. Pin them yourself:
+
+```php
+'pins' => ['/livewire*/js/*', '/livewire*/css/*'],
+```
+
+Re-export, and both answer from PHP again.
+:::
 
 ### The one case that is yours
 

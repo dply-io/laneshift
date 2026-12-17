@@ -33,12 +33,114 @@ laneshift.WriteJSON(w, 200, page)
 ```
 :::
 
+## Run it
+
+You need a lane that links the library and reads your table. Steps 1 and 2 are the same as on [Validation](/features/validation#run-it): add the library, then send the route to the lane and run `php artisan laneshift:export-config`.
+
+```php
+'routes' => [
+    ['path' => '/rust/products', 'lane' => 'rust'],
+    ['path' => '/go/products', 'lane' => 'go'],
+],
+```
+
+These whole programs page through a `products` table, 3 per page, from `lanes/<name>` inside the Laravel app folder. `DATABASE_URL` names the database (Rust; for SQLite `sqlite:///abs/path/database.sqlite`), and the Go lane opens it itself. Rust also needs `sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "any"] }`: use the driver your database needs.
+
+::: code-group
+```rust [Rust]
+use axum::{extract::{Query, State}, routing::get, Json, Router};
+use laneshift::{axum_support::health_router, resource, Config, Laneshift};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+
+async fn products(State(ls): State<Laneshift>, Query(q): Query<HashMap<String, String>>) -> Json<Value> {
+    let page: i64 = q.get("page").and_then(|p| p.parse().ok()).unwrap_or(1).max(1);
+    let db = ls.db().unwrap();
+    let total: i64 = sqlx::query_scalar("select count(*) from products").fetch_one(db).await.unwrap();
+    let rows: Vec<(i64, String)> = sqlx::query_as("select id, name from products order by id limit 3 offset ?")
+        .bind((page - 1) * 3)
+        .fetch_all(db)
+        .await
+        .unwrap();
+    let rows = rows.into_iter().map(|(id, name)| json!({"id": id, "name": name})).collect();
+    // add the request's other query pairs (without `page`) as the last argument to keep them on every link
+    Json(resource::paginate(rows, total, 3, page, "http://127.0.0.1:8080/rust/products", &[]))
+}
+
+#[tokio::main]
+async fn main() {
+    let ls = Laneshift::connect(Config::load_from_root("../..").unwrap()).await.unwrap();
+    let app = Router::new().route("/rust/products", get(products)).merge(health_router()).with_state(ls);
+    let port = std::env::var("PORT").unwrap_or("7001".into());
+    axum::serve(tokio::net::TcpListener::bind(format!("127.0.0.1:{port}")).await.unwrap(), app).await.unwrap();
+}
+```
+```go [Go]
+package main
+
+import (
+	"database/sql"
+	"log"
+	"net/http"
+	"os"
+	"strconv"
+
+	laneshift "github.com/dply-io/laneshift/go"
+	_ "modernc.org/sqlite"
+)
+
+func main() {
+	db, err := sql.Open("sqlite", "../../database/database.sqlite") // your SQL driver and DSN
+	if err != nil {
+		log.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	laneshift.MountHealth(mux, "go")
+	mux.HandleFunc("GET /go/products", func(w http.ResponseWriter, r *http.Request) {
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		page = max(page, 1)
+		var total int
+		db.QueryRow("select count(*) from products").Scan(&total)
+		rows, err := db.Query("select id, name from products order by id limit 3 offset ?", (page-1)*3)
+		if err != nil {
+			http.Error(w, `{"message":"Server Error"}`, 500)
+			return
+		}
+		defer rows.Close()
+		items := []map[string]any{}
+		for rows.Next() {
+			var id int64
+			var name string
+			rows.Scan(&id, &name)
+			items = append(items, map[string]any{"id": id, "name": name})
+		}
+		q := laneshift.QueryParams(r.URL.RawQuery, "page") // the other query pairs, in order
+		laneshift.WriteJSON(w, 200, laneshift.Paginate(items, total, 3, page, "http://127.0.0.1:8080/go/products", q))
+	})
+	log.Fatal(http.ListenAndServe("127.0.0.1:"+os.Getenv("PORT"), mux))
+}
+```
+:::
+
+Start it with `php artisan laneshift:dev`.
+
 ## Check it works
 
-Ask PHP and your lane for the same page and compare the answers. `data`, `links` and `meta` match.
+Ask the lane for the last page of a 7-row table, with an extra `q` pair:
+
+```bash
+curl -s 'http://127.0.0.1:8080/go/products?page=3&q=x'
+```
+
+```json
+{"data":[{"id":7,"name":"Vase"}],"links":{"first":"http://127.0.0.1:8080/go/products?q=x&page=1","last":"http://127.0.0.1:8080/go/products?q=x&page=3","prev":"http://127.0.0.1:8080/go/products?q=x&page=2","next":null},"meta":{"current_page":3,"from":7,"last_page":3,"links":[{"url":"http://127.0.0.1:8080/go/products?q=x&page=2","label":"&laquo; Previous","page":2,"active":false},{"url":"http://127.0.0.1:8080/go/products?q=x&page=1","label":"1","page":1,"active":false},{"url":"http://127.0.0.1:8080/go/products?q=x&page=2","label":"2","page":2,"active":false},{"url":"http://127.0.0.1:8080/go/products?q=x&page=3","label":"3","page":3,"active":true},{"url":null,"label":"Next &raquo;","page":null,"active":false}],"path":"http://127.0.0.1:8080/go/products","per_page":3,"to":7,"total":7}}
+```
+
+Ask PHP and the lane for the same page and compare the decoded JSON. `data`, `links` and `meta` match. The output above is shown with escapes decoded: Go's pagination types write the `&` in the links as `\u0026` (a JSON parser reads the same text), so compare parsed JSON and not raw bytes. The first page has `prev: null` and a Previous entry with `"url": null, "page": null`.
 
 ::: warning Common mistakes
 - **`paginate` returns the wrong rows** — it takes only the current page's rows and the total, and does not slice. Fetch that page yourself. [Gotchas](#gotchas)
+- **Links point at the lane's own port** — `path` is used as given. Pass the public URL (the proxy's host), as the programs above do.
 - **Cursor arguments in the wrong order** — Rust and Go order them differently. Check the signature in your lane. [Gotchas](#gotchas)
 :::
 

@@ -69,6 +69,7 @@ Everything else is below, one section per feature.
 
 - `SESSION_ENCRYPT` must be off, and the session driver `redis` or `database`. [Laravel Rust and Go](/features/laravel-frameworks#limits)
 - The framework's own "remember me" stays off; the adapter's middleware honours and sets PHP's remember cookie. [Remember me](/features/laravel-frameworks#remember-me)
+- These frameworks read the app's environment too: `LOG_CHANNEL=stack` and `DB_CONNECTION=sqlite` stop them at boot. [Compatibility](/compatibility#the-lane-s-environment)
 - Laravel Rust needs Rust 1.99, and every `sqlx` in the app must be 0.9. Laravel Go needs Go 1.27.
 - Tested with version 0.4.0 of both frameworks. The adapters are not in a release yet.
 
@@ -154,6 +155,7 @@ Everything else is below, one section per feature.
 - Livewire traffic is pinned to PHP: `/livewire*/update`, `upload-file`, `preview-file/*` and Livewire's JavaScript. A route-map rule cannot move it. [Livewire](/features/livewire#what-is-pinned-and-why)
 - A Blade page that embeds a Livewire component is an ordinary route. You list it yourself. [Livewire](/features/livewire#the-one-case-that-is-yours)
 - Lanes cannot dispatch Livewire events or push into a component. File uploads stay on PHP. [Livewire](/features/livewire#not-covered)
+- Livewire 4's `/livewire-<hash>/js/{component}.js` and `/css/{component}.css` are not pinned for you: add `'/livewire*/js/*'` and `'/livewire*/css/*'` to `pins` when `fallback_lane` is not `php`. [Livewire](/features/livewire#what-is-pinned-and-why)
 
 ## Inertia protocol
 

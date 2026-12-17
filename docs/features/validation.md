@@ -18,13 +18,13 @@ $data = $request->validate([
 ]);
 ```
 ```rust [Rust]
-use axum::{http::StatusCode, response::{IntoResponse, Response}, Json};
+use axum::{extract::State, http::StatusCode, response::{IntoResponse, Response}, Json};
 use laneshift::{Laneshift, Validator};
 use serde_json::Value;
 
-async fn store(ls: &Laneshift, input: Value) -> Response {
+async fn store(State(ls): State<Laneshift>, Json(input): Json<Value>) -> Response {
     let rules = [("email", "required|email|unique:users,email"), ("items.*.qty", "required|integer|min:1")];
-    match Validator::make(input, rules).with_db(ls).validate().await {
+    match Validator::make(input, rules).with_db(&ls).validate().await {
         Ok(validated) => Json(validated.0).into_response(), // only keys that have rules
         // {"message": "The email field is required. (and 1 more error)", "errors": {"email": [...]}}
         Err(e) => (StatusCode::UNPROCESSABLE_ENTITY, Json(e.to_json())).into_response(),
@@ -45,12 +45,111 @@ if errs != nil {
 ```
 :::
 
+## Run it
+
+Validation needs no session or cache, only a lane that links the library (the starter lanes from `laneshift:install` do not). Nothing else is required, except `DATABASE_URL` for `exists` and `unique`.
+
+1. Add the library: Rust `laneshift = { version = "0.6", features = ["axum"] }` plus `axum`, `tokio` and `serde_json` ([Rust API](/reference/rust)); Go `go get github.com/dply-io/laneshift/go` and your SQL driver ([Go API](/reference/go)).
+2. Send the route to the lane in `config/laneshift.php`, then export: `php artisan laneshift:export-config`.
+
+```php
+'routes' => [
+    ['path' => '/rust/validate', 'lane' => 'rust', 'methods' => ['POST']],
+    ['path' => '/go/validate', 'lane' => 'go', 'methods' => ['POST']],
+],
+```
+
+3. Write the lane. These are whole programs: run each from `lanes/<name>` inside the Laravel app folder.
+
+::: code-group
+```rust [Rust]
+use axum::{extract::State, http::StatusCode, response::{IntoResponse, Response}, routing::post, Json, Router};
+use laneshift::{axum_support::health_router, Config, Laneshift, Validator};
+use serde_json::Value;
+
+async fn store(State(ls): State<Laneshift>, Json(input): Json<Value>) -> Response {
+    let rules = [("email", "required|email|unique:users,email"), ("items.*.qty", "required|integer|min:1")];
+    match Validator::make(input, rules).with_db(&ls).validate().await {
+        Ok(validated) => Json(validated.0).into_response(),
+        Err(e) => (StatusCode::UNPROCESSABLE_ENTITY, Json(e.to_json())).into_response(),
+    }
+}
+
+#[tokio::main]
+async fn main() {
+    let cfg = Config::load_from_root("../..").unwrap(); // the Laravel app folder: reads storage/laneshift/config.json
+    let ls = Laneshift::connect(cfg).await.unwrap(); // Redis and the database, when the environment names them
+    let app = Router::new().route("/rust/validate", post(store)).merge(health_router()).with_state(ls);
+    let port = std::env::var("PORT").unwrap_or("7001".into());
+    axum::serve(tokio::net::TcpListener::bind(format!("127.0.0.1:{port}")).await.unwrap(), app).await.unwrap();
+}
+```
+```go [Go]
+package main
+
+import (
+	"database/sql"
+	"log"
+	"net/http"
+	"os"
+
+	laneshift "github.com/dply-io/laneshift/go"
+	_ "modernc.org/sqlite"
+)
+
+func main() {
+	db, err := sql.Open("sqlite", "../../database/database.sqlite") // your SQL driver and DSN
+	if err != nil {
+		log.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	laneshift.MountHealth(mux, "go")
+	mux.HandleFunc("POST /go/validate", func(w http.ResponseWriter, r *http.Request) {
+		data, ok := laneshift.ValidateRequest(w, r, map[string]string{
+			"email":       "required|email|unique:users,email",
+			"items.*.qty": "required|integer|min:1",
+		}, &laneshift.SQLPresence{DB: db})
+		if !ok {
+			return // ValidateRequest already answered 422
+		}
+		laneshift.WriteJSON(w, 200, data)
+	})
+	log.Fatal(http.ListenAndServe("127.0.0.1:"+os.Getenv("PORT"), mux))
+}
+```
+:::
+
+4. Start everything with `php artisan laneshift:dev`. It gives each lane its `PORT` and passes on the environment Laravel loaded from `.env`, so `APP_KEY` and `DATABASE_URL` reach the lane. To start the lane by hand, load `.env` first: `set -a; . ../../.env; set +a; PORT=7001 cargo run`. For a SQLite file, `DATABASE_URL=sqlite:///abs/path/database.sqlite`.
+
 ## Check it works
 
-Send a request with a bad email to the lane route. You get status `422` with `message` and `errors`, as Laravel would send.
+Send a bad email and a quantity of 0 through the proxy (the same call works on `/go/validate`; `X-Laneshift-Lane` says who answered):
+
+```bash
+curl -s -w '\n%{http_code}\n' -X POST http://127.0.0.1:8080/rust/validate \
+  -H 'Content-Type: application/json' -H 'Accept: application/json' \
+  -d '{"email":"nope","items":[{"qty":0}]}'
+```
+
+```text
+{"message":"The email field must be a valid email address. (and 1 more error)","errors":{"email":["The email field must be a valid email address."],"items.0.qty":["The items.0.qty field must be at least 1."]}}
+422
+```
+
+Rust and Go print the same body, which is what `$request->validate()` sends to a JSON client. A good request answers `200` with only the keys that have rules:
+
+```text
+{"email":"new@example.com","items":[{"qty":2}]}
+200
+```
+
+An email already in `users` answers `422` with `The email has already been taken.`
 
 ::: warning Common mistakes
-- **A misspelled rule panics** — a rule name the lane does not know panics in both lanes, at build in Rust. [Validation rules](#rules)
+- **The lane panics at start with `APP_KEY must be 16 or 32 bytes, got 0`** — it was started without Laravel's environment. Use `laneshift:dev`, or load `.env` first (step 4).
+- **`502 laneshift: lane rust unavailable`** — nothing listens on the lane's port. Look at the lane's log; `php artisan laneshift:doctor` names the lane.
+- **`unique` or `exists` fails with no database** — Rust answers the rule's own error (`The email has already been taken.`), Go answers `500 {"message":"Server Error"}`. Set `DATABASE_URL` (Rust) or `DB` (Go). [Config](#config)
+- **A misspelled rule panics** — `laneshift: validation rule "requird" is not supported`. Rust panics when the validator is built. Go panics when a request first reaches that rule, so a typo can hide until a field is sent. [Validation rules](#rules)
 - **An empty string fails a rule** — empty strings are not `null` here. Normalise the JSON like Laravel's middleware does. [Gotchas](#gotchas)
 :::
 
@@ -78,11 +177,11 @@ Decode the body, validate it and answer with the 422 on failure. Go has `Validat
 
 ::: code-group
 ```rust [Rust]
-use axum::{http::StatusCode, response::{IntoResponse, Response}, Json};
+use axum::{extract::State, http::StatusCode, response::{IntoResponse, Response}, Json};
 use laneshift::{Laneshift, Validator};
 use serde_json::Value;
 
-async fn store(ls: Laneshift, Json(input): Json<Value>) -> Response {
+async fn store(State(ls): State<Laneshift>, Json(input): Json<Value>) -> Response {
     let rules = [("email", "required|email|unique:users,email")];
     match Validator::make(input, rules).with_db(&ls).validate().await {
         Ok(validated) => Json(validated.0).into_response(),

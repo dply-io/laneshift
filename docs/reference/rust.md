@@ -16,6 +16,40 @@ let cfg = laneshift::Config::load_from_root("/var/www/app")?;   // storage/lanes
 let ls = laneshift::Laneshift::connect(cfg).await?;              // Redis and the database, if the config names them
 ```
 
+### A smallest lane
+
+A whole program: it answers the proxy's health check and one route. The `lanes/rust` that `laneshift:install` writes uses none of the crate; start from this when a feature page says "link the library". Run it from `lanes/<name>` inside the Laravel app.
+
+```toml
+[dependencies]
+laneshift = { version = "0.6", features = ["axum"] }
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }   # for generated contracts and your own structs
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "any"] }   # only for your own queries: pick your driver
+```
+
+```rust
+use axum::{extract::State, routing::get, Json, Router};
+use laneshift::{axum_support::health_router, Config, Laneshift};
+use serde_json::{json, Value};
+
+async fn hello(State(ls): State<Laneshift>) -> Json<Value> {
+    Json(json!({ "lane": "rust", "has_db": ls.db().is_some() }))
+}
+
+#[tokio::main]
+async fn main() {
+    let ls = Laneshift::connect(Config::load_from_root("../..").unwrap()).await.unwrap();
+    let app = Router::new().route("/rust/hello", get(hello)).merge(health_router()).with_state(ls);
+    let port = std::env::var("PORT").unwrap_or("7001".into());
+    axum::serve(tokio::net::TcpListener::bind(format!("127.0.0.1:{port}")).await.unwrap(), app).await.unwrap();
+}
+```
+
+Add `['path' => '/rust/*', 'lane' => 'rust']` to the route map, run `php artisan laneshift:export-config` and `php artisan laneshift:dev`. `laneshift:dev` gives the lane `PORT` and Laravel's environment from `.env` (`APP_KEY`, `REDIS_URL`, `DATABASE_URL`). Started by hand, the lane needs those in its own environment (`set -a; . ../../.env; set +a`); without `APP_KEY` it stops at start with `Config("APP_KEY must be 16 or 32 bytes, got 0")`. `DATABASE_URL` is an `sqlx` URL, for SQLite `sqlite:///abs/path/database.sqlite`.
+
 `cargo doc --open -p laneshift` prints the full signatures; the tables below list what each feature page uses.
 
 ## Laneshift
