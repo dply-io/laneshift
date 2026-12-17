@@ -35,7 +35,8 @@ func TestPinsWinOverCatchAllAndExplicitRules(t *testing.T) {
 			t.Errorf("POST %s -> %q lane=%q pinned=%q", p, body, resp.Header.Get("X-Laneshift-Lane"), resp.Header.Get("X-Laneshift-Pinned"))
 		}
 	}
-	for _, p := range []string{"/livewire/livewire.js", "/livewire/livewire.min.js", "/livewire-8f3a1c/livewire.min.js.map", "/counter", "/posts/7/edit"} {
+	for _, p := range []string{"/livewire/livewire.js", "/livewire/livewire.min.js", "/livewire-8f3a1c/livewire.min.js.map", "/livewire-8f3a1c/livewire.csp.min.js.map",
+		"/livewire-8f3a1c/js/App.Counter.js", "/livewire-8f3a1c/css/App.Counter.css", "/livewire-8f3a1c/css/App.Counter.global.css", "/counter", "/posts/7/edit"} {
 		resp, body := get(t, srv.URL+p)
 		if body != "php" || resp.Header.Get("X-Laneshift-Pinned") != "livewire" {
 			t.Errorf("GET %s -> %q pinned=%q", p, body, resp.Header.Get("X-Laneshift-Pinned"))

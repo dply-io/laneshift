@@ -11,8 +11,11 @@ use Illuminate\Support\Facades\Route as Router;
  */
 class Livewire
 {
-    /** Router URIs Livewire registers itself (update, upload-file, preview-file, assets; hashed prefixes included). */
-    private const SYSTEM = '#^livewire[^/]*/(update$|upload-file$|preview-file/|livewire[^/]*\.js)#';
+    /**
+     * Router URIs Livewire registers itself (update, upload-file, preview-file, assets; hashed prefixes included).
+     * Livewire 4 adds `js/{component}.js` and `css/{component}.css` (+ `.global.css`), closures with no name.
+     */
+    private const SYSTEM = '#^livewire[^/]*/(update$|upload-file$|preview-file/|livewire[^/]*\.js|(js|css)/)#';
 
     /** @return list<array{path:string,methods?:list<string>,reason:string}> deterministic, deduplicated */
     public static function pins(): array

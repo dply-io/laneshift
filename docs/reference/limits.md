@@ -152,10 +152,9 @@ Everything else is below, one section per feature.
 
 ## Livewire stays on PHP
 
-- Livewire traffic is pinned to PHP: `/livewire*/update`, `upload-file`, `preview-file/*` and Livewire's JavaScript. A route-map rule cannot move it. [Livewire](/features/livewire#what-is-pinned-and-why)
+- Livewire traffic is pinned to PHP: `/livewire*/update`, `upload-file`, `preview-file/*`, Livewire's JavaScript and, in Livewire 4, the `js/` and `css/` routes of single-file components. A route-map rule cannot move it. [Livewire](/features/livewire#what-is-pinned-and-why)
 - A Blade page that embeds a Livewire component is an ordinary route. You list it yourself. [Livewire](/features/livewire#the-one-case-that-is-yours)
 - Lanes cannot dispatch Livewire events or push into a component. File uploads stay on PHP. [Livewire](/features/livewire#not-covered)
-- Livewire 4's `/livewire-<hash>/js/{component}.js` and `/css/{component}.css` are not pinned for you: add `'/livewire*/js/*'` and `'/livewire*/css/*'` to `pins` when `fallback_lane` is not `php`. [Livewire](/features/livewire#what-is-pinned-and-why)
 
 ## Inertia protocol
 
