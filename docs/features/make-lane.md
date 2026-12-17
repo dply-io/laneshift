@@ -198,7 +198,27 @@ http.ListenAndServe(listenAddr(cfg), maintenance(cfg, mux))
 
 The scaffolds depend only on the standard library (and `serde_json` for Rust), with a hand-rolled HTTP loop. They are a starting point: when you need sessions, queues or an async server, switch to the `laneshift` crate (with `axum`) or the Go module and keep the same routes. Existing files are skipped unless `--force`.
 
-Rules the command enforces: `kind` is `rust` or `go`; `name` is lowercase letters, digits, `-` or `_`; `--route` is a prefix ending in `/*` (default `/<name>/*`). The command edits `config/laneshift.php` (adds the route, points `dev.lanes.<kind>.cwd` at the new project) only while the file still has the published `'routes' => [` shape and the route text is not already in it, comments included. Otherwise it prints the line to add by hand.
+The name is only the directory. The app still has one `rust` and one `go` lane, so `make:lane rust reports` makes `laneshift:dev` (and `laneshift:compose`) run `lanes/reports` **instead of** the starter in `lanes/rust`; the starter stays on disk, unused. To go back, set `dev.lanes.rust.cwd` to `base_path('lanes/rust')`. Output when the route is already in the config (nothing is wrong: it was not added a second time), from a real run:
+
+```
+wrote lanes/export/go.mod
+wrote lanes/export/main.go
+wrote lanes/export/laneshift.go
+wrote lanes/export/models/models.go
+Route /export/* is already in config/laneshift.php (line 31), so nothing was added to routes. Make sure dev.lanes.go.cwd is base_path('lanes/export') so laneshift:dev runs this project.
+Models: 1 model(s) written
+Next: `php artisan laneshift:export-config && php artisan laneshift:dev`, then GET /export/x and /__laneshift/health
+```
+
+Errors it prints (and the command exits 1):
+
+```
+kind must be rust or go
+name must be lowercase letters, digits, - or _
+--route must look like /reports/* (a path prefix ending in /*, without quotes, spaces, \, $ or braces)
+```
+
+Rules the command enforces: `kind` is `rust` or `go`; `name` is lowercase letters, digits, `-` or `_`; `--route` is a prefix ending in `/*` (default `/<name>/*`), without quotes, spaces, backslashes, `$` or braces. The command edits `config/laneshift.php` (adds the route, points `dev.lanes.<kind>.cwd` at the new project) only while the file still has the published `'routes' => [` shape and no uncommented line already has the route. If the route is already there, it says so and where (nothing to do except check `dev.lanes.<kind>.cwd`). If the file was reshaped, it prints the line to add by hand.
 
 ### `laneshift:suggest`
 
@@ -225,7 +245,7 @@ It reads `route:list --json` and the [shadow report](/features/shadow) and ranks
 | `value` (0 to 100) | From shadowed traffic: PHP p95 latency and request count. With no data, a name hint (`search`, `export`, `report`, `feed`, `csv`, `api/`...) gives 30. |
 | `score` | `0.6 * safe + 0.4 * value`. |
 
-Options: `--limit=N` (default 15), `--json` (machine-readable), `--file=` (another shadow report). Skip routes with `'suggest' => ['ignore' => ['^admin/']]` in `config/laneshift.php` (regexes against the path without the leading `/`). Routes already in a lane, framework routes (`_`, `up`, `sanctum`, `livewire`, `storage`...) and `/__laneshift` are never listed.
+Options: `--limit=N` (default 15), `--json` (machine-readable), `--file=` (another shadow report). Skip routes with `'suggest' => ['ignore' => ['#^admin/#']]` in `config/laneshift.php` (PHP regexes, with delimiters, against the path without the leading `/`). Routes already in a lane, framework routes (`_`, `up`, `sanctum`, `livewire`, `storage`...) and `/__laneshift` are never listed.
 
 ::: tip
 It is a heuristic, not a verdict. Without shadow data every read-only route looks about the same; shadow the top candidates first, run some traffic, then ask again. See [Move a route](/move-a-route).

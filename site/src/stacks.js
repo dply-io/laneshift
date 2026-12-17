@@ -4,7 +4,7 @@ const REPO = 'https://github.com/dply-io/laneshift'
 
 export const INSTALL = `composer require dply-io/laneshift`
 
-export const NEEDS = 'PHP 8.3+, Laravel 12 or 13, Composer and Go. A Rust lane also needs a Rust toolchain.'
+export const NEEDS = 'PHP 8.3+, Laravel 12 or 13, Composer and Go. A Rust lane also needs Rust 1.94 or newer.'
 
 /** What goes in config/laneshift.php: one Rust lane and one Go lane. */
 export const routeMap = () => `'lanes' => [

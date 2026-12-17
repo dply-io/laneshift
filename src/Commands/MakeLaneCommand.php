@@ -30,8 +30,9 @@ class MakeLaneCommand extends Command
 
             return self::FAILURE;
         }
-        if (! preg_match('#^/[^*\s]*/\*$#', $route)) {
-            $this->error('--route must look like /reports/* (a path prefix ending in /*)');
+        // the route is written into PHP, Go and Rust string literals: no quotes, backslashes, `$` or braces
+        if (! preg_match('#^/[A-Za-z0-9._~%!&()+,;=:@/-]*/\*$#D', $route)) {
+            $this->error('--route must look like /reports/* (a path prefix ending in /*, without quotes, spaces, \\, $ or braces)');
 
             return self::FAILURE;
         }
@@ -50,7 +51,7 @@ class MakeLaneCommand extends Command
             '__NAME__' => $name, '__SLUG__' => $name, '__ROUTE__' => $route, '__PREFIX__' => rtrim($route, '*'),
             '__MODELS_MOD__' => $classes && $kind === 'rust' ? 'mod models;' : '',
             '__MODELS_DEPS__' => $classes && $kind === 'rust'
-                ? "serde = { version = \"1\", features = [\"derive\"] }\nchrono = \"0.4\"\nsqlx = { version = \"0.8\", default-features = false, features = [\"derive\"] }"
+                ? "serde = { version = \"1\", features = [\"derive\"] }\nchrono = \"0.4\"\nsqlx = { version = \"0.9\", default-features = false, features = [\"derive\"] }"
                     .(in_array(config('app.timezone'), ['', 'UTC', null], true) ? '' : "\nchrono-tz = \"0.10\"")
                 : '',
         ];
@@ -108,7 +109,15 @@ class MakeLaneCommand extends Command
         $file = config_path('laneshift.php');
         $src = is_file($file) ? file_get_contents($file) : null;
         $entry = "['path' => '$route', 'lane' => '$kind']";
-        if ($src === null || str_contains($src, "'path' => '$route'") || ! preg_match('/^\s*\'routes\' => \[\s*\n/m', $src)) {
+        // a commented-out example of the same route does not count
+        $routed = $src !== null && preg_match('#^(?![ \t]*(?://|\#|\*)).*'.preg_quote("'path' => '$route'", '#').'#m', $src, $m, PREG_OFFSET_CAPTURE);
+        if ($routed) {
+            $line = substr_count($src, "\n", 0, $m[0][1]) + 1;
+            $this->info("Route $route is already in config/laneshift.php (line $line), so nothing was added to routes. Make sure dev.lanes.$kind.cwd is base_path('lanes/$name') so laneshift:dev runs this project.");
+
+            return;
+        }
+        if ($src === null || ! preg_match('/^\s*\'routes\' => \[\s*\n/m', $src)) {
             $this->warn("Wire it by hand in config/laneshift.php: routes[] = $entry; dev.lanes.$kind.cwd = base_path('lanes/$name')");
 
             return;

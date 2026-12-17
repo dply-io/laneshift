@@ -40,12 +40,12 @@ it('dev command runs lane commands with PORT and exits when all exit', function 
     $out = $this->tmp.'/dev.txt';
     config([
         'laneshift.dev.lanes.rust' => ['command' => 'echo rust-port=$PORT lane=$LANESHIFT_LANE', 'cwd' => $this->tmp],
-        'laneshift.dev.lanes.go' => ['command' => 'echo go-port=$PORT', 'cwd' => $this->tmp],
+        'laneshift.dev.lanes.go' => ['command' => 'echo go-port=$PORT server=$SERVER_HOST:$SERVER_PORT', 'cwd' => $this->tmp],
         'laneshift.dev.proxy' => ['command' => 'echo proxy {config} {listen} {php}', 'cwd' => $this->tmp],
     ]);
     $this->artisan('laneshift:dev --no-serve')
         ->expectsOutputToContain('[rust] rust-port=7001 lane=rust')
-        ->expectsOutputToContain('[go] go-port=7002')
+        ->expectsOutputToContain('[go] go-port=7002 server=127.0.0.1:7002')
         ->expectsOutputToContain('[proxy] proxy')
         ->assertSuccessful();
     $exported = storage_path('laneshift/config.json');
@@ -109,4 +109,18 @@ it('starts the proxy only once what it waits for answers', function () {
 it('starts the proxy after the timeout anyway and names what is slow', function () {
     expect(devStack(freePort(), 1.0, 0.3))->toContain('still waiting for php after 0.3s; starting proxy anyway')
         ->toContain('[proxy] upstream down');
+});
+
+it('dev starts a lane that only a canary or the fallback uses', function () {
+    config([
+        'laneshift.routes' => [['path' => '/exports/*', 'lane' => 'php', 'canary' => ['percent' => 100, 'lane' => 'go']]],
+        'laneshift.fallback_lane' => 'rust',
+        'laneshift.dev.lanes.rust' => ['command' => 'echo started-rust', 'cwd' => $this->tmp],
+        'laneshift.dev.lanes.go' => ['command' => 'echo started-go', 'cwd' => $this->tmp],
+    ]);
+    app()->forgetInstance(\Laneshift\RouteMap::class);
+    $this->artisan('laneshift:dev --no-serve --no-proxy')
+        ->expectsOutputToContain('[go] started-go')
+        ->expectsOutputToContain('[rust] started-rust')
+        ->assertSuccessful();
 });

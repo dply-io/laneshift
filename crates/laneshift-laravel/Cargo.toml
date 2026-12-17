@@ -1,0 +1,29 @@
+[package]
+name = "laneshift-laravel"
+version = "0.6.0"
+edition = "2024"
+description = "Read a PHP Laravel app's sessions from a Laravel Rust (laravel/rust) lane"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/dply-io/laneshift"
+keywords = ["laravel", "laravel-rust", "redis", "session"]
+
+# A crate of its own, so laneshift's users and lockfile never carry the framework.
+
+[dependencies]
+laneshift = { version = "0.6", path = "../laneshift" }
+laravel-rust = { version = "0.4", default-features = false }
+axum = { version = "0.8", default-features = false }
+base64 = "0.22"
+hex = "0.4"
+http = "1"
+hmac = "0.12"
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2"
+
+[dev-dependencies]
+# the example lane (examples/lane.rs), which the end-to-end test in go/laravelgo runs
+laravel-rust = { version = "0.4", features = ["redis", "database-sqlite", "database-postgres", "database-mysql"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "any"] }
+tokio = { version = "1", features = ["macros", "rt", "sync"] }

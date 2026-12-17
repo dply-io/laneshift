@@ -22,7 +22,13 @@ class DevCommand extends Command
         }
         $cfg = config('laneshift');
         $config = ExportConfigCommand::defaultPath();
-        ExportConfigCommand::write($map, $config);
+        try {
+            ExportConfigCommand::write($map, $config);
+        } catch (\RuntimeException $e) {
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
+        }
 
         $php = parse_url($map->phpUrl());
         $listen = $cfg['proxy']['listen'];
@@ -36,14 +42,18 @@ class DevCommand extends Command
             $sup->add('php', sprintf('%s artisan serve --host=%s --port=%d', escapeshellarg(PHP_BINARY),
                 $php['host'], $php['port'] ?? 8000), base_path());
         }
-        $used = array_unique(array_column($map->routes(), 'lane'));
+        $used = $map->usedLanes();
         foreach ($cfg['dev']['lanes'] ?? [] as $name => $d) {
             if (! in_array($name, $used, true) || ! isset($map->lanes()[$name])) {
                 continue;
             }
             $upstreams[$name] = $address($map->lanes()[$name]['url']);
+            $port = (string) (parse_url($map->lanes()[$name]['url'], PHP_URL_PORT) ?: 80);
             $sup->add($name, $d['command'], $d['cwd'] ?? base_path(), [
-                'PORT' => (string) (parse_url($map->lanes()[$name]['url'], PHP_URL_PORT) ?: 80),
+                'PORT' => $port,
+                // Laravel Rust and Laravel Go listen where these say, not on PORT
+                'SERVER_HOST' => (string) parse_url($map->lanes()[$name]['url'], PHP_URL_HOST),
+                'SERVER_PORT' => $port,
                 'LANESHIFT_CONFIG' => $config, 'LANESHIFT_LANE' => $name,
                 // lanes run from their own cwd, so the relative default would miss `artisan down`
                 'LANESHIFT_DOWN_FILE' => Maintenance::file(),
@@ -53,7 +63,8 @@ class DevCommand extends Command
             $cmd = strtr($cfg['dev']['proxy']['command'], [
                 '{config}' => escapeshellarg($config), '{listen}' => escapeshellarg($listen), '{php}' => escapeshellarg($map->phpUrl()),
             ]);
-            $sup->add('proxy', $cmd, $cfg['dev']['proxy']['cwd'] ?? base_path(), waitFor: $upstreams, timeout: (float) ($cfg['dev']['wait'] ?? 60));
+            // local requests may use the console without a token; the proxy keeps it closed otherwise
+            $sup->add('proxy', $cmd, $cfg['dev']['proxy']['cwd'] ?? base_path(), ['LANESHIFT_CONSOLE_LOCAL' => '1'], waitFor: $upstreams, timeout: (float) ($cfg['dev']['wait'] ?? 60));
         }
 
         if (function_exists('pcntl_async_signals')) {

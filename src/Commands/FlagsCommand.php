@@ -4,6 +4,7 @@ namespace Laneshift\Commands;
 
 use Illuminate\Console\Command;
 use Laneshift\Flags;
+use Laneshift\Redis;
 
 class FlagsCommand extends Command
 {
@@ -25,6 +26,9 @@ class FlagsCommand extends Command
                 if (! $name) {
                     return $this->bad('Name required.');
                 }
+                if ($e = $this->storeError()) {
+                    return $this->bad($e);
+                }
                 $flags->forget($name);
                 $this->info("forget $name");
 
@@ -35,6 +39,13 @@ class FlagsCommand extends Command
                     return $this->bad('Usage: set <name> [on|off|0-100] [--users=1,2] [--lanes=rust,go]');
                 }
                 $split = fn ($o) => array_values(array_filter(array_map('trim', explode(',', (string) $this->option($o)))));
+                $known = array_unique(['php', ...array_keys((array) config('laneshift.lanes'))]);
+                if ($unknown = array_diff($split('lanes'), $known)) {
+                    return $this->bad('Unknown lane '.implode(', ', $unknown).'; use '.implode(', ', $known).'.');
+                }
+                if ($e = $this->storeError()) {
+                    return $this->bad($e);
+                }
                 $flags->set($name, ['enabled' => $v !== 'off', 'percentage' => ctype_digit($v) ? (int) $v : 100, 'users' => $split('users'), 'lanes' => $split('lanes')]);
                 $this->info("set $name $v");
 
@@ -42,6 +53,18 @@ class FlagsCommand extends Command
         }
 
         return $this->bad('Action must be list, set or forget.');
+    }
+
+    /** set and forget on another store would succeed and be invisible to the lanes; list only shows what PHP wrote. */
+    private function storeError(): ?string
+    {
+        try {
+            Redis::assertStore('flags');
+        } catch (\RuntimeException $e) {
+            return $e->getMessage();
+        }
+
+        return null;
     }
 
     private function bad(string $m): int

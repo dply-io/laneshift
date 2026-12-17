@@ -145,7 +145,7 @@ async fn sanctum_tokens_minted_by_php_authenticate_in_rust() {
         async move { sanctum::find_token(&l, &bearer).await.unwrap() }
     };
     let ro = found(plain(&t, 0)).await.expect("read-only token");
-    assert_eq!((ro.id, ro.tokenable_id, ro.name.as_str()), (1, 1, "read-only"));
+    assert_eq!((ro.id, ro.tokenable_id.as_str(), ro.name.as_str()), (1, "1", "read-only"));
     assert!(ro.tokenable_type.ends_with("User"));
     assert!(ro.can("read") && !ro.can("write"));
     let all = found(plain(&t, 1)).await.unwrap();
@@ -188,12 +188,13 @@ async fn sanctum_expiration_minutes_and_last_used_tracking() {
 async fn sanctum_user_id_needs_the_user_model_and_an_existing_user() {
     let (l, _db, t) = sanctum_fixture(json!({})).await;
     let mine = headers(&[("authorization", &format!("Bearer {}", plain(&t, 1)))]);
-    assert_eq!(l.authenticate(&http::Method::GET, &mine).await.unwrap().user_id(), Some(2));
+    assert_eq!(l.authenticate(&http::Method::GET, &mine).await.unwrap().user_id().as_deref(), Some("2"));
     // Same token, but this lane only trusts a different model as "the user": the id must not be confused.
     let (other, _db, t) = sanctum_fixture(json!({"user_model": "App\\Models\\Team"})).await;
     let h = headers(&[("authorization", &format!("Bearer {}", plain(&t, 1)))]);
     let a = other.authenticate(&http::Method::GET, &h).await.unwrap();
-    assert!(matches!(a, Auth::Token(_)) && a.user_id().is_none(), "{a:?}");
+    assert!(matches!(a, Auth::Guest), "as Sanctum's supportsTokens: {a:?}");
+    assert!(sanctum::find_token(&other, &plain(&t, 1)).await.unwrap().is_some_and(|t| t.user_id.is_none()), "the raw lookup still reads it");
     // Deleted user: Sanctum rejects the token, so do we.
     sqlx::query("DELETE FROM users WHERE id = 2").execute(l.db().unwrap()).await.unwrap();
     assert!(matches!(l.authenticate(&http::Method::GET, &mine).await.unwrap(), Auth::Guest));
@@ -212,7 +213,7 @@ async fn sanctum_session_wins_over_bearer_and_guests_stay_guests() {
     let cookie = php("session_redis", with(base(&l), json!({"id": SID_R2, "csrf": "t", "user": 7})));
     let h = headers(&[("authorization", &bearer), ("cookie", &format!("laravel_session={}", cookie.as_str().unwrap()))]);
     let a = l.authenticate(&http::Method::GET, &h).await.unwrap();
-    assert!(matches!(a, Auth::Session(_)) && a.user_id() == Some(7) && a.can("anything"));
+    assert!(matches!(a, Auth::Session(_)) && a.user_id().as_deref() == Some("7") && a.can("anything"));
     assert!(matches!(l.authenticate(&http::Method::GET, &headers(&[("authorization", "Bearer 1|nope")])).await.unwrap(), Auth::Guest));
     assert!(matches!(l.authenticate(&http::Method::GET, &headers(&[])).await.unwrap(), Auth::Guest));
 }
@@ -329,7 +330,8 @@ async fn feature_flags_read_the_shared_cache_entries() {
         "half": {"enabled": true, "percentage": 50, "users": [], "lanes": []},
         "php_only": {"enabled": true, "percentage": 100, "users": [], "lanes": ["php"]}}}));
     let f = l.flags().unwrap();
-    for (name, want) in [("on", true), ("off", false), ("pct", true), ("zero", false), ("beta", true), ("empty", false), ("obj", false), ("nul", false), ("missing", false),
+    // a bare number or string is not a flag to Laneshift\Flags::get(), so it is off (only a bool or an array counts)
+    for (name, want) in [("on", true), ("off", false), ("pct", false), ("zero", false), ("beta", false), ("empty", false), ("obj", false), ("nul", false), ("missing", false),
         ("set_on", true), ("set_off", false), ("half", false), ("php_only", false)] {
         assert_eq!(f.active(name).await.unwrap(), want, "{name}");
     }
@@ -516,7 +518,7 @@ async fn sanctum_tokens_minted_by_rust_are_read_by_rust_php_and_go_and_revoked_o
     assert_eq!(id, tok.id.to_string());
     assert_eq!(secret.len(), 48, "40 random + 8 hex crc32b");
     assert!(secret[40..].bytes().all(|b| b.is_ascii_hexdigit()));
-    assert_eq!((tok.user_id, tok.abilities.clone()), (Some(1), vec!["read".to_string()]));
+    assert_eq!((tok.user_id.as_deref(), tok.abilities.clone()), (Some("1"), vec!["read".to_string()]));
 
     // Rust reader, real Sanctum, and the Go reader all accept it.
     let found = sanctum::find_token(&l, &plain).await.unwrap().expect("rust reads its own token");

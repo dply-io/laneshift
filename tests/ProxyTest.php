@@ -5,14 +5,15 @@ use Laneshift\RouteMap;
 
 it('generates caddy rules', function () {
     $o = Generator::caddy(app(RouteMap::class), '127.0.0.1:8080');
-    expect($o)->toContain('path /search*')->toContain('method GET POST')->toContain('reverse_proxy 127.0.0.1:7002')
+    expect($o)->toContain('path_regexp `(?s)^/search.*$`')->toContain('method GET POST')->toContain('reverse_proxy 127.0.0.1:7002')
         ->toContain('header_down X-Laneshift-Lane rust')->toContain('header_up X-Laneshift-Lane php')
         ->toContain('header_up -X-Laneshift-Force-Lane')->toContain("handle {\n\t\t\treverse_proxy 127.0.0.1:8000");
 });
 
 it('generates nginx config that nginx accepts', function () {
+    config(['laneshift.lanes.go.read_only_session' => true]);
     $conf = Generator::nginx(app(RouteMap::class), '127.0.0.1:8080');
-    expect($conf)->toContain('~^[A-Z]+:/search.*$"')->toContain('~^(GET|POST):/export/.*$"');
+    expect($conf)->toContain('~(?s)^[A-Z]+:/search.*$"')->toContain('~(?s)^(GET|POST|HEAD):/export/.*$"');
     if (! ($bin = trim((string) shell_exec('which nginx')))) {
         $this->markTestSkipped('nginx not installed');
     }
@@ -26,13 +27,14 @@ it('generates nginx config that nginx accepts', function () {
 
 it('generates traefik rules in route order', function () {
     $o = Generator::traefik(app(RouteMap::class));
-    expect($o)->toContain('PathRegexp(`^/search.*$`)')->toContain('(Method(`GET`) || Method(`POST`))')->toContain("    lane-php:\n")->toContain('priority: 1')
+    expect($o)->toContain('PathRegexp(`(?s)^/search.*$`)')->toContain('(Method(`GET`) || Method(`POST`) || Method(`HEAD`))')->toContain("    lane-php:\n")->toContain('priority: 1')
         ->and(strpos($o, 'lane0'))->toBeLessThan(strpos($o, 'lane1'));
 });
 
 it('generates apache rules that httpd accepts', function () {
+    config(['laneshift.lanes.go.read_only_session' => true]);
     $conf = Generator::apache(app(RouteMap::class), '127.0.0.1:8080');
-    expect($conf)->toContain('RewriteCond %{REQUEST_METHOD} ^(GET|POST)$')->toContain('E=LANESHIFT_LANE:rust]')
+    expect($conf)->toContain('RewriteCond %{REQUEST_METHOD} ^(GET|POST|HEAD)$')->toContain('E=LANESHIFT_LANE:rust]')
         ->toContain('RequestHeader set X-Forwarded-For "expr=%{REMOTE_ADDR}"')->toContain('RequestHeader unset X-Laneshift-Force-Lane early')
         ->toContain('"http://127.0.0.1:8000%1" [P,L,NE,E=proxy-nocanon:1,E=LANESHIFT_LANE:php]')
         ->toContain('RequestHeader unset X_Laneshift_Force-Lane early')->toContain('RequestHeader unset X-Forwarded_For early')->not->toContain('X-Forwarded-Proto https');
@@ -47,9 +49,19 @@ it('generates apache rules that httpd accepts', function () {
     $load = implode('', array_map(fn ($m) => "<IfModule !{$m}_module>\nLoadModule {$m}_module $modules/mod_$m.so\n</IfModule>\n",
         ['mpm_prefork', 'unixd', 'authz_core', 'proxy', 'proxy_http', 'headers', 'rewrite', 'unique_id']));
     file_put_contents("$dir/laneshift.conf", $conf);
-    file_put_contents("$dir/httpd.conf", $load."ServerName localhost\nPidFile $dir/h.pid\nErrorLog $dir/e.log\nInclude $dir/laneshift.conf\n");
+    file_put_contents("$dir/httpd.conf", $load."ServerName localhost\nDefaultRuntimeDir $dir\nPidFile $dir/h.pid\nErrorLog $dir/e.log\nInclude $dir/laneshift.conf\n");
     exec("$bin -t -f $dir/httpd.conf 2>&1", $out, $code);
     expect($code)->toBe(0, implode("\n", $out));
+});
+
+it('drops the cookies of read-only lanes in every generated config', function () {
+    $map = fn (bool $readOnly) => new RouteMap(['lanes' => ['go' => ['url' => 'http://127.0.0.1:7002', 'read_only_session' => $readOnly]],
+        'routes' => [['path' => '/account', 'lane' => 'go']]]);
+    foreach (['caddy' => 'header_down -Set-Cookie', 'nginx' => 'proxy_hide_header Set-Cookie', 'traefik' => 'Set-Cookie: ""',
+        'apache' => "Header always unset Set-Cookie \"expr=reqenv('LANESHIFT_LANE') == 'go'\""] as $target => $line) {
+        expect(Generator::generate($target, $map(true), ':80'))->toContain($line)
+            ->and(Generator::generate($target, $map(false), ':80'))->not->toContain('Set-Cookie');
+    }
 });
 
 it('tells the lanes https only for the named TLS hosts', function () {
@@ -124,7 +136,7 @@ it('tells the lanes https whatever port or case the Host header has, behind real
     $load = implode('', array_map(fn ($m) => "<IfModule !{$m}_module>\nLoadModule {$m}_module $modules/mod_$m.so\n</IfModule>\n",
         ['mpm_prefork', 'unixd', 'authz_core', 'proxy', 'proxy_http', 'headers', 'rewrite', 'unique_id']));
     $conf = str_replace('127.0.0.1:8000', "127.0.0.1:$echo", Generator::apache(app(RouteMap::class), "127.0.0.1:$listen", ['shop.test']));
-    file_put_contents("$dir/httpd.conf", $load."ServerName localhost\nPidFile $dir/h.pid\nErrorLog $dir/e.log\n".$conf);
+    file_put_contents("$dir/httpd.conf", $load."ServerName localhost\nDefaultRuntimeDir $dir\nPidFile $dir/h.pid\nErrorLog $dir/e.log\n".$conf);
     $spawn = fn (array $cmd) => proc_open($cmd, [1 => ['file', "$dir/out.log", 'a'], 2 => ['file', "$dir/out.log", 'a']], $pipes);
     $procs = [$spawn([PHP_BINARY, '-S', "127.0.0.1:$echo", "$dir/echo.php"]), $spawn([$bin, '-X', '-f', "$dir/httpd.conf"])];
     $proto = fn (string $host) => @file_get_contents("http://127.0.0.1:$listen/x", false, stream_context_create(['http' => ['header' => "Host: $host", 'timeout' => 2]]));

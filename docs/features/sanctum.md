@@ -10,7 +10,23 @@ Your API clients keep their Sanctum tokens when you move a route to Rust or Go.
 
 ## Do this
 
-First: [Before you start](/quick-start#before-you-start).
+First: [Before you start](/quick-start#before-you-start). The lanes read tokens straight from the `personal_access_tokens` table, so they need `DATABASE_URL` (Rust) or an open database handle (Go).
+
+Sanctum itself must be set up in Laravel. On a new app:
+
+```bash
+php artisan install:api      # installs Sanctum and runs its migration
+```
+
+then add the `Laravel\Sanctum\HasApiTokens` trait to `App\Models\User` (the command tells you to). The `abilities:export` middleware in the sample below is not registered by default in Laravel 11 and newer: without this alias the route answers 500 `Target class [abilities] does not exist.`
+
+```php
+// bootstrap/app.php, inside ->withMiddleware(function (Middleware $middleware) { ... })
+$middleware->alias([
+    'abilities' => \Laravel\Sanctum\Http\Middleware\CheckAbilities::class,
+    'ability' => \Laravel\Sanctum\Http\Middleware\CheckForAnyAbility::class,
+]);
+```
 
 ::: code-group
 ```php [PHP]
@@ -62,17 +78,33 @@ func exportRoutes(mux *http.ServeMux, db *sql.DB) {
 
 If you set `sanctum.expiration`, set it in the lane too. It is not exported for you.
 
-## Check it works
+A Go lane gets its `*sql.DB` from your own `database/sql` driver (the library does not choose one). SQLite shown; for PostgreSQL use `pgx` and set `s.Placeholder = laneshift.PgPlaceholder`:
 
-Mint a token with the `export` ability, then call the route through the proxy:
+```go
+import (
+	"database/sql"
 
-```bash
-curl -i -H "Authorization: Bearer 7|Zk3..." http://127.0.0.1:8080/export/orders
+	_ "modernc.org/sqlite" // go get modernc.org/sqlite
+)
+
+func openDB() (*sql.DB, error) {
+	return sql.Open("sqlite", "../../database/database.sqlite") // the path is from lanes/go
+}
 ```
 
-You get `200`, and `X-Laneshift-Lane` names your lane. Without the header you get `401`. A token without `export` gets `403`.
+## Check it works
+
+Mint a token with the `export` ability (in a real app your own code does this), then call the route through the proxy:
+
+```bash
+TOKEN=$(php artisan tinker --execute="echo App\Models\User::first()->createToken('cli', ['export'])->plainTextToken;")
+curl -i -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/export/orders
+```
+
+You get `200`, and `X-Laneshift-Lane` names your lane. The body is `{"user_id":"1"}` from the Rust sample and `token 2 (cli) for App\Models\User 1` from the Go one. Without the header you get `401` and `{"message":"Unauthenticated."}`. A token without `export` gets `403` and `{"message":"Invalid ability provided."}`. A token minted by a lane (`create_token` or `CreateToken`, below) works on a Laravel `auth:sanctum` route, and the reverse.
 
 ::: warning Common mistakes
+- **`500` `Target class [abilities] does not exist.` on the PHP route** — add the middleware aliases from the start of this page.
 - **`401` with a valid token** — `tokenable_type` differs from the configured model (check `Relation::morphMap()`), or the token expired. [Limits](/reference/limits#sanctum-token-auth)
 - **Expiry is judged wrong** — lanes read timestamps in `app.timezone` from the export. Re-run `laneshift:export-config` after changing it. [Limits](/reference/limits#sanctum-token-auth)
 :::
@@ -137,12 +169,14 @@ err = s.Revoke(ctx, token.ID)                             // delete one token
 ```
 :::
 
+The owner id is an integer, UUID or ULID: Rust takes anything that implements `Display`, Go a string.
+
 Pass `None` (Go: `nil`) for abilities to get `["*"]`, and an expiry time as the last argument for `expires_at`. In Rust, `sanctum.token_prefix` in `config.json` is put in front of the token like `config('sanctum.token_prefix')`. Go has no delete-all call yet; run `DELETE` on the table yourself.
 
 ### Sessions and tokens together
 
-- **Rust**: `authenticate()` loads the session cookie first, then the bearer token, like Sanctum's guard order. `Auth::Session` can do everything; `Auth::Token` only its abilities. On anything but `GET`, `HEAD` and `OPTIONS` the session counts only with a matching `X-CSRF-TOKEN` or `X-XSRF-TOKEN` header (a `_token` form field is not read). Unlike Go and Sanctum, `Origin`/`Referer` is not checked.
-- **Go**: the session fallback is **off** until you set `s.Sessions` (a `*SessionManager`) and `s.StatefulDomains` (Sanctum's `stateful` list). Then a logged-in session counts only when `Origin`/`Referer` matches a stateful domain, and unsafe methods also need a valid CSRF token.
+- **Rust**: `authenticate()` loads the session cookie first, then the bearer token, like Sanctum's guard order. `Auth::Session` can do everything; `Auth::Token` only its abilities. On anything but `GET`, `HEAD` and `OPTIONS` the session counts only with a matching `X-CSRF-TOKEN` or `X-XSRF-TOKEN` header (a `_token` form field is not read). As on Laravel's `api` group, the cookie counts only when `Origin`/`Referer` is on the exported `session.sanctum_stateful` list (`config('sanctum.stateful')`; empty without `statefulApi()`); otherwise the bearer token decides. A config without the list, such as a hand-written one, skips this check. A token whose model is not `sanctum.user_model` is `Auth::Guest`.
+- **Go**: the session fallback is **off** until you set `s.Sessions` (a `*SessionManager`) and `s.StatefulDomains` (Sanctum's `stateful` list). Then a logged-in session counts only when `Origin`/`Referer` matches a stateful domain (and the exported `session.sanctum_stateful` list, when there is one), and unsafe methods also need a valid CSRF token.
 
 ::: warning Gotchas
 - `tokenable_type` is compared as a string. If your app uses `Relation::morphMap()`, set the alias (for example `user`) as the provider model, not the class name.

@@ -148,8 +148,11 @@ var token=''; try{
   token=sessionStorage.getItem('ls-console-token')||'';
 }catch(e){}
 var headers=token?{'Authorization':'Bearer '+token}:{};
-// a plain link can't send the header, so fetch the JSON and open it
-if(token) document.getElementById('statslink').onclick=function(e){e.preventDefault();fetch(this.href,{headers:headers}).then(function(r){return r.blob()}).then(function(b){location.href=URL.createObjectURL(b)})};
+// a plain link can't send the header, so fetch the JSON and open it. The href goes too: a middle click or
+// "open in new tab" would follow it and get a 401.
+if(token){var sl=$('statslink');sl.removeAttribute('href');sl.tabIndex=0;sl.setAttribute('role','button');sl.style.cssText='cursor:pointer;text-decoration:underline';
+  sl.onkeydown=function(e){if(e.key==='Enter')sl.click()};
+  sl.onclick=function(){fetch('/__laneshift/stats',{headers:headers}).then(function(r){return r.blob()}).then(function(b){location.href=URL.createObjectURL(b)})}}
 
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function fmt(n){return n>=1000?(n/1000).toFixed(n>=1e4?0:1)+'k':String(Math.round(n*10)/10)}

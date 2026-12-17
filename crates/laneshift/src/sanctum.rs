@@ -2,9 +2,10 @@
 //! `Authorization: Bearer <id>|<plain>` -> row `id` in `personal_access_tokens` -> `hash_equals(token, sha256(plain))`,
 //! then `expires_at` / `sanctum.expiration`. A session user (cookie) wins over a bearer token, as in Sanctum.
 //! A token only yields a user id when its `tokenable_type` is `sanctum.user_model`, and that user row must exist (as
-//! Sanctum requires) and not be soft-deleted. Not checked: other tokenable models' rows, UUID/ULID tokenable ids.
+//! Sanctum requires) and not be soft-deleted. Not checked: other tokenable models' rows.
+//! Owner ids are strings (integer, UUID or ULID), as `Session.user_id` is.
 //! Timestamps are written and compared as `app.timezone` wall clock (from the export; UTC if absent).
-use crate::{Error, Laneshift, Result, Session};
+use crate::{session::{id_placeholder, SanctumCookie}, Error, Laneshift, Result, Session};
 use http::{HeaderMap, Method};
 use sha2::{Digest, Sha256};
 use sqlx::Row;
@@ -14,10 +15,10 @@ use subtle::ConstantTimeEq;
 pub struct AccessToken {
     pub id: i64,
     pub tokenable_type: String,
-    pub tokenable_id: i64,
+    pub tokenable_id: String,
     /// `Some(tokenable_id)` only when the token belongs to the configured user model (`sanctum.user_model`);
     /// tokens issued to any other model never count as a user, so ids of different models can't be confused.
-    pub user_id: Option<i64>,
+    pub user_id: Option<String>,
     pub name: String,
     pub abilities: Vec<String>,
 }
@@ -39,10 +40,10 @@ pub enum Auth {
 }
 
 impl Auth {
-    pub fn user_id(&self) -> Option<i64> {
+    pub fn user_id(&self) -> Option<String> {
         match self {
-            Auth::Session(s) => s.user_id,
-            Auth::Token(t) => t.user_id,
+            Auth::Session(s) => s.user_id.clone(),
+            Auth::Token(t) => t.user_id.clone(),
             Auth::Guest => None,
         }
     }
@@ -93,8 +94,10 @@ pub async fn find_token(ls: &Laneshift, bearer: &str) -> Result<Option<AccessTok
         _ => "1000-01-01 00:00:00".into(), // before any real created_at: never aged out
     };
     // Expiry is evaluated by the database so no driver-specific timestamp decoding is needed.
+    // The `Any` driver cannot decode a Postgres uuid column, so there the owner id is read as text.
+    let owner = if ls.is_postgres() { "tokenable_id::text" } else { "tokenable_id" };
     let select = format!(
-        "SELECT id, tokenable_type, tokenable_id, name, token, abilities, \
+        "SELECT id, tokenable_type, {owner}, name, token, abilities, \
          CASE WHEN expires_at IS NOT NULL AND expires_at <= {} THEN 1 ELSE 0 END, \
          CASE WHEN created_at IS NOT NULL AND created_at <= {} THEN 1 ELSE 0 END FROM {}",
         ts(ls, 1), ts(ls, 2), cfg.table
@@ -106,12 +109,12 @@ pub async fn find_token(ls: &Laneshift, bearer: &str) -> Result<Option<AccessTok
             }
             let Ok(id) = id.parse::<i64>() else { return Ok(None) };
             let q = format!("{select} WHERE id = {}", ls.ph(3));
-            (sqlx::query(&q).bind(now.clone()).bind(aged).bind(id).fetch_optional(pool).await?, plain)
+            (sqlx::query(sqlx::AssertSqlSafe(q.clone())).bind(now.clone()).bind(aged).bind(id).fetch_optional(pool).await?, plain)
         }
         None if bearer.is_empty() => return Ok(None),
         None => {
             let q = format!("{select} WHERE token = {}", ls.ph(3));
-            (sqlx::query(&q).bind(now.clone()).bind(aged).bind(hash_token(bearer)).fetch_optional(pool).await?, bearer)
+            (sqlx::query(sqlx::AssertSqlSafe(q.clone())).bind(now.clone()).bind(aged).bind(hash_token(bearer)).fetch_optional(pool).await?, bearer)
         }
     };
     let Some(row) = row else { return Ok(None) };
@@ -127,32 +130,37 @@ pub async fn find_token(ls: &Laneshift, bearer: &str) -> Result<Option<AccessTok
     let abilities: Vec<String> =
         row.try_get::<Option<String>, _>(5)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
     let tokenable_type: String = row.try_get(1)?;
-    let tokenable_id = row.try_get::<i64, _>(2).or_else(|_| row.try_get::<i32, _>(2).map(i64::from))?;
+    let tokenable_id = row
+        .try_get::<String, _>(2)
+        .or_else(|_| row.try_get::<i64, _>(2).map(|i| i.to_string()))
+        .or_else(|_| row.try_get::<i32, _>(2).map(|i| i.to_string()))?;
     let mut user_id = None;
     if tokenable_type == cfg.user_model {
         if !cfg.users_table.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
             return Err(Error::Config("bad users table name".into()));
         }
-        if !user_live(ls, &cfg.users_table, tokenable_id).await? {
+        if !user_live(ls, &cfg.users_table, &tokenable_id).await? {
             return Ok(None); // Sanctum: a token whose tokenable is gone (or soft-deleted) is invalid
         }
-        user_id = Some(tokenable_id);
+        user_id = Some(tokenable_id.clone());
     }
     let token = AccessToken { id, tokenable_type, tokenable_id, user_id, name: row.try_get(3)?, abilities };
     if cfg.track_last_used_at {
-        let q = format!("UPDATE {} SET last_used_at = {} WHERE id = {}", cfg.table, ts(ls, 1), ls.ph(2));
-        sqlx::query(&q).bind(now).bind(id).execute(pool).await?;
+        // `forceFill(['last_used_at' => now()])->save()` bumps updated_at too
+        let q = format!("UPDATE {} SET last_used_at = {}, updated_at = {} WHERE id = {}", cfg.table, ts(ls, 1), ts(ls, 2), ls.ph(3));
+        sqlx::query(sqlx::AssertSqlSafe(q.clone())).bind(now.clone()).bind(now).bind(id).execute(pool).await?;
     }
     Ok(Some(token))
 }
 
 /// The user row exists and, on a soft-deleting table, `deleted_at` is null.
-async fn user_live(ls: &Laneshift, users: &str, id: i64) -> Result<bool> {
+async fn user_live(ls: &Laneshift, users: &str, id: &str) -> Result<bool> {
     let pool = ls.db().ok_or_else(|| Error::Config("database.url (or DATABASE_URL) not set".into()))?;
-    let q = |cond: &str| format!("SELECT 1 FROM {users} WHERE id = {}{cond}", ls.ph(1));
-    match sqlx::query(&q(" AND deleted_at IS NULL")).bind(id).fetch_optional(pool).await {
+    let ph = id_placeholder(ls, users, "id", 1).await?.unwrap_or_else(|| ls.ph(1));
+    let q = |cond: &str| format!("SELECT 1 FROM {users} WHERE id = {ph}{cond}");
+    match sqlx::query(sqlx::AssertSqlSafe(q(" AND deleted_at IS NULL"))).bind(id.to_string()).fetch_optional(pool).await {
         // no such column: this table does not soft delete
-        Err(sqlx::Error::Database(e)) if e.message().contains("deleted_at") => Ok(sqlx::query(&q("")).bind(id).fetch_optional(pool).await?.is_some()),
+        Err(sqlx::Error::Database(e)) if e.message().contains("deleted_at") => Ok(sqlx::query(sqlx::AssertSqlSafe(q(""))).bind(id.to_string()).fetch_optional(pool).await?.is_some()),
         r => Ok(r?.is_some()),
     }
 }
@@ -168,9 +176,10 @@ fn table(ls: &Laneshift) -> Result<&str> {
 /// `HasApiTokens::createToken`: plain text is `<prefix><40 random chars><crc32b hex>`, stored as sha256; the
 /// returned string is `<id>|<plain>`. `abilities: None` means `["*"]`.
 pub async fn create_token(
-    ls: &Laneshift, tokenable_type: &str, tokenable_id: i64, name: &str, abilities: Option<&[&str]>,
+    ls: &Laneshift, tokenable_type: &str, tokenable_id: impl std::fmt::Display, name: &str, abilities: Option<&[&str]>,
     expires_at: Option<chrono::DateTime<chrono::Utc>>,
 ) -> Result<(String, AccessToken)> {
+    let tokenable_id = tokenable_id.to_string();
     use rand::{distributions::Alphanumeric, Rng};
     let pool = ls.db().ok_or_else(|| Error::Config("database.url (or DATABASE_URL) not set".into()))?;
     let cfg = &ls.config().sanctum;
@@ -180,21 +189,22 @@ pub async fn create_token(
     let plain = format!("{}{entropy}{:08x}", cfg.token_prefix, crate::helpers::flags::crc32(entropy.as_bytes()));
     let now = stamp(ls, chrono::Utc::now())?;
     let exp = expires_at.map(|e| stamp(ls, e)).transpose()?;
+    let owner = id_placeholder(ls, table, "tokenable_id", 2).await?.unwrap_or_else(|| ls.ph(2));
     let insert = format!(
         "INSERT INTO {table} (tokenable_type, tokenable_id, name, token, abilities, expires_at, created_at, updated_at) \
          VALUES ({}, {}, {}, {}, {}, {}, {}, {})",
-        ls.ph(1), ls.ph(2), ls.ph(3), ls.ph(4), ls.ph(5), ts(ls, 6), ts(ls, 7), ts(ls, 8)
+        ls.ph(1), owner, ls.ph(3), ls.ph(4), ls.ph(5), ts(ls, 6), ts(ls, 7), ts(ls, 8)
     );
     let hashed = hash_token(&plain);
-    sqlx::query(&insert)
-        .bind(tokenable_type).bind(tokenable_id).bind(name).bind(hashed.clone())
+    sqlx::query(sqlx::AssertSqlSafe(insert.clone()))
+        .bind(tokenable_type).bind(tokenable_id.clone()).bind(name).bind(hashed.clone())
         .bind(serde_json::to_string(&abilities).unwrap()).bind(exp).bind(now.clone()).bind(now)
         .execute(pool).await?;
     // The row id: portable across sqlite/mysql/postgres (the sha256 is unique), no driver-specific insert id.
     let sel = format!("SELECT id FROM {table} WHERE token = {}", ls.ph(1));
-    let row = sqlx::query(&sel).bind(hashed).fetch_one(pool).await?;
+    let row = sqlx::query(sqlx::AssertSqlSafe(sel.clone())).bind(hashed).fetch_one(pool).await?;
     let id = row.try_get::<i64, _>(0).or_else(|_| row.try_get::<i32, _>(0).map(i64::from))?;
-    let user_id = (tokenable_type == cfg.user_model).then_some(tokenable_id);
+    let user_id = (tokenable_type == cfg.user_model).then(|| tokenable_id.clone());
     let token = AccessToken { id, tokenable_type: tokenable_type.into(), tokenable_id, user_id, name: name.into(), abilities };
     Ok((format!("{id}|{plain}"), token))
 }
@@ -203,14 +213,16 @@ pub async fn create_token(
 pub async fn revoke(ls: &Laneshift, id: i64) -> Result<bool> {
     let pool = ls.db().ok_or_else(|| Error::Config("database.url (or DATABASE_URL) not set".into()))?;
     let q = format!("DELETE FROM {} WHERE id = {}", table(ls)?, ls.ph(1));
-    Ok(sqlx::query(&q).bind(id).execute(pool).await?.rows_affected() > 0)
+    Ok(sqlx::query(sqlx::AssertSqlSafe(q.clone())).bind(id).execute(pool).await?.rows_affected() > 0)
 }
 
 /// `$user->tokens()->delete()`: every token of one owner. Returns how many were deleted.
-pub async fn revoke_all(ls: &Laneshift, tokenable_type: &str, tokenable_id: i64) -> Result<u64> {
+pub async fn revoke_all(ls: &Laneshift, tokenable_type: &str, tokenable_id: impl std::fmt::Display) -> Result<u64> {
     let pool = ls.db().ok_or_else(|| Error::Config("database.url (or DATABASE_URL) not set".into()))?;
-    let q = format!("DELETE FROM {} WHERE tokenable_type = {} AND tokenable_id = {}", table(ls)?, ls.ph(1), ls.ph(2));
-    Ok(sqlx::query(&q).bind(tokenable_type).bind(tokenable_id).execute(pool).await?.rows_affected())
+    let table = table(ls)?;
+    let owner = id_placeholder(ls, table, "tokenable_id", 2).await?.unwrap_or_else(|| ls.ph(2));
+    let q = format!("DELETE FROM {table} WHERE tokenable_type = {} AND tokenable_id = {owner}", ls.ph(1));
+    Ok(sqlx::query(sqlx::AssertSqlSafe(q.clone())).bind(tokenable_type).bind(tokenable_id.to_string()).execute(pool).await?.rows_affected())
 }
 
 /// Sanctum guard: session cookie first, then bearer token. As with `VerifyCsrfToken`, the cookie counts on an unsafe
@@ -219,10 +231,16 @@ pub async fn authenticate(ls: &Laneshift, method: &Method, headers: &HeaderMap) 
     let session = Session::load(ls, headers).await?;
     let reading = matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS);
     if session.user_id.is_some() && (reading || crate::verify_csrf(ls, headers, None, &session)) {
-        return Ok(Auth::Session(session));
+        match crate::session::sanctum_cookie(ls, headers, &session).await? {
+            SanctumCookie::Counts => return Ok(Auth::Session(session)),
+            // no bearer fallback after a changed password, as the middleware throws
+            SanctumCookie::Stale => return Ok(Auth::Guest),
+            SanctumCookie::Ignored => {}
+        }
     }
     if let Some(b) = bearer_token(headers) {
-        if let Some(t) = find_token(ls, &b).await? {
+        // `supportsTokens`: a token of another model signs nobody in
+        if let Some(t) = find_token(ls, &b).await?.filter(|t| t.user_id.is_some()) {
             return Ok(Auth::Token(t));
         }
     }

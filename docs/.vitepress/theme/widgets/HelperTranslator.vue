@@ -8,7 +8,7 @@ import { copy } from './kit/util'
 const TASKS: Record<string, { label: string; hint: string; php: string; rust: string; go: string }> = {
   session: { label: 'session user id', hint: 'Read the logged-in user from the shared Laravel session',
     php: `$id = auth()->id();   // or $request->user()?->id`,
-    rust: `let session = Session::load(&ls, req.headers()).await?;\nlet user_id: Option<i64> = session.user_id;   // None = guest`,
+    rust: `let session = Session::load(&ls, req.headers()).await?;\nlet user_id: Option<String> = session.user_id;   // None = guest`,
     go: `s, err := sessions.Load(r)\nif err != nil || !s.Authenticated() { http.Error(w, "unauthorized", 401); return }\nid, _ := s.UserIDInt()` },
   csrf: { label: 'csrf check', hint: 'X-CSRF-TOKEN / X-XSRF-TOKEN / _token against session _token',
     php: `// VerifyCsrfToken middleware does this for web routes.\nabort_unless(hash_equals(session()->token(), (string) $request->header('X-CSRF-TOKEN')), 419);`,

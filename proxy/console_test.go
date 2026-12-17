@@ -15,11 +15,11 @@ import (
 func TestConsoleLoopbackRefusedBehindForwardingProxy(t *testing.T) {
 	r := httptest.NewRequest("GET", "/__laneshift/stats", nil)
 	r.RemoteAddr, r.Host = "127.0.0.1:5555", "localhost:8080"
-	if !consoleAllowed("", r) {
-		t.Fatal("plain loopback must be allowed")
+	if !consoleAllowed("", true, r) {
+		t.Fatal("plain loopback must be allowed with the opt-in")
 	}
 	r.Header.Set("X-Forwarded-For", "203.0.113.9")
-	if consoleAllowed("", r) {
+	if consoleAllowed("", true, r) {
 		t.Error("loopback behind a forwarding proxy must need a token")
 	}
 }
@@ -35,7 +35,7 @@ func consoleFixture(t *testing.T, token string) (string, *Proxy) {
 		fmt.Fprint(w, "ok")
 	})
 	t.Cleanup(l.Close)
-	srv, p := newProxyServer(t, `{"path":"/api/*","lane":"go"},{"path":"/boom","lane":"go"}`, map[string]string{"go": l.URL}, "", func(p *Proxy) { p.ConsoleToken = token })
+	srv, p := newProxyServer(t, `{"path":"/api/*","lane":"go"},{"path":"/boom","lane":"go"}`, map[string]string{"go": l.URL}, "", func(p *Proxy) { p.ConsoleToken, p.ConsoleLocal = token, true })
 	return srv.URL, p
 }
 
@@ -104,7 +104,8 @@ func TestConsoleTokenMode(t *testing.T) {
 	if r, _ := get(t, u+"/__laneshift/stats", "Authorization", "Bearer s3cret"); r.StatusCode != 200 {
 		t.Errorf("bearer = %d", r.StatusCode)
 	}
-	if r, _ := get(t, u+"/__laneshift/console?token=s3cret"); r.StatusCode != 200 {
+	// with a token the page must leave no link to the stats: a new tab cannot send the header
+	if r, page := get(t, u+"/__laneshift/console?token=s3cret"); r.StatusCode != 200 || !strings.Contains(page, "removeAttribute('href')") {
 		t.Errorf("page ?token = %d", r.StatusCode)
 	}
 	if r, _ := get(t, u+"/__laneshift/stats?token=s3cret"); r.StatusCode != 401 {

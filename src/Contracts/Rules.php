@@ -9,6 +9,18 @@ final class Rules
 
     private const TYPES = ['string', 'integer', 'numeric', 'boolean', 'array', 'email', 'url', 'uuid', 'alpha', 'alpha_num', 'alpha_dash', 'date', 'in', 'digits', 'size'];
 
+    /** Every rule the Go and Rust validators know (`KNOWN` in validation.rs); a lane panics on any other. */
+    private const KNOWN = ['required', 'nullable', 'sometimes', 'bail', 'present', 'filled', 'string', 'integer', 'numeric', 'boolean', 'array', 'email', 'url', 'uuid', 'alpha', 'alpha_num', 'alpha_dash', 'date',
+        'min', 'max', 'size', 'between', 'in', 'not_in', 'regex', 'not_regex', 'confirmed', 'same', 'different', 'accepted', 'declined', 'digits', 'digits_between', 'exists', 'unique'];
+
+    /** @return list<string> rule names in the string that the lanes would not understand */
+    public static function unknown(string $rules): array
+    {
+        $names = array_map(fn ($r) => strtolower(trim(explode(':', $r, 2)[0])), explode('|', $rules));
+
+        return array_values(array_diff(array_filter($names, 'strlen'), self::KNOWN));
+    }
+
     /** The rule string for one field, without nesting. */
     public static function own(array $f, ?string $explicit): string
     {

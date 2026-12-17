@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -84,35 +84,69 @@ func (s *Signed) MakeRelative(rawURL string, expiresAt time.Time) string {
 	return s.make(rawURL, expiresAt, true)
 }
 
-type qparam struct{ k, v string }
-
 func (s *Signed) make(rawURL string, expiresAt time.Time, relative bool) string {
-	if i := strings.IndexByte(rawURL, '#'); i >= 0 {
-		rawURL = rawURL[:i]
-	}
+	rawURL, _, _ = strings.Cut(rawURL, "#")
 	base, query, _ := strings.Cut(rawURL, "?")
-	var params []qparam
-	for _, part := range strings.Split(query, "&") {
-		if part == "" {
-			continue
-		}
-		k, v, _ := strings.Cut(part, "=")
-		uk, _ := url.QueryUnescape(k)
-		uv, _ := url.QueryUnescape(v)
-		if uk == "signature" || uk == "expires" {
-			continue
-		}
-		params = append(params, qparam{uk, uv})
-	}
+	params := parseStr(query)
+	params.del("signature")
+	params.del("expires")
 	if !expiresAt.IsZero() {
-		params = append(params, qparam{"expires", strconv.FormatInt(expiresAt.Unix(), 10)})
+		params.set("expires", strconv.FormatInt(expiresAt.Unix(), 10))
 	}
-	sort.SliceStable(params, func(i, j int) bool { return params[i].k < params[j].k })
-	if relative {
-		base = pathOf(base)
+	slices.SortStableFunc(params.keys, phpKeyCompare)
+	root, path := "", base
+	if i := strings.Index(base, "://"); i >= 0 {
+		end := len(base)
+		if j := strings.IndexByte(base[i+3:], '/'); j >= 0 {
+			end = i + 3 + j
+		}
+		root, path = base[:end], base[end:]
 	}
-	sig := signHex(s.keys[0], joinQuery(base, params))
-	return joinQuery(base, append(params, qparam{"signature", sig}))
+	path = encodeRoutePath(path) // trimmed of slashes, as route() and verification do
+	switch {
+	case relative:
+		base = "/" + path
+	case path == "":
+		base = root
+	default:
+		base = root + "/" + path
+	}
+	sig := signHex(s.keys[0], base+routeQuery(params, ""))
+	return base + routeQuery(params, sig)
+}
+
+// requestRoot lowercases scheme and host and drops the scheme's default port, as Symfony's
+// getSchemeAndHttpHost does.
+func requestRoot(base string) string {
+	scheme, rest, ok := strings.Cut(base, "://")
+	if !ok {
+		return base
+	}
+	host, path := rest, ""
+	if i := strings.IndexByte(rest, '/'); i >= 0 {
+		host, path = rest[:i], rest[i:]
+	}
+	scheme, host = strings.ToLower(scheme), strings.ToLower(host)
+	switch scheme {
+	case "http":
+		host = strings.TrimSuffix(host, ":80")
+	case "https":
+		host = strings.TrimSuffix(host, ":443")
+	}
+	return scheme + "://" + host + path
+}
+
+// phpExpired is Laravel's `$expires && now > $expires`: PHP compares a numeric string as a
+// number and any other string as text.
+func phpExpired(expires string, now int64) bool {
+	if expires == "" || expires == "0" {
+		return false
+	}
+	if phpNumericRe.MatchString(expires) {
+		n, _ := strconv.ParseFloat(strings.Trim(expires, " \t\n\r\x0B\x0C"), 64)
+		return float64(now) > n
+	}
+	return strconv.FormatInt(now, 10) > expires
 }
 
 // pathOf drops scheme and host from an absolute URL.
@@ -125,22 +159,6 @@ func pathOf(u string) string {
 		return "/"
 	}
 	return u
-}
-
-func joinQuery(base string, params []qparam) string {
-	var b strings.Builder
-	b.WriteString(base)
-	for i, p := range params {
-		if i == 0 {
-			b.WriteByte('?')
-		} else {
-			b.WriteByte('&')
-		}
-		b.WriteString(phpRawURLEncode(p.k))
-		b.WriteByte('=')
-		b.WriteString(phpRawURLEncode(p.v))
-	}
-	return b.String()
 }
 
 // phpRawURLEncode is PHP's rawurlencode (what Arr::query / http_build_query RFC3986 emits).
@@ -179,19 +197,24 @@ func (s *Signed) verify(requestURL string, ignore []string, relative bool) error
 	base, query, _ := strings.Cut(requestURL, "?")
 	var kept []string
 	signature, hasSig := "", false
-	expires := ""
+	expires, expiresArray := "", false
 	for _, part := range strings.Split(query, "&") {
 		name, val, _ := strings.Cut(part, "=")
 		uname, _ := url.QueryUnescape(name)
-		if uname == "signature" {
-			signature, _ = url.QueryUnescape(val) // PHP: the last duplicate wins
+		// PHP reads the value by its decoded name (the last duplicate wins), but leaves only the
+		// literally spelled "signature" out of the signed text.
+		switch {
+		case uname == "signature":
+			signature, _ = url.QueryUnescape(val)
 			hasSig = true
-			continue
-		}
-		if uname == "expires" {
+		case strings.HasPrefix(uname, "signature["):
+			hasSig = false // an array is not a signature
+		case uname == "expires":
 			expires, _ = url.QueryUnescape(val)
+		case strings.HasPrefix(uname, "expires["):
+			expiresArray = true
 		}
-		if containsStr(ignore, name) {
+		if name == "signature" || containsStr(ignore, name) {
 			continue
 		}
 		kept = append(kept, part)
@@ -200,9 +223,14 @@ func (s *Signed) verify(requestURL string, ignore []string, relative bool) error
 		return SignedInvalid
 	}
 	if relative {
-		base = pathOf(base)
+		// '/'.$request->path(): the root path is "/", so Laravel ends up with "//" there
+		path := strings.Trim(pathOf(base), "/")
+		if path == "" {
+			path = "/"
+		}
+		base = "/" + path
 	} else {
-		base = strings.TrimRight(base, "/")
+		base = strings.TrimRight(requestRoot(base), "/")
 		if !strings.Contains(base, "://") {
 			return SignedInvalid
 		}
@@ -217,11 +245,11 @@ func (s *Signed) verify(requestURL string, ignore []string, relative bool) error
 	if !ok {
 		return SignedInvalid
 	}
-	if expires != "" && expires != "0" {
-		// PHP: `time() > $expires`; a non-numeric value never counts as expired.
-		if n, err := strconv.ParseInt(expires, 10, 64); err == nil && s.now().Unix() > n {
-			return SignedExpired
-		}
+	if expiresArray {
+		return SignedInvalid
+	}
+	if phpExpired(expires, s.now().Unix()) {
+		return SignedExpired
 	}
 	return nil
 }

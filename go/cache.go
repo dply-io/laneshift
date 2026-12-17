@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -38,21 +39,26 @@ func NewCacheFromConfig(rdb redis.Cmdable, cfg *Config) *Cache {
 	return c
 }
 
+// isNumeric is PHP's is_numeric && is_finite on a string: what Laravel stores unserialized.
 func isNumeric(s string) bool {
-	if s == "" {
+	// A serialized value (`s:1:..`, `N;`) is no number: say so without the regexp, every one read from the cache
+	// gets here.
+	if len(s) > 1 && (s[1] == ':' || s[1] == ';') || !phpNumericRe.MatchString(s) {
 		return false
 	}
-	_, err := strconv.ParseFloat(s, 64)
-	return err == nil && s[0] != '+' && !(len(s) > 1 && (s[len(s)-1] == '.'))
+	f, err := strconv.ParseFloat(strings.Trim(s, " \t\n\r\x0B\x0C"), 64)
+	return err == nil && !math.IsInf(f, 0)
 }
 
 func encodeCacheValue(v any) (any, error) {
 	switch x := v.(type) {
 	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
 		return fmt.Sprint(x), nil
+	case float32:
+		return encodeCacheValue(float64(x))
 	case float64:
 		if !math.IsInf(x, 0) && !math.IsNaN(x) {
-			return strconv.FormatFloat(x, 'f', -1, 64), nil
+			return phpFloat(x), nil // PHP's (string) cast, precision 14
 		}
 	case string:
 		if isNumeric(x) { // PHP is_numeric() strings are stored raw as well
@@ -64,12 +70,15 @@ func encodeCacheValue(v any) (any, error) {
 }
 
 func decodeCacheValue(s string) (any, error) {
+	// PHP reads a raw number back as the string; give a number only when it says the same thing.
 	if isNumeric(s) {
-		if i, err := strconv.ParseInt(s, 10, 64); err == nil {
+		if i, err := strconv.ParseInt(s, 10, 64); err == nil && strconv.FormatInt(i, 10) == s {
 			return i, nil
 		}
-		f, _ := strconv.ParseFloat(s, 64)
-		return f, nil
+		if f, err := strconv.ParseFloat(s, 64); err == nil && strings.Contains(s, ".") && !strings.Contains(s, "E") && phpFloat(f) == s {
+			return f, nil
+		}
+		return s, nil
 	}
 	return PHPUnserialize([]byte(s))
 }
@@ -88,30 +97,39 @@ func (c *Cache) Get(ctx context.Context, key string) (v any, ok bool, err error)
 	return v, err == nil, err
 }
 
-// Put stores a value. ttl <= 0 stores it forever (Cache::forever).
+// Put stores a value for ttl. As in Laravel, ttl <= 0 removes the key; use Forever to keep it.
 func (c *Cache) Put(ctx context.Context, key string, value any, ttl time.Duration) error {
+	if ttl <= 0 {
+		return c.rdb.Del(ctx, c.Prefix+key).Err()
+	}
 	enc, err := encodeCacheValue(value)
 	if err != nil {
 		return err
-	}
-	if ttl <= 0 {
-		return c.rdb.Set(ctx, c.Prefix+key, enc, 0).Err()
 	}
 	secs := int64(math.Max(1, math.Floor(ttl.Seconds())))
 	return c.rdb.SetEx(ctx, c.Prefix+key, enc, time.Duration(secs)*time.Second).Err()
 }
 
+// Forever stores a value without expiry (Cache::forever).
+func (c *Cache) Forever(ctx context.Context, key string, value any) error {
+	enc, err := encodeCacheValue(value)
+	if err != nil {
+		return err
+	}
+	return c.rdb.Set(ctx, c.Prefix+key, enc, 0).Err()
+}
+
 // Add stores a value only if the key does not exist (Cache::add) and reports
-// whether it was stored. ttl <= 0 stores it forever.
+// whether it was stored. As in Laravel, ttl <= 0 stores nothing.
 func (c *Cache) Add(ctx context.Context, key string, value any, ttl time.Duration) (bool, error) {
+	if ttl <= 0 {
+		return false, nil
+	}
 	enc, err := encodeCacheValue(value)
 	if err != nil {
 		return false, err
 	}
-	var d time.Duration
-	if ttl > 0 {
-		d = time.Duration(math.Max(1, math.Floor(ttl.Seconds()))) * time.Second
-	}
+	d := time.Duration(math.Max(1, math.Floor(ttl.Seconds()))) * time.Second
 	return c.rdb.SetNX(ctx, c.Prefix+key, enc, d).Result()
 }
 

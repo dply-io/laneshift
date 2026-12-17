@@ -24,7 +24,18 @@ docker compose -f docker-compose.laneshift.yml up --build
 ```
 :::
 
-Run `composer install` on your machine first.
+Run `composer install` on your machine first (the PHP container bind-mounts your app, `vendor/` included), and have Docker running. The route map needs the lanes you use, with projects at `lanes/<kind>` (or the `cwd` in `dev.lanes`). Then `laneshift:compose` prints:
+
+```text
+wrote docker/php.Dockerfile
+wrote docker/proxy.Dockerfile
+wrote docker/rust.Dockerfile
+wrote docker/go.Dockerfile
+wrote docker-compose.laneshift.yml
+Next: `docker compose -f docker-compose.laneshift.yml up --build` then open http://localhost:8080
+```
+
+Run it again and every file prints `skip docker/php.Dockerfile (exists, use --force)`: nothing is overwritten. `docker compose -f docker-compose.laneshift.yml config -q` accepts the generated file. The first `up --build` downloads the PHP, Rust and Go images and compiles both lanes, so it takes a few minutes.
 
 ## Check it works
 
@@ -43,6 +54,8 @@ Content-Type: application/json
 
 ::: warning Common mistakes
 - **A lane cannot reach the database** — only SQLite inside the app is wired up. For MySQL or Postgres, put a `DATABASE_URL` the containers can reach in `.env`.
+- **Port 8080 is taken** — Docker refuses to publish it. Run with `LANESHIFT_PORT=8090 docker compose -f docker-compose.laneshift.yml up --build`, then open that port.
+- **`vendor/dply-io/laneshift` is a symlink** (a Composer `path` repository) — the link points outside the app folder, which the container cannot see. Install the package from Packagist for the Docker stack.
 - **Your edits to the compose files are gone** — existing files are kept without `--force`, so a re-run does not overwrite them.
 :::
 
@@ -73,7 +86,7 @@ Services:
 |---|---|
 | `redis` | `redis:7-alpine`. |
 | `php` | `php:8.4-cli` with the `redis`, `pdo_mysql`, `pdo_pgsql`, `bcmath`, `zip`, `pcntl` extensions. Bind-mounts the app, runs `laneshift:export-config`, then `artisan serve --no-reload` on `:8000` (without the flag, a `.env` file makes `artisan serve` drop the container's `REDIS_HOST`). Run `composer install` on the host first. |
-| `rust`, `go` | Multi-stage builds of your lane projects. Each gets `PORT`, `LANESHIFT_CONFIG`, `LANESHIFT_DOWN_FILE`, `REDIS_URL`, `HOST=0.0.0.0`, `APP_KEY`, `DATABASE_URL` and a **read-only** mount of `./storage`. They start once `php` is healthy, so `config.json` is there when they read it. |
+| `rust`, `go` | Multi-stage builds of your lane projects. Each gets `PORT`, `LANESHIFT_CONFIG`, `LANESHIFT_DOWN_FILE`, `REDIS_URL`, `HOST=0.0.0.0`, `APP_KEY`, `DATABASE_URL`, `LANESHIFT_TRUSTED_PROXIES=*` and a **read-only** mount of `./storage`. They start once `php` is healthy, so `config.json` is there when they read it. |
 | `proxy` | Builds `laneshift-proxy` from `./proxy` if the directory exists, otherwise `go install`s `github.com/dply-io/laneshift/proxy` at the installed package version (`latest` for a dev install). Gets `REDIS_URL` and publishes `127.0.0.1:8080`; set `LANESHIFT_PORT` to move it. |
 | `reverb` | Only with `laravel/reverb` installed: `reverb:start`, published on `127.0.0.1:8081` (`LANESHIFT_REVERB_PORT`). Build the front end with `VITE_REVERB_PORT=8081`. |
 

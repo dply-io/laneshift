@@ -115,20 +115,24 @@ pub fn bypass_cookie_valid(cookie: &str, secret: &str, now: i64) -> bool {
 
 /// `Str::is`: `*` matches any run of characters.
 fn glob(pat: &str, path: &str) -> bool {
-    fn m(p: &[u8], t: &[u8]) -> bool {
-        match p.split_first() {
-            None => t.is_empty(),
-            Some((b'*', rest)) => (0..=t.len()).any(|i| m(rest, &t[i..])),
-            Some((c, rest)) => t.first() == Some(c) && m(rest, &t[1..]),
-        }
+    str_is(if pat == "/" { pat } else { pat.trim_matches('/') }.as_bytes(), path.as_bytes())
+}
+
+pub(crate) fn str_is(p: &[u8], t: &[u8]) -> bool {
+    match p.split_first() {
+        None => t.is_empty(),
+        Some((b'*', rest)) => (0..=t.len()).any(|i| str_is(rest, &t[i..])),
+        Some((c, rest)) => t.first() == Some(c) && str_is(rest, &t[1..]),
     }
-    m(if pat == "/" { pat } else { pat.trim_matches('/') }.as_bytes(), path.as_bytes())
 }
 
 /// Laravel's decision for a request. `path` is `Request::path()`: no leading slash, `/` for the root.
 pub fn decide(down: &Down, path: &str, headers: &HeaderMap, now: i64) -> Decision {
     let path = if path == "/" { path } else { path.trim_matches('/') };
-    if ALWAYS.contains(&path) || down.except.iter().any(|e| glob(e, path)) {
+    // axum routes on the raw path: one with dot segments or an encoded slash never rides on an exclusion
+    let raw = path.to_ascii_lowercase().replace("%2e", ".");
+    let clean = !raw.contains("%2f") && !raw.contains("%5c") && !raw.split('/').any(|s| s == "." || s == "..");
+    if clean && (ALWAYS.contains(&path) || down.except.iter().any(|e| glob(e, path))) {
         return Decision::Pass;
     }
     if let Some(secret) = &down.secret {

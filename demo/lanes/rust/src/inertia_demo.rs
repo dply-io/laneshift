@@ -56,7 +56,7 @@ async fn items(s: &AppState) -> Vec<J> {
 }
 
 async fn auth_user(s: &AppState, session: &Session) -> J {
-    let Some(id) = session.user_id else { return J::Null };
+    let Some(id) = &session.user_id else { return J::Null };
     let row: Option<(i64, String, String)> = sqlx::query_as("SELECT id, name, email FROM users WHERE id = ?").bind(id).fetch_optional(&s.pool).await.ok().flatten();
     row.map(|(id, name, email)| json!({"id": id, "name": name, "email": email})).unwrap_or(J::Null)
 }

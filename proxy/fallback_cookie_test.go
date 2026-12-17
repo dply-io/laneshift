@@ -27,7 +27,7 @@ func TestFallbackCookiePerVisitor(t *testing.T) {
 		resp.Body.Close()
 		return resp.Header.Get("X-Laneshift-Lane"), resp.Header
 	}
-	on, _ := newProxyServer(t, route, lanes, `,"fallback_cookie":"lsl"`, nil)
+	on, _ := newProxyServer(t, route, lanes, `,"fallback_cookie":"lsl"`, func(p *Proxy) { p.ConsoleLocal = true })
 	if l, h := get(on.URL, "/x", "rust"); l != "rust" || !strings.Contains(strings.Join(h.Values("Server-Timing"), ","), `lane;desc="rust"`) {
 		t.Fatalf("cookie picks the lane: %q %v", l, h)
 	}

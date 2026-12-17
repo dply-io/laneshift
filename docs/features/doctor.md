@@ -48,20 +48,37 @@ mux.HandleFunc("/__laneshift/health", func(w http.ResponseWriter, r *http.Reques
 
 Doctor: a healthy setup ends with `All good`. Stop a lane and run it again: that lane gets a `✘` and the command exits non-zero.
 
-You should see:
+Start `laneshift:dev` first: doctor asks each lane for its health, and does not start them. On a new Laravel app (session driver `database`) you should see:
 
 ```text
 ✔ config valid
 ✔ APP_KEY present
-✔ session driver 'redis' supported
+✔ session driver 'database' supported
 ✔ table failed_jobs
 ✔ table migrations
-✔ contracts generated files in sync
+✔ table jobs
+✔ table sessions
 ✔ lane rust health (http://127.0.0.1:7001)
 ✔ lane go health (http://127.0.0.1:7002)
-✔ Livewire routes stay on php (5 pinned)
 ✔ exported config.json in sync
 All good
+```
+
+With the `redis` driver the session line names it and the `jobs` and `sessions` tables are not checked. An app with contracts or Livewire prints one more line for each. If you wrote proxy rules with `laneshift:proxy --write`, a `nginx rules in sync` (or `caddy`, `traefik`, `apache`) line is added.
+
+A failing run, with the Rust lane stopped, a route edited after the last export, and an old nginx file:
+
+```text
+✘ lane rust health (http://127.0.0.1:7001) — unreachable: cURL error 7: Failed to connect to 127.0.0.1:7001 after 0 ms: Could not connect to server (see https://curl.se/libcurl/c/libcurl-errors.html) for http://127.0.0.1:7001/__laneshift/health
+✘ exported config.json in sync — stale or missing; run `php artisan laneshift:export-config`
+✘ nginx rules in sync — /path/to/app/storage/laneshift/proxy/laneshift.nginx.conf is stale; run `php artisan laneshift:proxy nginx --write`
+3 check(s) failed
+```
+
+A bad route map fails the first line, with the reason:
+
+```text
+✘ config valid — routes.2.path: {id} is Laravel route syntax and matches literally here; use * instead; routes.2.lane: 'node' is not a configured lane
 ```
 
 Health:
@@ -107,7 +124,7 @@ Start with `php artisan laneshift:doctor`.
 | `401` from a lane with a valid token | `tokenable_type` differs from the configured provider model (check `Relation::morphMap()`), the token expired, or the timezone is not UTC. See [Sanctum](/features/sanctum). |
 | `429` from `X-Served-By: proxy` | The edge `rate_limit` in the route map tripped. Raise it, or `redis-cli DEL` the `<prefix><hash>` key. |
 | Edge and PHP limits do not share a counter | The proxy joins the Redis prefix and the cache prefix: `--cache-prefix` must be Laravel's `cache.prefix` alone, and a `REDIS_PREFIX` override must match Laravel's. See [rate limiting](/features/rate-limit). |
-| A lane flag never turns on | The flag store is not Redis, the prefix differs, or `export-config` has not run since the Redis connections changed. See [flags](/features/flags-maintenance). |
+| A lane flag never turns on | The prefix differs, or `export-config` has not run since the Redis connections changed. See [flags](/features/flags-maintenance). |
 | Lane answers while `php artisan down` | The lane has no maintenance middleware, or its down-file path is wrong (`LANESHIFT_DOWN_FILE`). |
 | `503` on health during `down` (Go) | Add `/__laneshift/*` to `Maintenance.Except`. |
 | SSE arrives in one burst | Something in front of the proxy buffers it, or PHP is not flushing (`ob_flush(); flush();`). See [streaming](/features/streaming). |
@@ -124,6 +141,8 @@ Start with `php artisan laneshift:doctor`.
 4. columns of `failed_jobs`, `jobs`, `sessions`, `migrations`
 5. every lane URL answers `GET /__laneshift/health` with `{"ok":true,"lane":"…"}`
 6. generated proxy rules match the route map
+
+It also prints a warning (not a failure) `cache store is not Redis` when `CACHE_STORE` is not `redis`: flags, canary, the live fallback and the response cache cannot reach the lanes then.
 
 The exit code is non-zero if any check fails, so it works in CI and deploy scripts:
 

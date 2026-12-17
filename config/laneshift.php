@@ -1,6 +1,9 @@
 <?php
 
 return [
+    // `'read_only_session' => true` on a lane: the proxy drops the session and XSRF-TOKEN cookies that lane sets.
+    // For a lane that must never change PHP's sessions; leave it off for lanes that write them (login, logout).
+    // The generated nginx, Apache, Caddy and Traefik rules drop every cookie of such a lane.
     'lanes' => [
         'rust' => ['url' => env('LANESHIFT_RUST_URL', 'http://127.0.0.1:7001')],
         'go' => ['url' => env('LANESHIFT_GO_URL', 'http://127.0.0.1:7002')],
@@ -60,13 +63,13 @@ return [
     // Feature flags shared with the lanes live in this Laravel cache store (null = default); must be Redis for lanes to see them.
     'flags' => ['store' => env('LANESHIFT_FLAGS_STORE')],
 
-    // Proxy console. `token` is exported for the proxy and used by laneshift:top; null = loopback only.
+    // Proxy console. `token` is exported for the proxy and used by laneshift:top; null = closed, except local requests under laneshift:dev.
     'console' => ['token' => env('LANESHIFT_CONSOLE_TOKEN')],
 
     // Middleware your lane code does itself (class names, with or without :params); laneshift:middleware stops warning.
     'middleware_handled' => [],
 
-    // laneshift:suggest skips routes whose path (no leading /) matches any of these regexes.
+    // laneshift:suggest skips routes whose path (no leading /) matches any of these regexes, such as '#^admin/#'.
     'suggest' => ['ignore' => []],
 
     'models' => [

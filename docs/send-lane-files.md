@@ -2,13 +2,26 @@
 
 The whole file behind the snippets in [Send work](/send-work) and [Jobs, events, cache](/send-jobs), for the side you pick: Laravel's routes, the Rust lane or the Go lane. Do the [set-up](/send-work#set-up) first, save the file, then start `php artisan laneshift:dev` again, and `php artisan queue:work` in a second terminal.
 
+What these samples cannot do: [Limits](/reference/limits#send-work). Every route has the prefix of its side (`/php/...`, `/rust/...`, `/go/...`), so the two route rules from the set-up send each one to the right place. Then follow [Check it works](/send-work#check-it-works).
+
+Jobs sent to PHP need a listener. Add it to `boot()` in `app/Providers/AppServiceProvider.php` (with `use Illuminate\Support\Facades\Event;`), then run `php artisan queue:restart` so a running worker sees it:
+
+```php
+Event::listen('lane-job.ping', fn (array $data) => logger('php ran ping', $data));
+```
+
 ::: code-group
 
 ```php [PHP routes]
 // routes/web.php (add to the end)
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Cache, Http};
+use Illuminate\Support\Facades\{Auth, Cache, Http};
 
+// a throwaway login for the checks: needs a user (php artisan tinker --execute="App\Models\User::factory()->create();")
+Route::get('/php/login', function () {
+    Auth::loginUsingId(1);
+    return "logged in\n";
+});
 Route::get('/php/call', fn (Request $request) => Http::withHeaders(['Cookie' => $request->header('Cookie', '')])
     ->get('http://127.0.0.1:8080/go/whoami')->body());
 Route::get('/php/jobs', function () {
@@ -19,6 +32,7 @@ Route::get('/php/jobs', function () {
 });
 Route::get('/php/cache-put', function () {
     Cache::put('from-php', 'hello from php', 600);
+    Cache::put('number', 42, 600);
     return "ok\n";
 });
 Route::get('/php/cache-get', fn () => [Cache::get('from-rust'), Cache::get('from-go')]);
@@ -67,14 +81,18 @@ async fn cache_get(State(ls): State<Laneshift>) -> String {
     let cache = ls.cache().expect("cache");
     let mut out = String::new();
     for key in ["from-php", "from-go", "from-rust", "number"] {
-        out += &format!("{key}: {:?}\n", cache.get(key).await.expect("get"));
+        // a Value prints as JSON; a missing key is None
+        let value = cache.get(key).await.expect("get").map(|v| v.to_json().to_string());
+        out += &format!("{key}: {}\n", value.unwrap_or_else(|| "none".into()));
     }
     out
 }
 
 async fn broadcast(State(ls): State<Laneshift>) -> String {
-    ls.broadcast().event(&["orders"], "shipped", &json!({"from": "rust"}), None).await.expect("broadcast");
-    "sent\n".into()
+    match ls.broadcast().event(&["orders"], "shipped", &json!({"from": "rust"}), None).await {
+        Ok(_) => "sent\n".into(),
+        Err(e) => format!("broadcast failed: {e}\n"), // no Reverb keys yet, or Reverb is not running
+    }
 }
 
 #[tokio::main]
@@ -188,7 +206,14 @@ func main() {
 		}
 	})
 	mux.HandleFunc("GET /go/broadcast", func(w http.ResponseWriter, r *http.Request) {
-		must(events.Event(r.Context(), []string{"orders"}, "shipped", map[string]any{"from": "go"}, ""))
+		if events == nil { // NewBroadcast failed at start: see "Event" on the jobs page
+			http.Error(w, "broadcast is not set up", http.StatusServiceUnavailable)
+			return
+		}
+		if err := events.Event(r.Context(), []string{"orders"}, "shipped", map[string]any{"from": "go"}, ""); err != nil {
+			http.Error(w, "broadcast failed: "+err.Error(), http.StatusBadGateway)
+			return
+		}
 		fmt.Fprintln(w, "sent")
 	})
 

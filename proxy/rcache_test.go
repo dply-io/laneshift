@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -323,6 +325,39 @@ func TestCacheTagsHeaderStrippedOnEveryRoute(t *testing.T) {
 	}
 }
 
+// While the app is down the lane answers (503, the secret cookie, `except`), never the cache.
+func TestCacheStepsAsideDuringMaintenance(t *testing.T) {
+	var down atomic.Bool
+	env := cacheFixture(t, `{"ttl":30}`, func(env *cacheEnv, w http.ResponseWriter, r *http.Request) {
+		if down.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		fmt.Fprint(w, "ok")
+	})
+	file := filepath.Join(t.TempDir(), "down")
+	env.p.DownFile = file
+	get(t, env.url+"/products")
+	env.waitStored(t, 1)
+	ctx := context.Background()
+	for name, set := range map[string][2]func(){
+		"file driver": {func() { os.WriteFile(file, []byte("{}"), 0o600) }, func() { os.Remove(file) }},
+		"cache driver": {func() { env.rdb.Do(ctx, "SET", "rc_illuminate:foundation:down", "a:0:{}") },
+			func() { env.rdb.Do(ctx, "DEL", "rc_illuminate:foundation:down") }},
+	} {
+		down.Store(true)
+		set[0]()
+		if r, _ := get(t, env.url+"/products"); r.StatusCode != 503 || r.Header.Get("X-Laneshift-Cache") != "" {
+			t.Errorf("%s: down got %d cache=%q", name, r.StatusCode, r.Header.Get("X-Laneshift-Cache"))
+		}
+		set[1]()
+		down.Store(false)
+		if r, _ := get(t, env.url+"/products"); r.Header.Get("X-Laneshift-Cache") != "HIT" {
+			t.Errorf("%s: up again got cache=%q", name, r.Header.Get("X-Laneshift-Cache"))
+		}
+	}
+}
+
 func TestCacheConfigValidation(t *testing.T) {
 	for _, c := range []string{`{"ttl":0}`, `{"ttl":10,"stale":-1}`} {
 		if _, err := ParseConfig([]byte(`{"lanes":{"go":{"url":"http://127.0.0.1:1"}},"routes":[{"path":"/x*","lane":"go","cache":`+c+`}]}`), "http://127.0.0.1:1"); err == nil {
@@ -390,8 +425,8 @@ func TestCacheBypassesSessionCookiesAndUpstreamVary(t *testing.T) {
 	if r.Header.Get("X-Laneshift-Cache") != "BYPASS" {
 		t.Errorf("session cookie: %q", r.Header.Get("X-Laneshift-Cache"))
 	}
-	if r, _ := get(t, env.url+"/products", "Cookie", "theme=dark"); r.Header.Get("X-Laneshift-Cache") != "MISS" {
-		t.Errorf("plain cookie: %q", r.Header.Get("X-Laneshift-Cache"))
+	if r, _ := get(t, env.url+"/products", "Cookie", "theme=dark"); r.Header.Get("X-Laneshift-Cache") != "BYPASS" {
+		t.Errorf("any cookie: %q", r.Header.Get("X-Laneshift-Cache"))
 	}
 	for _, v := range []string{"*", "Cookie"} {
 		if r, _ := get(t, env.url+"/products?v="+v); r.Header.Get("X-Laneshift-Cache") != "BYPASS" {

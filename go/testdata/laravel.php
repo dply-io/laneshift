@@ -125,6 +125,11 @@ case 'read_errors': // what the next PHP request sees in $errors
     $out = ['bags' => array_map(fn ($b) => ['format' => $b->getFormat(), 'messages' => $b->getMessages()], $bags)];
     break;
 
+case 'remember': // SessionGuard's "remember me"
+    require __DIR__ . '/../../tests/Fixtures/remember.php';
+    $out = remember_guard($cmd);
+    break;
+
 case 'encrypt_cookie': // encrypt with arbitrary key/cipher
     $key = keyOf($cmd['app_key']);
     $enc = new Encrypter($key, $cmd['cipher']);

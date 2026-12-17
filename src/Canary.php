@@ -9,10 +9,13 @@ class Canary
 {
     public function __construct(private RouteMap $map) {}
 
-    /** md5 of "METHODS|path": methods upper-cased, joined by "," in config order, empty when the route has none. */
+    /** md5 of "METHODS|path" as the proxy builds it: methods upper-cased, unique, sorted and joined by ",". */
     public static function routeKey(array $route): string
     {
-        return md5(implode(',', array_map('strtoupper', $route['methods'] ?? [])).'|'.$route['path']);
+        $methods = array_unique(array_map('strtoupper', $route['methods'] ?? []));
+        sort($methods, SORT_STRING);
+
+        return md5(implode(',', $methods).'|'.$route['path']);
     }
 
     public static function redisKey(array $route): string
@@ -33,6 +36,10 @@ class Canary
             if ($r['path'] === $needle || self::routeKey($r) === $needle) {
                 return $r;
             }
+        }
+        $hits = strlen($needle) < 4 ? [] : array_values(array_filter($this->routes(), fn ($r) => str_starts_with(self::routeKey($r), $needle)));
+        if (count($hits) === 1) {
+            return $hits[0];
         }
         throw new InvalidArgumentException("No canary route '$needle' (see laneshift:canary list).");
     }

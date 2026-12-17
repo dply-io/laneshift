@@ -1,0 +1,83 @@
+name: Laravel Rust and Go
+
+# Push and pull request: the pinned framework versions. Daily: the newest releases, so a breaking one is noticed.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: End to end (${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'newest releases' || 'pinned' }})
+    runs-on: ubuntu-latest
+    env:
+      NEWEST: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    # the sessions and users databases; SQLite needs none
+    services:
+      mysql:
+        image: mysql:8.4
+        env: { MYSQL_ALLOW_EMPTY_PASSWORD: 'yes', MYSQL_DATABASE: laneshift }
+        ports: ['3306:3306']
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1" --health-interval 5s --health-retries 20
+      mariadb:
+        image: mariadb:10.11
+        env: { MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: '1', MARIADB_DATABASE: laneshift }
+        ports: ['3307:3306']
+        options: --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 5s --health-retries 20
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_HOST_AUTH_METHOD: trust, POSTGRES_DB: laneshift }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.4', extensions: 'pdo_sqlite, pdo_mysql, pdo_pgsql', coverage: none }
+      - uses: actions/setup-go@v7
+        with: { go-version: '1.27.x', check-latest: true, cache-dependency-path: go/laravelgo/go.sum }
+      - run: sudo apt-get update && sudo apt-get install -y redis-server
+      # laravel-rust needs a newer rustc than the runner image may carry
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: taiki-e/install-action@v2
+        with: { tool: cargo-audit }
+      - run: composer install --no-interaction --no-progress --working-dir=go/testdata
+      - name: Move to the newest framework releases
+        if: env.NEWEST == 'true'
+        run: |
+          (cd go/laravelgo && go get go.laravel.com@latest && go mod tidy && go list -m go.laravel.com)
+          cd crates/laneshift-laravel
+          sed -i 's/^\(laravel-rust = { version = \)"0.4"/\1">=0.4"/' Cargo.toml
+          cargo update
+          cargo tree -p laravel-rust --depth 0
+      - run: cargo build ${{ env.NEWEST == 'true' && ' ' || '--locked' }} --example lane
+        working-directory: crates/laneshift-laravel
+      - run: cargo test ${{ env.NEWEST == 'true' && ' ' || '--locked' }}
+        working-directory: crates/laneshift-laravel
+      - name: End to end on SQLite, MySQL, MariaDB and PostgreSQL
+        working-directory: go/laravelgo
+        env:
+          LANESHIFT_E2E: '1'
+          LANESHIFT_RUST_LANE: ${{ github.workspace }}/crates/laneshift-laravel/target/debug/examples/lane
+        run: |
+          go vet ./...
+          for db in sqlite mysql:127.0.0.1:3306 mariadb:127.0.0.1:3307 pgsql:127.0.0.1:5432; do
+            echo "== ${db%%:*}"
+            LANESHIFT_E2E_DB="${db%%:*}" LANESHIFT_E2E_DB_ADDR="${db#*:}" go test -count=1 ./...
+          done
+      - name: cargo audit
+        if: ${{ !cancelled() }}
+        run: cargo audit
+        working-directory: crates/laneshift-laravel
+      # binary mode: the source loader of govulncheck 1.11 cannot read Go 1.27's standard library (generic methods)
+      - name: govulncheck
+        if: ${{ !cancelled() }}
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          cd go/laravelgo && go build -o "$RUNNER_TEMP/lane" ./example/lane
+          "$(go env GOPATH)/bin/govulncheck" -mode=binary "$RUNNER_TEMP/lane"

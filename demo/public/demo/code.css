@@ -1,0 +1,21 @@
+/* "Code used" panel: the docs' terminal-style code group (docs/.vitepress/theme/console.css), driven by radio inputs instead of JS. */
+.code-used{margin:32px 0}
+.code-used h3{margin:20px 0 8px;font-size:15px}
+.cu{background:var(--card);border:1px solid var(--border);border-radius:2px;position:relative;margin:8px 0}
+.cu .tabs{display:flex;align-items:stretch;padding:0 0 0 52px;border-bottom:1px solid var(--border);min-height:38px;position:relative}
+.cu .tabs::before{content:'';position:absolute;left:14px;top:15px;width:8px;height:8px;border-radius:50%;background:var(--edge);box-shadow:14px 0 var(--edge),28px 0 var(--edge)}
+.cu .tabs label{display:inline-flex;align-items:center;gap:7px;padding:0 14px;font:500 12px var(--font-mono);color:var(--muted-foreground);cursor:pointer;border-bottom:2px solid transparent}
+.cu .tabs label::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--c,var(--edge))}
+.cu .tabs label[data-lane=rust]{--c:var(--lane-rust)}
+.cu .tabs label[data-lane=go]{--c:var(--lane-go)}
+.cu .tabs label[data-lane=php]{--c:var(--lane-php)}
+.cu .tabs label:hover{color:var(--foreground)}
+.cu .cu-in{position:absolute;opacity:0;pointer-events:none}
+.cu .cu-in:focus-visible ~ .tabs label[data-lane]{outline:0}
+.cu .cu-in:checked ~ .tabs label{color:var(--muted-foreground)}
+.cu .cu-php:checked ~ .tabs label[data-lane=php],.cu .cu-rust:checked ~ .tabs label[data-lane=rust],.cu .cu-go:checked ~ .tabs label[data-lane=go]{color:var(--foreground);border-bottom-color:var(--c);box-shadow:0 0 10px -4px var(--c)}
+.cu .cu-pane{display:none;padding:4px 14px 12px}
+.cu .cu-php:checked ~ .blocks .cu-pane-php,.cu .cu-rust:checked ~ .blocks .cu-pane-rust,.cu .cu-go:checked ~ .blocks .cu-pane-go{display:block}
+.cu .cu-h{margin:10px 0 0;font:500 11px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted-foreground)}
+.cu .cu-h .mut{text-transform:none;letter-spacing:0;margin-left:6px}
+.cu pre{max-height:26em;margin:6px 0 0}

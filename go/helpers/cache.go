@@ -43,7 +43,7 @@ func encode(v any) (any, error) {
 	return string(b), err
 }
 
-// Put stores value for seconds (<= 0 = forever).
+// Put stores value for seconds. As in Laravel, <= 0 removes the key; use Forever to keep it.
 //
 // raw: cache.Put(ctx, key, value, time.Duration(seconds)*time.Second)
 func (c *Cache) Put(key string, value any, seconds int) error {
@@ -56,7 +56,11 @@ func (c *Cache) Put(key string, value any, seconds int) error {
 
 // Forever stores value without expiry (Cache::forever).
 func (c *Cache) Forever(key string, value any) error {
-	return c.Put(key, value, 0)
+	v, err := encode(value)
+	if err != nil {
+		return err
+	}
+	return c.raw.Forever(c.ctx, key, v)
 }
 
 // Add stores only if the key is missing (Cache::add) and reports whether it did.
@@ -139,7 +143,15 @@ func Remember[T any](c *Cache, key string, seconds int, fn func() (T, error)) (T
 
 // RememberForever is Remember without expiry.
 func RememberForever[T any](c *Cache, key string, fn func() (T, error)) (T, error) {
-	return Remember(c, key, 0, fn)
+	if v, ok, err := Get[T](c, key); err != nil || ok {
+		return v, err
+	}
+	v, err := fn()
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return v, c.Forever(key, v)
 }
 
 // Pull reads key as T and deletes it (Cache::pull).

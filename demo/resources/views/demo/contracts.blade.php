@@ -31,6 +31,7 @@
  <pre class="out" id="brk" data-hl="shell">$ php artisan laneshift:contracts:diff --git=main</pre>
 </div>
 <style>.ctgrid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}.ctgrid pre{height:520px;overflow:auto;font-size:12px;background:var(--secondary);padding:12px;border:1px solid var(--border);margin:6px 0}.mx{border-collapse:collapse;margin:10px 0;font:12px var(--font-mono)}.mx th,.mx td{border:1px solid var(--border);padding:4px 10px;text-align:left}.okc{color:var(--ok)}.badc{color:var(--bad)}</style>
+<x-code-used page="contracts" />
 @endsection
 @push('scripts')<script>
 const $=s=>document.querySelector(s), csrf=document.querySelector('meta[name=csrf-token]').content;

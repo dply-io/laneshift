@@ -32,18 +32,65 @@ on := features.Enabled(r.Context(), "new-checkout", laneshift.Who{UserID: "42"})
 ```
 :::
 
-Flags need a Redis cache store. For `REDIS_URL` and the export, see [Before you start](/quick-start#before-you-start).
+Flags need a Redis cache store: set `CACHE_STORE=redis` in `.env` (the Laravel default is `database`). For `REDIS_URL` and the export, see [Before you start](/quick-start#before-you-start).
+
+Steps for flags:
+
+1. `CACHE_STORE=redis`, and start the lanes with the same `REDIS_URL` and `APP_KEY` as Laravel (`php artisan laneshift:dev` does).
+2. Set the flag: `php artisan laneshift:flags set new-checkout 25`. `25` means 25% of users, `on` means everyone, `off` means nobody. `--users=1,2` always includes those users and `--lanes=rust,go` limits the flag to those lanes.
+3. Ask for it where you branch, with the code above. A guest (no user id) is only ever on when the flag is at 100%.
+
+Steps for maintenance: there is nothing to set up. `php artisan down` writes `storage/framework/down` and the lanes read that file. `laneshift:dev` tells every lane where it is; when you start a lane yourself, set `LANESHIFT_DOWN_FILE=/path/to/storage/framework/down`.
 
 ## Check it works
 
+**Flags.**
+
 ```bash
-php artisan down
-curl -i http://127.0.0.1:8080/search   # a lane route: 503
+php artisan laneshift:flags set new-checkout 25 --users=1,2 --lanes=rust,go
+php artisan laneshift:flags list
+```
+
+```text
+set new-checkout 25
++--------------+-------+---------+-------+---------+
+| flag         | state | rollout | users | lanes   |
++--------------+-------+---------+-------+---------+
+| new-checkout | on    | 25%     | 1,2   | rust,go |
++--------------+-------+---------+-------+---------+
+```
+
+Then ask a lane. With `set new-checkout on` (no percentage), a Rust route that returns `{"guest": active("new-checkout"), "user42": active_for("new-checkout", 42)}` answers:
+
+```text
+{"lane":"rust","guest":true,"user42":true}
+```
+
+and with the `25` flag above the same route answers `{"lane":"rust","guest":false,"user42":false}`: user 42 falls outside the 25% bucket, and a guest is off below 100%. PHP agrees: `Flags::enabled('new-checkout', user: 42)` is `true` once the flag is `on`.
+
+**Maintenance.**
+
+```bash
+php artisan down --retry=60
+curl -si http://127.0.0.1:8080/reports/x | grep -iE '^(HTTP|retry-after|service)'   # a lane route
 php artisan up
 ```
 
+```text
+HTTP/1.1 503 Service Unavailable
+Retry-After: 60
+Service Unavailable
+```
+
+The same `503` and `Retry-After` come from a PHP route. `php artisan up` brings the lane routes back at once. The proxy's own `/__laneshift/health` stays up while the app is down.
+
 ::: warning Common mistakes
-- **A lane flag never turns on** — the flag store is not Redis, or the cache prefix differs. Fix both, then run `export-config`. [Flags](#feature-flags)
+- **`laneshift flags need the Redis cache store`** — `laneshift:flags set` and `forget` refuse when `CACHE_STORE` is `file` or `database`, because the lanes would never see the flag. Set `CACHE_STORE=redis`. `laneshift:doctor` warns about it too.
+- **A lane flag never turns on** — the cache prefix differs between PHP and the lane. Fix it, then run `export-config`. [Flags](#feature-flags)
+- **`Unknown lane ruby; use php, rust, go.`** — `--lanes=` takes `php` or a lane named in `config/laneshift.php`.
+- **`Usage: set <name> [on|off|0-100] …`** — the value is `on`, `off` or a number from 0 to 100, not `150` or `maybe`.
+- **`php artisan down` and a lane route still answers `200`** — the lane cannot see the down file. Start it with `LANESHIFT_DOWN_FILE` pointing at `storage/framework/down` (or let `laneshift:dev` do it), or use `APP_MAINTENANCE_DRIVER=cache` with a Redis cache.
+- **A guest never gets a percentage flag** — percentages need a user id; a guest is only on at 100%.
 :::
 
 ## Try it
@@ -75,6 +122,12 @@ Lanes answer the way `PreventRequestsDuringMaintenance` does:
 2. `/<secret>` sets the `laravel_maintenance` cookie (12 hours) and redirects to `/`; a valid cookie passes.
 3. Otherwise: `redirect`, the pre-rendered `template`, or `503` with `Retry-After` and `Refresh` from `--retry` and `--refresh`.
 4. An unreadable payload **fails closed** (503). The Rust `decide`, the Go middleware and the scaffolded lanes always let `/__laneshift/health` through, with no `Except` entry needed; the Rust and scaffolded answers carry `"maintenance": true|false`.
+
+While the app is down the proxy neither serves nor stores response cache entries. It looks for
+`storage/framework/down` beside the exported config (`LANESHIFT_DOWN_FILE` overrides it) and for the cache-driver key.
+
+Lane queue workers take no jobs while the app is down, as `queue:work` does, and stop for `queue:pause`. To work
+anyway (`--force`), set `queue.Force = true` in Go or call `.force()` on the Rust queue.
 
 ### Maintenance in your own server
 
@@ -109,7 +162,7 @@ func guarded(cache *laneshift.Cache, mux *http.ServeMux) http.Handler {
 }
 ```
 
-Rust config (`config.json`): `"maintenance": {"driver": "file", "file": "/abs/storage/framework/down"}` or `"driver": "cache"`; `LANESHIFT_DOWN_FILE` overrides the file path. The `secret` bypass is **off by default in the Rust crate** (`"bypass": true` turns it on); the Go middleware has it always on. The Rust 503 body is JSON `{"message":"Service Unavailable"}` for `Accept: ...json`. Scaffolded lanes read the down file (`LANESHIFT_DOWN_FILE`) and, with `APP_MAINTENANCE_DRIVER=cache`, the cache key; they have no secret bypass. `laneshift:export-config` rewrites `config.json`, so a `maintenance` block you add by hand is lost on the next export; `LANESHIFT_DOWN_FILE` is not.
+Rust config (`config.json`): `"maintenance": {"driver": "file", "file": "/abs/storage/framework/down"}` or `"driver": "cache"`; `LANESHIFT_DOWN_FILE` overrides the file path. The hello lanes from `laneshift:install` check only the down file (no `except`, secret or cache driver). The `secret` bypass is **off by default in the Rust crate** (`"bypass": true` turns it on); the Go middleware has it always on. The Rust 503 body is JSON `{"message":"Service Unavailable"}` for `Accept: ...json`. Scaffolded lanes read the down file (`LANESHIFT_DOWN_FILE`) and, with `APP_MAINTENANCE_DRIVER=cache`, the cache key; they have no secret bypass. `laneshift:export-config` rewrites `config.json`, so a `maintenance` block you add by hand is lost on the next export; `LANESHIFT_DOWN_FILE` is not.
 
 ### Feature flags
 

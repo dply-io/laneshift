@@ -15,13 +15,13 @@
 <p class="sec-sub">The lane you pick writes the token row. PHP has no Sanctum package installed here, so it writes the row the way <code>createToken()</code> does by hand.</p>
 <div class="row"><label for="ml">Mint in</label><select id="ml" aria-label="Mint lane"><option>php</option><option>rust</option><option>go</option></select>
  <input id="ab" value="read" size="18" aria-label="Abilities (comma separated)"> <button id="mint">Mint token</button></div>
-<x-panel id="mint-out" title="POST /lane/&lt;lane&gt;/tokens" hint="not minted yet" />
+<x-panel id="mint-out" :title="'POST /lane/<lane>/tokens'" hint="not minted yet" />
 
 <h2>Call the protected route</h2>
 <p class="sec-sub"><code>GET /lane/&lt;lane&gt;/protected?ability=…</code> is answered by the lane you pick; the proxy's header says who really did.</p>
 <div class="row"><label for="cl">Call</label><select id="cl" aria-label="Call lane"><option>php</option><option>rust</option><option>go</option></select>
  <input id="need" value="read" size="12" aria-label="Ability required"> <button id="call">With the token</button> <button id="nocall" class="alt">Without a token (401)</button> <button id="wrong" class="alt">Ask for ability "admin" (403)</button></div>
-<x-panel id="call-out" title="GET /lane/&lt;lane&gt;/protected" hint="not called yet" />
+<x-panel id="call-out" :title="'GET /lane/<lane>/protected'" hint="not called yet" />
 
 <x-what>
 <p>A token looks like <code>12|abc…</code>: the number is the row id and the rest is the secret. Only <code>sha256(secret)</code> is stored, so every lane checks the same row the same way, whichever lane minted it.</p>

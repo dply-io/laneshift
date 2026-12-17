@@ -34,9 +34,10 @@ type countingBody struct {
 func (b *countingBody) Read(p []byte) (int, error) { b.reads++; return b.Reader.Read(p) }
 
 func TestVerifyCSRFLeavesTheBodyAloneWhenAHeaderMatches(t *testing.T) {
+	// a type Laravel reads no `_token` from (a form or JSON body is read first, as input('_token') wins)
 	body := &countingBody{Reader: strings.NewReader("_token=nope")}
 	r := httptest.NewRequest(http.MethodPost, "/", body)
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Content-Type", "application/octet-stream")
 	r.Header.Set("X-CSRF-TOKEN", "tok")
 	if !VerifyCSRF(nil, r, &Session{CSRFToken: "tok"}) {
 		t.Fatal("header token refused")

@@ -46,7 +46,7 @@ func newProxyServer(t *testing.T, routes string, lanes map[string]string, extra 
 }
 
 // startRedis runs a private redis-server on a free port, or skips the test.
-func startRedis(t *testing.T) string {
+func startRedis(t testing.TB) string {
 	t.Helper()
 	bin, err := exec.LookPath("redis-server")
 	if err != nil {

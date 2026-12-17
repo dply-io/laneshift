@@ -1,5 +1,6 @@
 //! Minimal PHP `serialize` / `unserialize` — enough for Laravel sessions, cache values and queued commands.
 use crate::Error;
+use std::io::Write;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
@@ -94,22 +95,18 @@ pub fn serialize(v: &Value) -> Vec<u8> {
     o
 }
 
+// `write!` into the output, not through a `String` per item. Writing to a Vec cannot fail.
 fn ser(v: &Value, o: &mut Vec<u8>) {
-    let w = |o: &mut Vec<u8>, s: String| o.extend_from_slice(s.as_bytes());
     match v {
-        Value::Null => w(o, "N;".into()),
-        Value::Bool(b) => w(o, format!("b:{};", *b as u8)),
-        Value::Int(i) => w(o, format!("i:{i};")),
-        Value::Float(f) if f.is_nan() => w(o, "d:NAN;".into()),
-        Value::Float(f) if f.is_infinite() => w(o, format!("d:{}INF;", if *f < 0.0 { "-" } else { "" })),
-        Value::Float(f) => w(o, format!("d:{f};")),
-        Value::Str(b) => {
-            w(o, format!("s:{}:\"", b.len()));
-            o.extend_from_slice(b);
-            o.extend_from_slice(b"\";");
-        }
+        Value::Null => o.extend_from_slice(b"N;"),
+        Value::Bool(b) => _ = write!(o, "b:{};", *b as u8),
+        Value::Int(i) => _ = write!(o, "i:{i};"),
+        Value::Float(f) if f.is_nan() => o.extend_from_slice(b"d:NAN;"),
+        Value::Float(f) if f.is_infinite() => _ = write!(o, "d:{}INF;", if *f < 0.0 { "-" } else { "" }),
+        Value::Float(f) => _ = write!(o, "d:{f};"),
+        Value::Str(b) => ser_str(b, o),
         Value::Array(kv) => {
-            w(o, format!("a:{}:{{", kv.len()));
+            _ = write!(o, "a:{}:{{", kv.len());
             for (k, v) in kv {
                 ser(k, o);
                 ser(v, o);
@@ -117,9 +114,9 @@ fn ser(v: &Value, o: &mut Vec<u8>) {
             o.push(b'}');
         }
         Value::Object { class, props } => {
-            w(o, format!("O:{}:\"{}\":{}:{{", class.len(), class, props.len()));
+            _ = write!(o, "O:{}:\"{}\":{}:{{", class.len(), class, props.len());
             for (k, v) in props {
-                ser(&Value::str(k), o);
+                ser_str(k.as_bytes(), o);
                 ser(v, o);
             }
             o.push(b'}');
@@ -127,9 +124,34 @@ fn ser(v: &Value, o: &mut Vec<u8>) {
     }
 }
 
+fn ser_str(b: &[u8], o: &mut Vec<u8>) {
+    _ = write!(o, "s:{}:\"", b.len());
+    o.extend_from_slice(b);
+    o.extend_from_slice(b"\";");
+}
+
 pub fn unserialize(data: &[u8]) -> Result<Value, Error> {
     let mut p = P { d: data, i: 0 };
     p.value()
+}
+
+/// The top-level entries of a serialized array: each key with the bytes of its value, so a rewrite can copy the
+/// values it does not change exactly as PHP wrote them.
+pub(crate) fn entries(data: &[u8]) -> Result<Vec<(Value, &[u8])>, Error> {
+    let mut p = P { d: data, i: 0 };
+    p.expect(b'a')?;
+    p.expect(b':')?;
+    let n: usize = p.until(b':')?.parse().or_else(|_| p.err("bad count"))?;
+    p.expect(b'{')?;
+    let mut out = Vec::with_capacity(n.min(1024));
+    for _ in 0..n {
+        let key = p.value()?;
+        let start = p.i;
+        p.value()?;
+        out.push((key, &data[start..p.i]));
+    }
+    p.expect(b'}')?;
+    Ok(out)
 }
 
 struct P<'a> {
@@ -221,5 +243,116 @@ impl P<'_> {
             }
             _ => self.err("unsupported type"),
         }
+    }
+}
+
+// ---- PHP semantics the lanes must share with Laravel ----
+
+/// PHP's `trim()`: ASCII blanks and NUL only, so a no-break space is content.
+pub(crate) fn trim(s: &str) -> &str {
+    s.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0B'])
+}
+
+/// PHP's `is_numeric && is_finite` on a string.
+pub(crate) fn is_numeric(s: &str) -> bool {
+    static NUMERIC: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"^[ \t\n\r\x0B\x0C]*[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?[ \t\n\r\x0B\x0C]*$").unwrap()
+    });
+    NUMERIC.is_match(s) && s.trim().parse::<f64>().is_ok_and(f64::is_finite)
+}
+
+/// PHP's `(string)` of a float (precision 14).
+pub(crate) fn float_string(f: f64) -> String {
+    if f.is_nan() {
+        return "NAN".into();
+    }
+    if f.is_infinite() {
+        return if f < 0.0 { "-INF" } else { "INF" }.into();
+    }
+    if f == 0.0 {
+        return if f.is_sign_negative() { "-0" } else { "0" }.into();
+    }
+    let sci = format!("{f:.13e}");
+    let (mant, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
+    let exp: i32 = exp.parse().unwrap_or(0);
+    let zeros = |s: String| if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s };
+    if !(-4..14).contains(&exp) {
+        let mut m = zeros(mant.to_string());
+        if !m.contains('.') {
+            m.push_str(".0");
+        }
+        return format!("{m}E{exp:+}");
+    }
+    zeros(format!("{f:.*}", (13 - exp).max(0) as usize))
+}
+
+fn b64_char(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || c == b'+' || c == b'/'
+}
+
+fn b64_body(body: &[u8]) -> Option<Vec<u8>> {
+    use base64::{alphabet, engine, Engine};
+    const LAX: engine::GeneralPurpose = engine::GeneralPurpose::new(
+        &alphabet::STANDARD,
+        engine::GeneralPurposeConfig::new().with_decode_padding_mode(engine::DecodePaddingMode::Indifferent).with_decode_allow_trailing_bits(true),
+    );
+    LAX.decode(body).ok()
+}
+
+/// PHP `json_encode` default flags: `/` -> `\/`, non-ASCII -> `\uXXXX`.
+pub(crate) fn json_encode(v: &serde_json::Value) -> String {
+    let s = serde_json::to_string(v).expect("json value");
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '/' => out.push_str("\\/"),
+            c if c.is_ascii() => out.push(c),
+            c => {
+                let mut b = [0u16; 2];
+                for u in c.encode_utf16(&mut b) {
+                    out.push_str(&format!("\\u{:04x}", u));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `base64_decode($s)`: anything outside the alphabet (padding too) is skipped.
+pub(crate) fn base64(s: &str) -> Vec<u8> {
+    let mut b: Vec<u8> = s.bytes().filter(|c| b64_char(*c)).collect();
+    if b.len() % 4 == 1 {
+        b.pop();
+    }
+    b64_body(&b).unwrap_or_default()
+}
+
+/// `base64_decode($s, true)`: blanks are skipped, padding is optional but must be right when present.
+pub(crate) fn base64_strict(s: &str) -> Option<Vec<u8>> {
+    let b: Vec<u8> = s.bytes().filter(|c| !matches!(c, b' ' | b'\t' | b'\r' | b'\n')).collect();
+    let n = b.iter().rposition(|c| *c != b'=').map_or(0, |i| i + 1);
+    let (body, pad) = (&b[..n], b.len() - n);
+    if body.len() % 4 == 1 || pad > 2 || (pad > 0 && (body.len() + pad) % 4 != 0) || !body.iter().all(|c| b64_char(*c)) {
+        return None;
+    }
+    b64_body(body)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn serialize_bytes() {
+        let v = Value::Array(vec![
+            (Value::Int(-5), Value::Null),
+            (Value::str("a\0"), Value::Bool(true)),
+            (Value::Int(1), Value::Float(1.5)),
+            (Value::Int(2), Value::Float(f64::NEG_INFINITY)),
+            (Value::Int(3), Value::Float(f64::NAN)),
+            (Value::Int(4), Value::Object { class: "Foo".into(), props: vec![("p".into(), Value::Int(i64::MIN))] }),
+        ]);
+        let want = "a:6:{i:-5;N;s:2:\"a\0\";b:1;i:1;d:1.5;i:2;d:-INF;i:3;d:NAN;i:4;O:3:\"Foo\":1:{s:1:\"p\";i:-9223372036854775808;}}";
+        assert_eq!(serialize(&v), want.as_bytes());
     }
 }

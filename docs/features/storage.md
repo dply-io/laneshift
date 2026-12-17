@@ -10,7 +10,22 @@ A Rust or Go lane can use the same files as Laravel and send the same live event
 
 ## Do this
 
-Run `php artisan laneshift:export-config` so the lanes get your disks and broadcast settings. Then save a file and send an event (for the shared keys, see [Before you start](/quick-start#before-you-start)):
+First, a disk for the files. Laravel's default `local` and `public` disks work as they are. This page uses one named `uploads`, which you add to `config/filesystems.php`:
+
+```php
+'uploads' => [
+    'driver' => 'local',
+    'root' => storage_path('app/uploads'),
+    'url' => env('APP_URL').'/uploads',   // not under /storage/: Laravel's own `local` disk serves that
+    'visibility' => 'private',
+    'serve' => true,                      // Laravel answers signed links to it
+    'throw' => false,
+],
+```
+
+Set `APP_URL` to the address people use (the proxy's: `http://127.0.0.1:8080` in development). It is part of every link a disk signs. For events, install and start Reverb as on [Jobs, events and cache values](/send-jobs#event).
+
+Run `php artisan laneshift:export-config` (`laneshift:dev` does it for you) so the lanes get your disks and broadcast settings. Then save a file and send an event (for the shared keys, see [Before you start](/quick-start#before-you-start)):
 
 ::: code-group
 ```php [PHP]
@@ -30,11 +45,34 @@ bc.Event(ctx, []string{"orders"}, "OrderShipped", map[string]any{"id": 7}, "")
 ```
 :::
 
+What a lane cannot do (S3 coverage, upload size, Reverb): [Limits](/reference/limits#storage-and-broadcasting).
+
 ## Check it works
 
-`Storage::disk('uploads')->exists('reports/q3.csv')` is `true` in PHP after a lane saved the file. A browser listening with `Echo.channel('orders').listen('.OrderShipped', ...)` receives the lane's event.
+`Storage::disk('uploads')->exists('reports/q3.csv')` is `true` in PHP after a lane saved the file. A browser listening with `Echo.channel('orders').listen('.OrderShipped', ...)` receives the lane's event (the `listen.mjs` script on [Jobs, events and cache values](/send-jobs#check-it-works) shows it without a browser).
+
+A link a lane signs is the link PHP signs. With the same `APP_KEY` and the same path, expiry and host, all three print the same line:
+
+```text
+http://127.0.0.1:8080/uploads/reports/q3.csv?expires=1797520133&signature=…
+```
+
+Open it: you get the file. Change a character of the signature, or drop it: you get `403`. A Rust lane's `disk.verify_signed_url(&url)` returns `Ok(())` for the full URL; Go's `disk.VerifySigned` takes the **request URI** (path and query: `r.RequestURI`), and a full URL gives `laneshift: invalid signature`.
+
+Upload (a PNG, then a file that is HTML saved as `evil.php`), with the lane's handler from [Accept an upload](#accept-an-upload):
+
+```text
+stored avatars/liCtYMlOIEQNazhRYInJ6KYRZKR3Ekocqpry0uZa.png
+error: storage: uploaded file type not allowed       (Rust)
+error: laneshift: uploaded file type not allowed     (Go)
+```
+
+A 6 MB PNG against `max_size` of 5 MiB gives `error: storage: uploaded file too large` (Rust) or `error: laneshift: uploaded file too large` (Go), and nothing is written. A Rust handler that takes the body as `axum::body::Bytes` is also held to axum's own limit of 2 MB: a bigger upload never reaches `max_size`, the lane closes the connection, and the proxy answers `502 laneshift: lane rust unavailable`. Raise it on the route with `.layer(axum::extract::DefaultBodyLimit::max(10 << 20))`, above your `max_size`.
 
 ::: warning Common mistakes
+- **A signed link to a disk answers `404` from PHP** — the disk's `url` is under `/storage/`, where Laravel's `local` disk answers first. Use another prefix such as `/uploads`.
+- **`laneshift: invalid signature` from Go's `VerifySigned`** — pass the request URI, not the full URL.
+- **`disk [uploads] is not configured` (Rust) or `laneshift: disk "uploads" is not configured` (Go)** — the export is older than the disk, or the name is wrong. Run `php artisan laneshift:export-config`.
 - **Local disk URL fails to verify** — the link signs its path and query, so verify against the same disk `url` path and `APP_KEY`. [Gotchas](#gotchas)
 - **Upload gets no extension, or Go stores it as `application/octet-stream`** — only a few passive types are kept. Set `allowed_extensions` (Rust) or `AllowedExtensions` (Go) to refuse the rest. [Accept an upload](#accept-an-upload)
 :::
@@ -108,7 +146,7 @@ mux.Handle("/storage/", disk)          // Disk.ServeHTTP serves a local disk
 * **S3** disks return a SigV4 presigned URL, byte for byte what the AWS SDK for PHP (and so Laravel) produces. Works with a custom `endpoint` and `use_path_style_endpoint` (MinIO and friends).
 * **Local** disks return a Laravel signed URL (`?expires=...&signature=...`, HMAC-SHA256 with `APP_KEY`, see [Signed URLs](/features/signed-urls)) under the disk's serve path (`/storage/...`, or the path of the disk's `url`). `APP_PREVIOUS_KEYS` are accepted when verifying.
 * In Go, `Disk.ServeHTTP` serves a local disk: public disks are open, private ones need a valid, unexpired signature. It sends `nosniff`, and `application/octet-stream` for a file with no known extension.
-* If your lane checks CSRF on an upload route, cap the body first (`http.MaxBytesReader`): without a token header, Go's `VerifyCSRF` reads up to 8 MiB of it to find `_token`.
+* If your lane checks CSRF on an upload route, cap the body first (`http.MaxBytesReader`): Go's `VerifyCSRF` reads up to 8 MiB of a form or JSON body to find `_token`, which it checks before the headers.
 
 ### Accept an upload
 
@@ -175,11 +213,11 @@ use laneshift::{broadcast::PresenceUser, Laneshift, Session};
 struct AuthRequest { socket_id: String, channel_name: String }
 
 // your rule, as in routes/channels.php: may this user join this channel?
-async fn is_member(_user_id: i64, _channel: &str) -> bool { false }
+async fn is_member(_user_id: &str, _channel: &str) -> bool { false }
 
 async fn broadcasting_auth(State(ls): State<Laneshift>, session: Session, Form(req): Form<AuthRequest>) -> Response {
     let Some(user_id) = session.user_id else { return StatusCode::FORBIDDEN.into_response() };
-    if !is_member(user_id, &req.channel_name).await {
+    if !is_member(&user_id, &req.channel_name).await {
         return StatusCode::FORBIDDEN.into_response();
     }
     let me = PresenceUser { id: user_id.to_string(), info: None };

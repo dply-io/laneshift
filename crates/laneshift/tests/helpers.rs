@@ -177,7 +177,7 @@ mod web {
             .web(&app);
 
         let (c, j) = status(&r, Request::get("/me").header("cookie", &cookie).header("x-laneshift-request-id", "rid-9").body(Body::empty()).unwrap()).await;
-        assert_eq!((c, &j["user"], &j["check"], &j["rid"]), (200, &json!(42), &json!(true), &json!("rid-9")));
+        assert_eq!((c, &j["user"], &j["check"], &j["rid"]), (200, &json!("42"), &json!(true), &json!("rid-9")));
         let (c, j) = status(&r, Request::get("/me").body(Body::empty()).unwrap()).await;
         assert_eq!((c, &j["user"], &j["check"]), (200, &J::Null, &json!(false)));
         assert_eq!(status(&r, Request::get("/priv").body(Body::empty()).unwrap()).await, (401, json!({"message": "Unauthenticated."})));
@@ -208,9 +208,9 @@ mod web {
             .web_api(&app);
         let w = Router::new().route("/w", post(|| async { "ok" })).sanctum(&["write"]).web_api(&app);
         let (c, j) = status(&r, Request::get("/who").header("authorization", bearer(0)).body(Body::empty()).unwrap()).await;
-        assert_eq!((c, &j["uid"], &j["name"], &j["write"]), (200, &json!(1), &json!("ro"), &json!(false)));
+        assert_eq!((c, &j["uid"], &j["name"], &j["write"]), (200, &json!("1"), &json!("ro"), &json!(false)));
         let (_, j) = status(&r, Request::get("/who").header("authorization", bearer(1)).body(Body::empty()).unwrap()).await;
-        assert_eq!((&j["uid"], &j["write"]), (&json!(2), &json!(true)));
+        assert_eq!((&j["uid"], &j["write"]), (&json!("2"), &json!(true)));
         let post_w = |b: Option<String>| {
             let mut q = Request::post("/w");
             if let Some(b) = b {

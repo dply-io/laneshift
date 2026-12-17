@@ -13,6 +13,37 @@ sessions, _ := laneshift.NewSessionManager(cfg, rdb, nil)   // pass a *sql.DB fo
 cache := laneshift.NewCacheFromConfig(rdb, cfg)
 ```
 
+### A smallest lane
+
+A whole program: it answers the proxy's health check and one route. The `lanes/go` that `laneshift:install` writes uses none of the module; start from this when a feature page says "link the library". Run it from `lanes/<name>` inside the Laravel app, with `go get github.com/dply-io/laneshift/go` done.
+
+```go
+package main
+
+import (
+	"log"
+	"net/http"
+	"os"
+
+	laneshift "github.com/dply-io/laneshift/go"
+)
+
+func main() {
+	cfg, err := laneshift.LoadConfig("") // $LANESHIFT_CONFIG, else storage/laneshift/config.json
+	if err != nil {
+		log.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	laneshift.MountHealth(mux, "go")
+	mux.HandleFunc("GET /go/hello", func(w http.ResponseWriter, r *http.Request) {
+		laneshift.WriteJSON(w, 200, map[string]any{"lane": "go", "routes": len(cfg.Routes)})
+	})
+	log.Fatal(http.ListenAndServe("127.0.0.1:"+os.Getenv("PORT"), mux))
+}
+```
+
+Add `['path' => '/go/*', 'lane' => 'go']` to the route map, run `php artisan laneshift:export-config` and `php artisan laneshift:dev`. `laneshift:dev` gives the lane `PORT`, `LANESHIFT_CONFIG` and Laravel's environment from `.env`. Started by hand, set `PORT` and the variables you use (`APP_KEY`, `REDIS_URL`).
+
 `go doc -all github.com/dply-io/laneshift/go` prints every identifier. Imports below are `laneshift`.
 
 ## Core
@@ -22,6 +53,8 @@ cache := laneshift.NewCacheFromConfig(rdb, cfg)
 | `LoadConfig(path)`, `ParseConfig(raw)` | Route map plus optional `app`, `redis`, `session`, `cache`, `queue`, `tracing` sections, each falling back to the Laravel env var. `cfg.Match(method, path)` returns the lane. |
 | `MountHealth(mux, lane)`, `Health(lane)` | `GET /__laneshift/health`. |
 | `NewSessionManager(cfg, rdb, db)` | `.Middleware(next)` loads the session into the context, `.CSRFMiddleware(next)` answers `419`, `.Load(r)`, `.VerifyCSRF(r, s)`. |
+| `Write(ctx, id, SessionWrite)`, `Destroy`, `DestroyOthers` | On the session manager: change or delete a `redis` or `database` session. Never pass key names from a request. |
+| `Session.Raw`, `ParseErrors(v)` | The stored payload; the validation errors in a session value. |
 | `FromContext(ctx)`, `RequireAuth(next)` | The `*Session` (`ID`, `UserID`, `CSRFToken`, `Get(key)`, `Authenticated()`); `401` for guests. |
 | `NewEncrypter(key, previous...)` | Laravel's `Encrypter` (CBC and GCM), cookie helpers. |
 | `PHPSerialize`, `PHPUnserialize` | PHP `serialize()` format; `*Array`, `*Object`. |
@@ -30,9 +63,9 @@ cache := laneshift.NewCacheFromConfig(rdb, cfg)
 
 | Item | Description |
 |---|---|
-| `NewCache(rdb, prefix)`, `NewCacheFromConfig(rdb, cfg)` | `Get`, `Put`, `Add`, `Has`, `Forget`, `Increment`, `Remember`, `WithLock`; `ttl <= 0` stores forever. |
+| `NewCache(rdb, prefix)`, `NewCacheFromConfig(rdb, cfg)` | `Get`, `Put`, `Add`, `Has`, `Forget`, `Increment`, `Remember`, `Forever`, `WithLock`; `Put` with `ttl <= 0` removes the key, as Laravel does. |
 | `cache.Lock(name, ttl, owner...)` | `Acquire`, `Block(ctx, wait)`, `Release`, `Refresh`, `ForceRelease`, `Owner`. |
-| `NewQueue(cfg, rdb, db, lane)` | `Push`, `PushTo`, `Work`, `WorkOnce`, `Size`. Handlers are `func(ctx, *Job) error`; `job.Decode(&v)`. |
+| `NewQueue(cfg, rdb, db, lane)` | `Push`, `PushTo`, `Work`, `WorkOnce`, `Size`; `Force` works in maintenance mode or on a paused queue. Handlers are `func(ctx, *Job) error`; `job.Decode(&v)`. |
 
 ## Sanctum ([page](/features/sanctum))
 
@@ -50,7 +83,7 @@ cache := laneshift.NewCacheFromConfig(rdb, cfg)
 | `NewRateLimiter(cache)` | `Hit`, `Attempts`, `TooManyAttempts`, `Remaining` / `RetriesLeft`, `AvailableIn`, `Clear`, `ResetAttempts`, `Increment`, `Decrement`, `Attempt`. |
 | `.Throttle(name, resolve)` | Middleware for a named limiter; `resolve` returns `[]Limit`. |
 | `PerSecond / PerMinute / PerMinutes / PerHour / PerDay(n)` `.By(key)` | `Limit`. |
-| `ClientIP(r)`, `SetTrustedProxies(cidrs...)` | Trusted-proxy aware client address. |
+| `ClientIP(r)`, `SetTrustedProxies(cidrs...)` | Trusted-proxy aware client address. `LANESHIFT_TRUSTED_PROXIES` sets the list. |
 | `NamedKey`, `UserSignature`, `IPSignature`, `CleanKey` | Laravel's key derivations. |
 
 ## Tracing ([page](/features/tracing))

@@ -114,7 +114,7 @@ c.Remember(ctx, "prod:7", 60*time.Second, func() (any, error) { return 1, nil })
 ```
 :::
 
-Also: `has`, `add` (only if absent), `increment`, `get_or`, `pull`, `forever`, `remember_forever` (Rust, on the store); `Has Add Increment Forever` on the Go `Cache` and `GetOr Pull RememberForever` as generic functions. Rust `forever` is a 10-year TTL (it stays inside `SETEX`); Go `Put` with `seconds <= 0` stores without expiry.
+Also: `has`, `add` (only if absent), `increment`, `get_or`, `pull`, `forever`, `remember_forever` (Rust, on the store); `Has Add Increment Forever` on the Go `Cache` and `GetOr Pull RememberForever` as generic functions. `forever` stores without expiry; `Put` / `put` with a ttl of zero or less removes the key, as Laravel does.
 
 ### Lock
 
@@ -153,7 +153,7 @@ if got, _ := l.Acquire(ctx); got {
 
 ### Session, auth, CSRF, maintenance, trace: the `web` group
 
-`web` bundles request id + trace, maintenance mode, session load and CSRF (419 on unsafe methods). `web_api` / `Api()` is the same without CSRF.
+`web` bundles request id + trace, maintenance mode, session load and CSRF (419 on unsafe methods). `web_api` / `Api()` is the same without CSRF, except that a session cookie on an unsafe method counts as logged in only with CSRF proof.
 
 ::: code-group
 ```php [PHP]

@@ -196,9 +196,9 @@ pub(crate) const COLS: &str = "id, name, slug, description, printf('%.2f', price
 
 async fn find(pool: &SqlitePool, q: &str, limit: i64) -> Result<Vec<Product>, sqlx::Error> {
     let like = format!("%{}%", q.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
-    sqlx::query_as::<_, Product>(&format!(
+    sqlx::query_as::<_, Product>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLS} FROM products WHERE name LIKE ?1 ESCAPE '\\' OR description LIKE ?1 ESCAPE '\\' ORDER BY name LIMIT ?2"
-    ))
+    )))
     .bind(like)
     .bind(limit.clamp(1, 100))
     .fetch_all(pool)
@@ -232,7 +232,7 @@ async fn api_products(State(s): State<AppState>, Query(q): Query<SearchQ>) -> Re
 async fn products(State(s): State<AppState>, Query(q): Query<SearchQ>) -> Response {
     let t = std::time::Instant::now();
     let n = q.limit.unwrap_or(5).clamp(1, 50);
-    let rows = sqlx::query_as::<_, Product>(&format!("SELECT {COLS} FROM products ORDER BY id LIMIT ?1")).bind(n).fetch_all(&s.pool).await;
+    let rows = sqlx::query_as::<_, Product>(sqlx::AssertSqlSafe(format!("SELECT {COLS} FROM products ORDER BY id LIMIT ?1"))).bind(n).fetch_all(&s.pool).await;
     match rows {
         Ok(rows) => reply(200, json!({"lane": "rust", "source": "generated models::Product (lanes/rust/src/models.rs)",
             "ms": t.elapsed().as_secs_f64() * 1000.0, "products": rows.iter().map(api).collect::<Vec<_>>()})),

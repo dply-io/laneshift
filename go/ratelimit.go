@@ -5,6 +5,7 @@ import (
 	"crypto/md5"
 	"crypto/sha1"
 	"encoding/hex"
+	"math"
 	"net"
 	"net/http"
 	"regexp"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/redis/go-redis/v9"
 )
 
 // RateLimiter is Laravel's Illuminate\Cache\RateLimiter on the shared Redis
@@ -39,6 +42,9 @@ var entityName = regexp.MustCompile(`(?i)&([a-z])[a-z]+;`)
 // CleanKey is RateLimiter::cleanRateLimiterKey:
 // preg_replace('/&([a-z])[a-z]+;/i', '$1', htmlentities($key)).
 func CleanKey(key string) string {
+	if plainKey(key) { // md5 and sha1 signatures: nothing to encode, so nothing to strip
+		return key
+	}
 	var sb strings.Builder
 	for i := 0; i < len(key); {
 		r, n := utf8.DecodeRuneInString(key[i:])
@@ -57,8 +63,22 @@ func CleanKey(key string) string {
 	return entityName.ReplaceAllString(sb.String(), "$1")
 }
 
+// plainKey reports a key that htmlentities leaves as it is and that holds no `&`: ASCII without &<>"'.
+func plainKey(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c >= utf8.RuneSelf || c == '&' || c == '<' || c == '>' || c == '"' || c == '\'' {
+			return false
+		}
+	}
+	return true
+}
+
+// decaySecs keeps decay to whole seconds as Laravel has them: <= 0 stays 0 (nothing is kept).
 func decaySecs(d time.Duration) time.Duration {
-	if d < time.Second {
+	switch {
+	case d <= 0:
+		return 0
+	case d < time.Second:
 		return time.Second
 	}
 	return d
@@ -74,17 +94,21 @@ func (l *RateLimiter) Hit(ctx context.Context, key string, decay time.Duration) 
 func (l *RateLimiter) Increment(ctx context.Context, key string, decay time.Duration, amount int64) (int64, error) {
 	key = CleanKey(key)
 	decay = decaySecs(decay)
-	if _, err := l.Cache.Add(ctx, key+":timer", l.now().Add(decay).Unix(), decay); err != nil {
+	// One round trip for the three commands Laravel sends one after another. Not MULTI: the same commands,
+	// in the same order, with nothing made atomic that was not.
+	ttl := time.Duration(math.Floor(decay.Seconds())) * time.Second // as Add and Put round it
+	name := l.Cache.Prefix + key
+	pipe := l.Cache.rdb.Pipeline()
+	var add *redis.BoolCmd
+	if ttl > 0 { // as Cache::add, which stores nothing for no time at all
+		pipe.SetNX(ctx, name+":timer", strconv.FormatInt(l.now().Add(decay).Unix(), 10), ttl)
+		add = pipe.SetNX(ctx, name, "0", ttl)
+	}
+	incr := pipe.IncrBy(ctx, name, amount)
+	if _, err := pipe.Exec(ctx); err != nil {
 		return 0, err
 	}
-	added, err := l.Cache.Add(ctx, key, 0, decay)
-	if err != nil {
-		return 0, err
-	}
-	hits, err := l.Cache.Increment(ctx, key, amount)
-	if err != nil {
-		return 0, err
-	}
+	added, hits := add != nil && add.Val(), incr.Val()
 	if !added && hits == amount {
 		if err := l.Cache.Put(ctx, key, amount, decay); err != nil {
 			return 0, err
@@ -141,7 +165,8 @@ func (l *RateLimiter) ResetAttempts(ctx context.Context, key string) error {
 
 // Remaining is RateLimiter::remaining (also RetriesLeft).
 func (l *RateLimiter) Remaining(ctx context.Context, key string, max int64) (int64, error) {
-	n, err := l.Attempts(ctx, key)
+	// Laravel cleans the key, then Attempts cleans it again: a key that changes when cleaned reads another counter.
+	n, err := l.Attempts(ctx, CleanKey(key))
 	if n > max {
 		return 0, err
 	}
@@ -279,13 +304,27 @@ func parseCIDRs(in []string) ([]*net.IPNet, error) {
 	return out, nil
 }
 
-// SetTrustedProxies replaces the trusted proxy list (IPs or CIDRs). Call it at startup, before serving.
+// trustPeer is the "*" entry: whoever connects is a proxy (TrustProxies::at('*')).
+var trustPeer bool
+
+// SetTrustedProxies replaces the trusted proxy list (IPs or CIDRs; "*" trusts the direct peer, for a lane only a
+// proxy can reach). LANESHIFT_TRUSTED_PROXIES (comma separated) calls it when the config loads. Call it at
+// startup, before serving.
 func SetTrustedProxies(cidrs ...string) error {
-	n, err := parseCIDRs(cidrs)
+	var list []string
+	peer := false
+	for _, c := range cidrs {
+		if c = strings.TrimSpace(c); c == "*" {
+			peer = true
+		} else if c != "" {
+			list = append(list, c)
+		}
+	}
+	n, err := parseCIDRs(list)
 	if err != nil {
 		return err
 	}
-	trustedProxies = n
+	trustedProxies, trustPeer = n, peer
 	return nil
 }
 
@@ -307,7 +346,7 @@ func ClientIP(r *http.Request) string {
 		peer = h
 	}
 	pip := net.ParseIP(peer)
-	if pip == nil || !isTrusted(pip) {
+	if pip == nil || !(trustPeer || isTrusted(pip)) {
 		return peer
 	}
 	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")

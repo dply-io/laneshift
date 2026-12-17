@@ -25,7 +25,7 @@ class LaneParityTest extends TestCase
     /** php plus every other lane the running proxy knows. */
     private function lanes(): array
     {
-        return array_values(array_unique(['php', ...Http::get($this->base.'/__laneshift/fallback')->json('lanes')]));
+        return array_values(array_unique(['php', ...Http::withToken(config('laneshift.console.token') ?? 'demo')->get($this->base.'/__laneshift/fallback')->json('lanes')]));
     }
 
     /** The canary pages' state endpoints: same answer from every lane, and a write in one is read by the others. */

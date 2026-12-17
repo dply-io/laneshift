@@ -21,10 +21,66 @@ class RouteMap
         return $config !== null ? new self($config) : Merge::app();
     }
 
+    /** What a route entry may hold; anything else is a typo that would be ignored in silence. */
+    private const ROUTE_KEYS = ['path', 'lane', 'methods', 'shadow', 'rate_limit', 'pinned', 'canary', 'cache', 'source'];
+
+    /** Wrong types, checked first: the rest of validate() (and Merge) assumes them. */
+    public static function shapeErrors(array $config): array
+    {
+        $errors = [];
+        if (! is_array($config['lanes'] ?? [])) {
+            $errors[] = "lanes: must be a list of name => ['url' => ...] entries";
+        }
+        if (! is_array($routes = $config['routes'] ?? [])) {
+            return [...$errors, "routes: must be a list of ['path' => ..., 'lane' => ...] entries"];
+        }
+        foreach ($routes as $i => $r) {
+            if (! is_array($r)) {
+                $errors[] = "routes.$i: must be an array such as ['path' => '/search*', 'lane' => 'rust']";
+
+                continue;
+            }
+            if (! is_array($r['methods'] ?? [])) {
+                $errors[] = "routes.$i.methods: must be a list of methods, such as ['GET', 'POST']";
+            }
+            if (isset($r['lane']) && ! is_string($r['lane'])) {
+                $errors[] = "routes.$i.lane: must be one lane name (a string)";
+            }
+        }
+
+        return $errors;
+    }
+
+    /** Typos in the app's own config; attribute and contract rules are generated and not checked. */
+    private function typoErrors(): array
+    {
+        $errors = [];
+        $braces = fn (string $at, mixed $path) => is_string($path) && preg_match('/\{[^}]*\}/', $path, $m)
+            ? ["$at: {$m[0]} is Laravel route syntax and matches literally here; use * instead"] : [];
+        foreach ($this->config['routes'] ?? [] as $i => $r) {
+            if (($r['source']['kind'] ?? 'config') !== 'config') {
+                continue;
+            }
+            foreach (array_diff(array_keys($r), self::ROUTE_KEYS) as $k) {
+                $near = array_filter(self::ROUTE_KEYS, fn ($known) => levenshtein((string) $k, $known) <= 2);
+                $errors[] = "routes.$i: unknown key '$k'".($near ? " (did you mean '".reset($near)."'?)" : ' (known: '.implode(', ', array_diff(self::ROUTE_KEYS, ['source'])).')');
+            }
+            array_push($errors, ...$braces("routes.$i.path", $r['path'] ?? null));
+        }
+        foreach ($this->config['pins'] ?? [] as $i => $pin) {
+            array_push($errors, ...$braces("pins.$i", is_array($pin) ? ($pin['path'] ?? null) : $pin));
+        }
+
+        return $errors;
+    }
+
     /** @return string[] human-readable problems; empty = valid */
     public function validate(): array
     {
-        $errors = [];
+        if ($errors = self::shapeErrors($this->config)) {
+            return $errors;
+        }
+        $errors = $this->typoErrors();
         $lanes = $this->config['lanes'] ?? [];
         foreach ($lanes as $name => $lane) {
             if ($name === 'php' || ! preg_match(self::NAME, (string) $name)) {
@@ -78,7 +134,7 @@ class RouteMap
         return $errors;
     }
 
-    private function validateCanary(int $i, array $r): array
+    private function validateCanary(int|string $i, array $r): array
     {
         if (! isset($r['canary'])) {
             return [];
@@ -117,7 +173,7 @@ class RouteMap
         return $e;
     }
 
-    private function validateCache(int $i, array $r): array
+    private function validateCache(int|string $i, array $r): array
     {
         if (! isset($r['cache'])) {
             return [];
@@ -145,9 +201,13 @@ class RouteMap
         return $this;
     }
 
+    /** Entries too broken to use are left out, so reporting commands do not crash; validate() names them. */
     public function routes(): array
     {
-        return array_values($this->config['routes'] ?? []);
+        $routes = $this->config['routes'] ?? [];
+
+        return array_values(array_filter(is_array($routes) ? $routes : [], fn ($r) => is_array($r)
+            && is_string($r['path'] ?? null) && is_string($r['lane'] ?? null) && is_array($r['methods'] ?? [])));
     }
 
     /** Matching route entry (first wins) or null for the PHP fallback. */
@@ -155,7 +215,7 @@ class RouteMap
     {
         foreach ($this->routes() as $r) {
             $methods = array_map('strtoupper', $r['methods'] ?? []);
-            if ($methods && ! in_array(strtoupper($method), $methods, true)) {
+            if ($methods && ! in_array(strtoupper($method), self::withHead($methods), true)) {
                 continue;
             }
             if (preg_match(self::regex($r['path']), $path)) {
@@ -164,6 +224,14 @@ class RouteMap
         }
 
         return null;
+    }
+
+    /** A GET route also answers HEAD, as in Laravel. */
+    public static function withHead(array $methods): array
+    {
+        $m = array_map('strtoupper', $methods);
+
+        return in_array('GET', $m, true) && ! in_array('HEAD', $m, true) ? [...$m, 'HEAD'] : $m;
     }
 
     /** Lane name for a request; the fallback lane (php by default, §29) when nothing matches. */
@@ -181,12 +249,32 @@ class RouteMap
     /** Anchored PCRE (also valid RE2/nginx) for a glob. */
     public static function regex(string $glob, string $delim = '#'): string
     {
-        return $delim.'^'.str_replace('\*', '.*', preg_quote($glob, $delim)).'$'.$delim;
+        return $delim.'^'.str_replace('\*', '.*', preg_quote($glob, $delim)).'$'.$delim.'s';
     }
 
     public function lanes(): array
     {
-        return $this->config['lanes'] ?? [];
+        $lanes = $this->config['lanes'] ?? [];
+
+        return is_array($lanes) ? $lanes : [];
+    }
+
+    /**
+     * Every lane the config can send a request to: route lanes, canary targets and the fallback lane.
+     * (Shadow replays go to the other side of the route, and the live fallback override and the
+     * flags/pins only choose among these.)
+     *
+     * @return string[]
+     */
+    public function usedLanes(): array
+    {
+        $used = [$this->fallbackLane()];
+        foreach ($this->routes() as $r) {
+            $used[] = $r['lane'];
+            is_array($r['canary'] ?? null) && is_string($r['canary']['lane'] ?? null) && $used[] = $r['canary']['lane'];
+        }
+
+        return array_values(array_unique($used));
     }
 
     public function phpUrl(): string
@@ -220,7 +308,8 @@ class RouteMap
         ]);
 
         return $top + $fb + [
-            'lanes' => (object) array_map(fn ($l) => ['url' => $l['url']], $this->lanes()),
+            'lanes' => (object) array_map(fn ($l) => ['url' => $l['url']]
+                + (empty($l['read_only_session']) ? [] : ['read_only_session' => true]), $this->lanes()),
             'routes' => $routes,
             'shadow' => [
                 'sample' => (float) ($this->config['shadow']['sample'] ?? 0),

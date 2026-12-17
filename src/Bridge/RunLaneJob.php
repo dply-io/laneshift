@@ -18,11 +18,11 @@ class RunLaneJob implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable;
 
     // Go fills `payload`, Rust fills `args`
-    public array $payload = [];
+    public mixed $payload = []; // mixed: a lane's job data may be a scalar or null
 
-    public array $args = [];
+    public mixed $args = [];
 
-    public function __construct(public string $lane = 'php', public string $handler = '', array $payload = [])
+    public function __construct(public string $lane = 'php', public string $handler = '', mixed $payload = [])
     {
         $this->payload = $this->args = $payload;
     }
@@ -37,6 +37,6 @@ class RunLaneJob implements ShouldQueue
         if (! app('events')->hasListeners($event = "lane-job.{$this->handler}")) {
             throw new LogicException("RunLaneJob: nothing listens for $event");
         }
-        event($event, [$this->payload ?: $this->args]);
+        event($event, [$this->payload !== [] ? $this->payload : $this->args]);
     }
 }

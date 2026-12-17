@@ -17,7 +17,7 @@ const consolePrefix = "/__laneshift/"
 
 func isConsolePath(path string) bool {
 	switch path {
-	case consolePrefix + "console", consolePrefix + "stats", consolePrefix + "stream":
+	case consolePrefix + "console", consolePrefix + "stats", consolePrefix + "stream", consolePrefix + "fallback":
 		return true
 	}
 	return false
@@ -58,14 +58,15 @@ func bearer(r *http.Request) string {
 	return ""
 }
 
-// consoleAllowed implements §23 access. Without a token only local requests get in. With
+// consoleAllowed implements §23 access. Without a token nobody gets in, unless `local` (--console-local, which
+// laneshift:dev sets) lets local requests in: a plain `proxy_pass` also looks local. With
 // `console.token` set the token is required from everyone (a local TLS terminator or reverse
 // proxy makes every visitor look like loopback, so loopback alone must not bypass it). The HTML
 // shell, which holds no data, also accepts ?token= so a browser can open it; the page then moves
 // the token into sessionStorage and sends it as a bearer header.
-func consoleAllowed(cfgToken string, r *http.Request) bool {
+func consoleAllowed(cfgToken string, local bool, r *http.Request) bool {
 	if cfgToken == "" {
-		return isLocalRequest(r)
+		return local && isLocalRequest(r)
 	}
 	ok := func(got string) bool {
 		return got != "" && subtle.ConstantTimeCompare([]byte(got), []byte(cfgToken)) == 1
@@ -88,13 +89,13 @@ func (p *Proxy) serveConsole(cfg *Config, w http.ResponseWriter, r *http.Request
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if !consoleAllowed(token, r) {
+	if !consoleAllowed(token, p.ConsoleLocal, r) {
 		if token != "" {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="laneshift console"`)
 			http.Error(w, "laneshift console: a bearer token is required", http.StatusUnauthorized)
 			return
 		}
-		http.Error(w, "laneshift console: loopback only (set console.token to allow remote access)", http.StatusForbidden)
+		http.Error(w, "laneshift console: closed without a token (set console.token, or start the proxy with --console-local for local use)", http.StatusForbidden)
 		return
 	}
 	switch r.URL.Path {
@@ -108,6 +109,8 @@ func (p *Proxy) serveConsole(cfg *Config, w http.ResponseWriter, r *http.Request
 		_ = json.NewEncoder(w).Encode(p.Stats())
 	case consolePrefix + "stream":
 		p.stream(w, r)
+	case consolePrefix + "fallback":
+		p.fallbackStatus(cfg, w, r)
 	}
 }
 

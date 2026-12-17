@@ -60,7 +60,9 @@ func limited(mux *http.ServeMux, cache *laneshift.Cache, products http.Handler) 
 ```
 :::
 
-If the key prefixes differ, each side counts alone. For the shared keys and the export, see [Before you start](/quick-start#before-you-start).
+If the key prefixes differ, each side counts alone. For the shared keys and the export, see [Before you start](/quick-start#before-you-start). Redis must be the cache store (`CACHE_STORE=redis`, same `CACHE_PREFIX` everywhere: see [Send work](/send-work#set-up)).
+
+The limiter name (`api`) and the number (60 a minute) must match on both sides: that is what makes `throttle:api` in PHP and `Throttle("api", ...)` in Go count one bucket. The `by(...)` key must match too (here the client IP).
 
 ## Check it works
 
@@ -68,7 +70,14 @@ If the key prefixes differ, each side counts alone. For the shared keys and the 
 for i in $(seq 61); do curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/api/v2/products; done | sort | uniq -c
 ```
 
-With a fresh counter you see 60 × `200` and 1 × `429`.
+With a fresh counter you see 60 × `200` and 1 × `429`:
+
+```text
+  60 200
+   1 429
+```
+
+The `429` carries `Retry-After: 60`, `X-RateLimit-Limit: 60`, `X-RateLimit-Remaining: 0` and `X-RateLimit-Reset: <unix time>`. The Rust sample's body is `{"allowed":false,"remaining":0}`, the Go middleware's is `Too Many Attempts.`. The counter is the Laravel one: right after the Rust route used up the `api` bucket, a Go route behind `Throttle("api", ...)` answered `429` on its first request, and a PHP route with `throttle:api` shares it too. The counter resets when the minute is up (`Retry-After` says how long); run the check again after that.
 
 ::: warning Common mistakes
 - **Edge and PHP limits do not share a counter** — `--cache-prefix` must be Laravel's `cache.prefix` alone. [Limits](/reference/limits#shared-rate-limiting)
@@ -103,7 +112,7 @@ Responses carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`; a blocked one g
 
 ### Client IP
 
-Go's `ClientIP(r)` reads `X-Forwarded-For` only when the peer is a trusted proxy (default: loopback, which is where `laneshift-proxy` runs) and takes the right-most hop that is not itself trusted, so a client cannot choose its own key. Change the list at startup with `laneshift.SetTrustedProxies("10.0.0.0/8")`. The Rust helpers' `throttle` does the same with loopback only, and needs `axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())`; the raw Rust crate does no IP handling.
+Go's `ClientIP(r)` reads `X-Forwarded-For` only when the peer is a trusted proxy (default: loopback, which is where `laneshift-proxy` runs; `LANESHIFT_TRUSTED_PROXIES` replaces that, in Rust too, and `*` trusts whoever connects) and takes the right-most hop that is not itself trusted, so a client cannot choose its own key. Change the list with `LANESHIFT_TRUSTED_PROXIES` (both lanes; comma separated addresses or CIDRs, or `*` to trust whoever connects, only for a lane nothing but the proxy can reach) or `laneshift.SetTrustedProxies("10.0.0.0/8")`; `laneshift:compose` sets `*`. The Rust helpers' `throttle` does the same, and needs `axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())`; the raw Rust crate does no IP handling.
 
 ### At the edge, in the proxy
 
@@ -122,7 +131,18 @@ The proxy can refuse requests before any lane runs. It is optional and off until
 ],
 ```
 
-With `name`, the key is `md5(name + ip)` like a named limiter; without it, `sha1("|" + ip)` like plain `throttle:N,M`. Counting is one atomic Lua script. Over the limit the proxy answers `429` JSON with `Retry-After`, `X-RateLimit-Limit/Remaining/Reset` and `X-Served-By: proxy`, and the blocked request does not increment the counter.
+With `name`, the key is `md5(name + ip)` like a named limiter; without it, `sha1("|" + ip)` like plain `throttle:N,M`. Counting is one atomic Lua script. Over the limit the proxy answers `429` JSON with `Retry-After`, `X-RateLimit-Limit/Remaining/Reset` and `X-Served-By: proxy`, and the blocked request does not increment the counter. With `max` 5, the sixth request in a minute to that route gets:
+
+```text
+429
+retry-after: 60
+x-ratelimit-limit: 5
+x-ratelimit-remaining: 0
+x-served-by: proxy
+{"message":"Too Many Attempts.","lane":"proxy","retry_after":60}
+```
+
+To try it, add the rule, run `php artisan laneshift:export-config` (`laneshift:dev` reloads the proxy on its own), and send six requests; the lane does not need to answer 200 for the proxy to count them.
 
 ::: warning Gotchas
 - **Prefix.** Laravel's real Redis key is the connection prefix (`database.redis.options.prefix`) **plus** `cache.prefix`. The proxy, Go and Rust add both from the export (`redis.prefix`, `cache.prefix`), so `--cache-prefix` and `rate_limit.prefix` are the cache prefix only. Go's `NewCache(rdb, prefix)` takes the two joined.

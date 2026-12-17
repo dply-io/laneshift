@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"regexp"
@@ -16,8 +17,12 @@ import (
 // rawConfig mirrors storage/laneshift/config.json (export of config/laneshift.php).
 type rawConfig struct {
 	Lanes map[string]struct {
-		URL string `json:"url"`
+		URL             string `json:"url"`
+		ReadOnlySession bool   `json:"read_only_session"`
 	} `json:"lanes"`
+	App *struct {
+		URL string `json:"url"`
+	} `json:"app"`
 	Routes []struct {
 		Path    string     `json:"path"`
 		Lane    string     `json:"lane"`
@@ -92,19 +97,23 @@ type Config struct {
 	RateLimitDefault         *RateLimit
 	AllowForceLane           bool   // §31: honour X-Laneshift-Force-Lane from loopback peers (dev/test only)
 	SessionCookie            string // exported session.cookie: any name the app chose
-	ConsoleToken             string // §23: when set, the console needs `Authorization: Bearer <token>`
-	hash                     [32]byte
+	// ReadOnlySession marks lanes whose session and XSRF-TOKEN cookies never reach the browser.
+	ReadOnlySession map[string]bool
+	PublicHost      string // host of the exported app.url; the health check sends it
+	ConsoleToken    string // §23: when set, the console needs `Authorization: Bearer <token>`
+	hash            [32]byte
 }
 
 const defaultShadowSample = 0.1
 
-// globToRegexp: `*` matches any characters including `/`; everything else is literal.
+// globToRegexp: `*` matches any characters including `/` and newlines (Laravel's `{id}` takes them); everything
+// else is literal.
 func globToRegexp(glob string) *regexp.Regexp {
 	parts := strings.Split(glob, "*")
 	for i, p := range parts {
 		parts[i] = regexp.QuoteMeta(p)
 	}
-	return regexp.MustCompile("^" + strings.Join(parts, ".*") + "$")
+	return regexp.MustCompile("(?s)^" + strings.Join(parts, ".*") + "$")
 }
 
 func parseLaneURL(name, raw string) (*url.URL, error) {
@@ -126,13 +135,16 @@ func ParseConfig(data []byte, phpDefault string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Config{Lanes: map[string]*url.URL{}, ShadowSample: defaultShadowSample, Pins: pins, hash: sha256.Sum256(data)}
+	c := &Config{Lanes: map[string]*url.URL{}, ReadOnlySession: map[string]bool{}, ShadowSample: defaultShadowSample, Pins: pins, hash: sha256.Sum256(data)}
 	for name, l := range rc.Lanes {
 		u, err := parseLaneURL(name, l.URL)
 		if err != nil {
 			return nil, err
 		}
 		c.Lanes[name] = u
+		if l.ReadOnlySession {
+			c.ReadOnlySession[name] = true
+		}
 	}
 	if _, ok := c.Lanes["php"]; !ok {
 		u, err := parseLaneURL("php", phpDefault)
@@ -217,6 +229,14 @@ func ParseConfig(data []byte, phpDefault string) (*Config, error) {
 	if rc.Session != nil {
 		c.SessionCookie = rc.Session.Cookie
 	}
+	if len(c.ReadOnlySession) > 0 && c.SessionCookie == "" {
+		return nil, fmt.Errorf("read_only_session needs session.cookie in the config (run laneshift:export-config)")
+	}
+	if rc.App != nil {
+		if u, err := url.Parse(rc.App.URL); err == nil {
+			c.PublicHost = u.Host
+		}
+	}
 	if rc.Console != nil {
 		c.ConsoleToken = rc.Console.Token
 	}
@@ -231,10 +251,16 @@ func LoadConfig(path, phpDefault string) (*Config, error) {
 	return ParseConfig(data, phpDefault)
 }
 
+// allowsMethod: no list means any, and as in Laravel a GET route also answers HEAD.
+func allowsMethod(methods map[string]bool, method string) bool {
+	m := strings.ToUpper(method)
+	return len(methods) == 0 || methods[m] || m == http.MethodHead && methods[http.MethodGet]
+}
+
 // Match returns the first matching route; ok=false means the fallback lane.
 func (c *Config) Match(method, path string) (Route, bool) {
 	for _, r := range c.Routes {
-		if len(r.Methods) > 0 && !r.Methods[strings.ToUpper(method)] {
+		if !allowsMethod(r.Methods, method) {
 			continue
 		}
 		if r.re.MatchString(path) {

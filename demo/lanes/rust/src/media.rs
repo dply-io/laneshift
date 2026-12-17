@@ -284,8 +284,8 @@ pub async fn auth(State(s): State<AppState>, h: HeaderMap, axum::Form(f): axum::
         Err(r) => return r,
     };
     let uid = sess.user_id.unwrap();
-    let name: Option<(String,)> = sqlx::query_as("SELECT name FROM users WHERE id = ?").bind(uid).fetch_optional(&s.pool).await.ok().flatten();
-    let user = PresenceUser { id: uid.to_string(), info: Some(json!({"name": name.map(|n| n.0).unwrap_or_default()})) };
+    let name: Option<(String,)> = sqlx::query_as("SELECT name FROM users WHERE id = ?").bind(&uid).fetch_optional(&s.pool).await.ok().flatten();
+    let user = PresenceUser { id: uid,info: Some(json!({"name": name.map(|n| n.0).unwrap_or_default()})) };
     // authorization: any logged-in user may join `private-demo.*` / `presence-demo.*`
     if !(f.channel_name.starts_with("private-demo.") || f.channel_name.starts_with("presence-demo.")) {
         return reply(403, json!({"lane": "rust", "error": "only private-demo.* and presence-demo.* channels are authorized here"}));

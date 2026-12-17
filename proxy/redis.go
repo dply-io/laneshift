@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unsafe"
 )
 
 // A deliberately tiny RESP2 client: just enough for the rate limiter (EVAL,
@@ -139,12 +140,22 @@ func (e redisError) Error() string { return "redis: " + string(e) }
 
 func (rc *redisConn) do(timeout time.Duration, args ...any) (any, error) {
 	_ = rc.c.SetDeadline(time.Now().Add(timeout))
-	var b []byte
+	size := 16
+	for _, a := range args {
+		if s, ok := a.(string); ok {
+			size += len(s)
+		}
+		size += 32
+	}
+	b := make([]byte, 0, size)
 	b = append(b, '*')
 	b = strconv.AppendInt(b, int64(len(args)), 10)
 	b = append(b, '\r', '\n')
 	for _, a := range args {
-		s := fmt.Sprint(a)
+		s, ok := a.(string) // Sprint would copy it
+		if !ok {
+			s = fmt.Sprint(a)
+		}
 		b = append(b, '$')
 		b = strconv.AppendInt(b, int64(len(s)), 10)
 		b = append(b, '\r', '\n')
@@ -185,7 +196,7 @@ func readReply(r *bufio.Reader) (any, error) {
 		if _, err := io.ReadFull(r, buf); err != nil {
 			return nil, err
 		}
-		return string(buf[:n]), nil
+		return unsafe.String(unsafe.SliceData(buf), n), nil // buf is ours and never written again
 	case '*':
 		n, err := strconv.Atoi(body)
 		if err != nil {

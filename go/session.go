@@ -33,6 +33,13 @@ type Session struct {
 	Data      *Array
 	// PasswordHash is the session's password_hash_<guard> value (AuthenticateSession).
 	PasswordHash string
+	// Raw is the stored payload, decrypted: PHP serialize() or JSON. What [SessionWrite.Base] takes.
+	Raw []byte
+	// ViaRemember says the user comes from PHP's remember cookie, not from the session.
+	ViaRemember bool
+	// LoginRefused says the session names a user who exists, but the login no longer counts (a changed password,
+	// ValidateUser). Laravel ends such a session; a remember cookie must not get around it.
+	LoginRefused bool
 }
 
 // sessionGuardHash is sha1('Illuminate\\Auth\\SessionGuard').
@@ -103,13 +110,38 @@ func (m *SessionManager) SessionID(r *http.Request) (string, error) {
 
 // Load decrypts the session cookie, reads the session payload from the
 // configured store and returns the decoded Session (mirrors Session::load).
-// A request without a valid cookie or whose session is missing yields ErrNoSession.
+// A request without a valid cookie or whose session is missing yields ErrNoSession,
+// unless PHP's remember cookie logs a user in: then the Session has that UserID (and,
+// with no stored session, no ID or CSRF token). Nothing is written.
 func (m *SessionManager) Load(r *http.Request) (*Session, error) {
+	var s *Session
 	id, err := m.SessionID(r)
-	if err != nil {
+	if err == nil {
+		s, err = m.load(r.Context(), r, id)
+	}
+	switch {
+	case errors.Is(err, ErrNoSession):
+		s = &Session{Data: &Array{}}
+	case err != nil:
 		return nil, err
 	}
-	return m.load(r.Context(), r, id)
+	// SessionGuard::user(): the session's user, else the remembered one
+	if s.UserID == "" && !s.LoginRefused {
+		user, err := m.recallRequest(r)
+		if err != nil {
+			return nil, err
+		}
+		if user != "" {
+			s.UserID, s.PasswordHash, s.ViaRemember = user, "", true
+			if m.ValidateUser != nil && !m.ValidateUser(s) {
+				s.UserID, s.ViaRemember = "", false
+			}
+		}
+	}
+	if s.UserID == "" && s.ID == "" {
+		return nil, ErrNoSession
+	}
+	return s, nil
 }
 
 // LoadByID reads a session by raw id. The cookie store lives in the request: use Load.
@@ -142,14 +174,11 @@ func (m *SessionManager) load(ctx context.Context, r *http.Request, id string) (
 	if err != nil {
 		return nil, err
 	}
-	s := &Session{ID: id, Data: data}
+	s := &Session{ID: id, Data: data, Raw: raw}
 	if t, ok := data.Get("_token"); ok {
 		s.CSRFToken, _ = t.(string)
 	}
-	guard := m.Cfg.Guard
-	if guard == "" {
-		guard = "web"
-	}
+	guard := m.guard()
 	// Exact key, as SessionGuard::getName(): login_<guard>_sha1(SessionGuard::class)
 	if v, ok := data.Get("login_" + guard + "_" + sessionGuardHash); ok && v != nil {
 		s.UserID = fmt.Sprint(v)
@@ -157,45 +186,132 @@ func (m *SessionManager) load(ctx context.Context, r *http.Request, id string) (
 	if h, ok := data.Get("password_hash_" + guard); ok {
 		s.PasswordHash, _ = h.(string)
 	}
+	// SessionGuard::user() looks the id up: a deleted (or soft-deleted) user is a guest.
+	if s.UserID != "" && m.Cfg.Users != nil && m.DB != nil {
+		ok, err := m.userExists(ctx, s.UserID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			s.UserID = ""
+		}
+	}
 	if s.UserID != "" && m.Cfg.AuthenticateSession {
 		ok, err := m.passwordCurrent(ctx, s)
 		if err != nil {
 			return nil, err
 		}
 		if !ok {
-			s.UserID = "" // a guest here; the session itself is Laravel's to end
+			s.UserID, s.LoginRefused = "", true // a guest here; the session itself is Laravel's to end
 		}
 	}
 	if s.UserID != "" && m.ValidateUser != nil && !m.ValidateUser(s) {
-		s.UserID = "" // invalidated (e.g. password changed): treat as guest
+		s.UserID, s.LoginRefused = "", true // invalidated (e.g. password changed): treat as guest
 	}
 	return s, nil
 }
 
-// passwordCurrent is AuthenticateSession's check, made read-only.
-func (m *SessionManager) passwordCurrent(ctx context.Context, s *Session) (bool, error) {
+func (m *SessionManager) userExists(ctx context.Context, id string) (bool, error) {
 	u := m.Cfg.Users
-	if u == nil {
-		return false, nil
-	}
-	if m.DB == nil {
-		return false, errors.New("laneshift: this app uses AuthenticateSession: checking password_hash needs a *sql.DB")
-	}
-	if !identOK(u.Table) || !identOK(u.ID) || !identOK(u.Password) {
+	if !identOK(u.Table) || !identOK(u.ID) || u.DeletedAt != "" && !identOK(u.DeletedAt) {
 		return false, errors.New("laneshift: bad users table or column name")
 	}
-	var hash sql.NullString
-	err := m.DB.QueryRowContext(ctx, "SELECT "+u.Password+" FROM "+u.Table+" WHERE "+u.ID+" = "+m.ph(1), s.UserID).Scan(&hash)
+	q := "SELECT 1 FROM " + u.Table + " WHERE " + u.ID + " = " + m.ph(1)
+	if u.DeletedAt != "" {
+		q += " AND " + u.DeletedAt + " IS NULL"
+	}
+	var one int
+	err := m.DB.QueryRowContext(ctx, q, id).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
-	if err != nil {
+	return err == nil, err
+}
+
+// passwordCurrent is AuthenticateSession's check, made read-only.
+func (m *SessionManager) passwordCurrent(ctx context.Context, s *Session) (bool, error) {
+	hash, found, err := m.storedPassword(ctx, s.UserID)
+	if err != nil || !found {
 		return false, err
 	}
-	if hash.String == "" { // no password: Laravel skips the check, and login() stored no hash
+	if hash == "" { // no password: Laravel skips the check, and login() stored no hash
 		return s.PasswordHash == "", nil
 	}
-	return passwordMatches(m.HashKey, hash.String, s.PasswordHash), nil
+	return passwordMatches(m.HashKey, hash, s.PasswordHash), nil
+}
+
+// storedPassword reads the user's password hash. found is false when there is no such user, or the export could
+// not describe where users are.
+func (m *SessionManager) storedPassword(ctx context.Context, id string) (hash string, found bool, err error) {
+	u := m.Cfg.Users
+	if u == nil {
+		return "", false, nil
+	}
+	if m.DB == nil {
+		return "", false, errors.New("laneshift: this app uses AuthenticateSession: checking password_hash needs a *sql.DB")
+	}
+	if !identOK(u.Table) || !identOK(u.ID) || !identOK(u.Password) {
+		return "", false, errors.New("laneshift: bad users table or column name")
+	}
+	var v sql.NullString
+	err = m.DB.QueryRowContext(ctx, "SELECT "+u.Password+" FROM "+u.Table+" WHERE "+u.ID+" = "+m.ph(1), id).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return v.String, err == nil, err
+}
+
+func (m *SessionManager) guard() string {
+	if m.Cfg.Guard == "" {
+		return "web"
+	}
+	return m.Cfg.Guard
+}
+
+// sanctumCookie reports whether the session cookie may log anyone in on an API request. PHP starts no session for
+// one that is not from a stateful frontend, so neither do the lanes.
+func (m *SessionManager) sanctumCookie(r *http.Request) bool {
+	return m.Cfg.SanctumStateful == nil || fromStatefulFrontend(m.Cfg.SanctumStateful, r)
+}
+
+// sanctumCurrent is Sanctum's AuthenticateSession, for requests sanctumCookie accepted: only a session that holds a
+// password hash can fail it (a user without a password is compared as the empty string, as PHP does).
+func (m *SessionManager) sanctumCurrent(r *http.Request, s *Session) (bool, error) {
+	if !m.Cfg.SanctumAuthenticateSession {
+		return true, nil
+	}
+	if v, ok := s.Data.Get("password_hash_" + m.guard()); !ok || v == nil {
+		return true, nil
+	}
+	hash, found, err := m.storedPassword(r.Context(), s.UserID)
+	if err != nil || !found {
+		return false, err
+	}
+	return passwordMatches(m.HashKey, hash, s.PasswordHash), nil
+}
+
+// fromStatefulFrontend is EnsureFrontendRequestsAreStateful::fromFrontend over the exported list.
+func fromStatefulFrontend(stateful []string, r *http.Request) bool {
+	domain := r.Header.Get("Referer")
+	if domain == "" || domain == "0" {
+		domain = r.Header.Get("Origin")
+	}
+	if domain == "" {
+		return false
+	}
+	domain = strings.Replace(strings.Replace(domain, "https://", "", 1), "http://", "", 1)
+	if !strings.HasSuffix(domain, "/") {
+		domain += "/"
+	}
+	for _, uri := range stateful {
+		if uri == "__SANCTUM_CURRENT_REQUEST_HOST__" {
+			uri = r.Host
+		}
+		if uri != "" && GlobMatch(strings.TrimSpace(uri)+"/*", domain) {
+			return true
+		}
+	}
+	return false
 }
 
 // passwordMatches is AuthenticateSession::validatePasswordHash: the HMAC, or (older Laravel) the hash itself.
@@ -311,23 +427,23 @@ func identOK(s string) bool {
 	return true
 }
 
-// VerifyCSRF mirrors VerifyCsrfToken: the request token (the `_token` form or
-// JSON field, X-CSRF-TOKEN header, or the decrypted X-XSRF-TOKEN header) must
-// equal the session `_token`. Method exemptions are the middleware's job.
+// VerifyCSRF mirrors PreventRequestForgery: the origin check when the export enables it, else
+// `input('_token') ?: X-CSRF-TOKEN`, else the decrypted X-XSRF-TOKEN, must equal the session `_token`.
+// Method exemptions are the middleware's job.
 func (m *SessionManager) VerifyCSRF(r *http.Request, s *Session) bool {
+	if o := m.Cfg.OriginCheck; o != nil {
+		switch site := r.Header.Get("Sec-Fetch-Site"); {
+		case site == "same-origin", site == "same-site" && o.AllowSameSite:
+			return true
+		case o.OriginOnly:
+			return false
+		}
+	}
 	if s == nil || s.CSRFToken == "" {
 		return false
 	}
-	match := func(tok string) bool {
-		return tok != "" && subtle.ConstantTimeCompare([]byte(tok), []byte(s.CSRFToken)) == 1
-	}
-	for _, tok := range m.requestTokens(r) {
-		if match(tok) {
-			return true
-		}
-	}
-	// The body last: reading it here happens before the handler's own size limit.
-	return match(bodyToken(r))
+	tok := m.requestToken(r)
+	return tok != "" && subtle.ConstantTimeCompare([]byte(tok), []byte(s.CSRFToken)) == 1
 }
 
 // VerifyCSRF is the package-level form for callers holding only an Encrypter
@@ -336,59 +452,73 @@ func VerifyCSRF(enc *Encrypter, r *http.Request, s *Session) bool {
 	return (&SessionManager{Enc: enc}).VerifyCSRF(r, s)
 }
 
-func (m *SessionManager) requestTokens(r *http.Request) []string {
-	var out []string
-	if t := r.Header.Get("X-CSRF-TOKEN"); t != "" {
-		out = append(out, t)
+// requestToken is getTokenFromRequest. PHP's `?:` also skips "0".
+func (m *SessionManager) requestToken(r *http.Request) string {
+	set := func(t string) bool { return t != "" && t != "0" }
+	// input('_token'): the body's key wins over the query's
+	t, ok := bodyToken(r)
+	if !ok {
+		t = r.URL.Query().Get("_token")
 	}
-	if t := r.URL.Query().Get("_token"); t != "" {
-		out = append(out, t)
+	if set(t) {
+		return t
+	}
+	if t = r.Header.Get("X-CSRF-TOKEN"); set(t) {
+		return t
 	}
 	if h := r.Header.Get("X-XSRF-TOKEN"); h != "" && m.Enc != nil {
 		if u, err := url.QueryUnescape(h); err == nil {
 			h = u
 		}
 		if t, err := m.Enc.DecryptCookie("XSRF-TOKEN", h); err == nil {
-			out = append(out, t)
-		}
-	}
-	return out
-}
-
-// bodyToken reads `_token` from a form or JSON body and restores the body.
-func bodyToken(r *http.Request) string {
-	if r.Body == nil || r.Body == http.NoBody {
-		return ""
-	}
-	ct := r.Header.Get("Content-Type")
-	const max = 8 << 20
-	body, err := io.ReadAll(io.LimitReader(r.Body, max))
-	if err != nil {
-		return ""
-	}
-	r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), r.Body))
-	switch {
-	case strings.HasPrefix(ct, "application/json"):
-		var o struct {
-			Token any `json:"_token"`
-		}
-		if json.Unmarshal(body, &o) == nil {
-			if s, ok := o.Token.(string); ok {
-				return s
-			}
-		}
-	case strings.HasPrefix(ct, "application/x-www-form-urlencoded"):
-		if v, err := url.ParseQuery(string(body)); err == nil {
-			return v.Get("_token")
-		}
-	case strings.HasPrefix(ct, "multipart/form-data"):
-		cp := r.Clone(r.Context())
-		cp.Body = io.NopCloser(bytes.NewReader(body))
-		if cp.ParseMultipartForm(max) == nil {
-			return cp.PostFormValue("_token")
+			return t
 		}
 	}
 	return ""
+}
+
+// bodyToken reads `_token` from a form or JSON body and restores the body; ok is whether the key is there.
+// Up to 8MiB is buffered before any limit the handler sets.
+func bodyToken(r *http.Request) (string, bool) {
+	ct := r.Header.Get("Content-Type")
+	isJSON := strings.Contains(ct, "/json") || strings.Contains(ct, "+json") // Request::isJson
+	form := strings.HasPrefix(ct, "application/x-www-form-urlencoded")
+	multi := strings.HasPrefix(ct, "multipart/form-data")
+	if r.Body == nil || r.Body == http.NoBody || !isJSON && !form && !multi {
+		return "", false
+	}
+	const max = 8 << 20
+	body, err := io.ReadAll(io.LimitReader(r.Body, max))
+	if err != nil {
+		return "", false
+	}
+	r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), r.Body))
+	switch {
+	case isJSON:
+		var o map[string]any
+		if json.Unmarshal(body, &o) == nil {
+			v, ok := o["_token"]
+			t, isString := v.(string)
+			if ok && !isString && v != nil && v != false {
+				t = "-" // Laravel compares a non-string and refuses; no header rescues it
+			}
+			return t, ok
+		}
+	case form:
+		if v, err := url.ParseQuery(string(body)); err == nil {
+			return v.Get("_token"), v.Has("_token")
+		}
+	case multi:
+		cp := r.Clone(r.Context())
+		cp.Body = io.NopCloser(bytes.NewReader(body))
+		if cp.ParseMultipartForm(max) == nil {
+			v, ok := cp.PostForm["_token"]
+			if ok && len(v) > 0 {
+				return v[0], true
+			}
+		}
+	}
+	return "", false
 }
 
 type ctxKey struct{}
@@ -411,6 +541,42 @@ func (m *SessionManager) Middleware(next http.Handler) http.Handler {
 		default:
 			http.Error(w, "session store error", http.StatusInternalServerError)
 			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// CookieNeedsCSRF is for groups that do not check CSRF (an API group): on an unsafe method a session cookie
+// without CSRF proof logs nobody in. The stored session is not touched. Run it after Middleware.
+func (m *SessionManager) CookieNeedsCSRF(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+		default:
+			if s := FromContext(r.Context()); s != nil && s.Authenticated() && !m.VerifyCSRF(r, s) {
+				guest := *s
+				guest.UserID = ""
+				r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, &guest))
+			}
+		}
+		// statefulApi() runs Sanctum's password check on the api group, whether or not the route needs a user.
+		if s := FromContext(r.Context()); s != nil && s.Authenticated() {
+			ok, err := true, error(nil)
+			if !m.sanctumCookie(r) {
+				guest := *s
+				guest.UserID = ""
+				r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, &guest))
+			} else {
+				ok, err = m.sanctumCurrent(r, s)
+			}
+			switch {
+			case err != nil:
+				writeMessage(w, http.StatusInternalServerError, "Server Error")
+				return
+			case !ok:
+				writeMessage(w, http.StatusUnauthorized, "Unauthenticated.")
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})

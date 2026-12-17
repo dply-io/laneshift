@@ -16,6 +16,7 @@ pub mod rcache;
 pub mod resource;
 pub mod sanctum;
 pub mod session;
+pub mod session_write;
 pub mod signed;
 pub mod storage;
 pub mod validation;
@@ -143,7 +144,7 @@ impl Laneshift {
     }
     /// `createToken()`: returns the plain text (`<id>|<token>`, shown once) and the stored token.
     pub async fn create_token(
-        &self, tokenable_type: &str, tokenable_id: i64, name: &str, abilities: Option<&[&str]>,
+        &self, tokenable_type: &str, tokenable_id: impl std::fmt::Display, name: &str, abilities: Option<&[&str]>,
         expires_at: Option<chrono::DateTime<chrono::Utc>>,
     ) -> Result<(String, AccessToken)> {
         sanctum::create_token(self, tokenable_type, tokenable_id, name, abilities, expires_at).await
@@ -153,7 +154,7 @@ impl Laneshift {
         sanctum::revoke(self, id).await
     }
     /// Deletes every token of one owner (`$user->tokens()->delete()`); returns how many.
-    pub async fn revoke_all_tokens(&self, tokenable_type: &str, tokenable_id: i64) -> Result<u64> {
+    pub async fn revoke_all_tokens(&self, tokenable_type: &str, tokenable_id: impl std::fmt::Display) -> Result<u64> {
         sanctum::revoke_all(self, tokenable_type, tokenable_id).await
     }
     pub fn flags(&self) -> Result<flags::Flags> {
@@ -197,7 +198,7 @@ pub mod axum_support {
     use super::*;
     use axum::{
         extract::{FromRef, FromRequestParts, Request, State},
-        http::{request::Parts, HeaderName, HeaderValue, StatusCode},
+        http::{request::Parts, HeaderMap, HeaderName, HeaderValue, StatusCode},
         middleware::Next,
         response::{IntoResponse, Response},
         routing::get,
@@ -263,6 +264,7 @@ pub mod axum_support {
     /// Maintenance middleware: `from_fn_with_state(ls, laneshift::axum_support::maintenance_layer)`.
     pub async fn maintenance_layer(State(ls): State<Laneshift>, req: Request, next: Next) -> Response {
         let path = req.uri().path().to_string();
+        let req_trace = req.extensions().get::<TraceContext>().cloned();
         let accept = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
         match maintenance::check(&ls, &path, req.headers()).await {
             Ok(Decision::Pass) => next.run(req).await,
@@ -286,7 +288,12 @@ pub mod axum_support {
                 }
                 r
             }
-            Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+            // fail closed, and keep the cause in the log (it can hold paths or server addresses)
+            Err(e) => {
+                let trace = req_trace.unwrap_or_else(|| TraceContext::from_headers(&HeaderMap::new()));
+                trace::log("error", &trace, &e.to_string(), serde_json::json!({}));
+                (StatusCode::SERVICE_UNAVAILABLE, "Service Unavailable").into_response()
+            }
         }
     }
 }

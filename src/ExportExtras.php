@@ -4,6 +4,8 @@ namespace Laneshift;
 
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Contracts\Session\Middleware\AuthenticatesSessions;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Arr;
 use Illuminate\Support\ConfigurationUrlParser;
 
 /** Config sections the lanes read besides the route map: disks, broadcast, console, session, redis, cache (ARCHITECTURE §3, §23, §28). */
@@ -64,7 +66,7 @@ class ExportExtras
             'lifetime' => (int) config('session.lifetime', 120),
             'serialization' => (string) config('session.serialization', 'php'),
             'encrypt' => (bool) config('session.encrypt'),
-        ] + self::store() + self::passwordCheck();
+        ] + self::store() + self::passwordCheck() + self::originCheck();
     }
 
     /** What only the file or the cookie session store needs. */
@@ -89,27 +91,68 @@ class ExportExtras
 
     /**
      * Whether lanes must compare `password_hash_web` with the user's password, as AuthenticateSession does (that
-     * is how "log out other devices" works), and where that password is. No `users` = lanes cannot check: guest.
+     * is how "log out other devices" works), and where the users are: lanes also check the row is still there, as
+     * SessionGuard does. No `users` with `authenticate_session` = lanes cannot check: guest.
      */
     private static function passwordCheck(): array
     {
-        if (! self::authenticatesSessions()) {
-            return ['authenticate_session' => false];
-        }
+        [$check, $stateful] = self::authenticatesSessions();
+        $sanctum = ! empty($stateful) && config('sanctum.middleware.authenticate_session');
         $users = null;
         $provider = config('auth.providers.'.config('auth.guards.web.provider'), []);
         if (($provider['driver'] ?? null) === 'database') {
-            $users = ['table' => (string) $provider['table'], 'id' => 'id', 'password' => 'password'];
+            $users = ['table' => (string) $provider['table'], 'id' => 'id', 'password' => 'password', 'remember_token' => 'remember_token'];
         } elseif (($provider['driver'] ?? null) === 'eloquent' && class_exists($provider['model'] ?? '')) {
             $m = new $provider['model'];
-            $users = ['table' => $m->getConnection()->getTablePrefix().$m->getTable(), 'id' => $m->getAuthIdentifierName(), 'password' => $m->getAuthPasswordName()];
+            // a lane has one database: users on another connection cannot be looked up for existence alone
+            if ($check || $sanctum || in_array($m->getConnectionName(), [null, config('database.default')], true)) {
+                $users = ['table' => $m->getConnection()->getTablePrefix().$m->getTable(), 'id' => $m->getAuthIdentifierName(), 'password' => $m->getAuthPasswordName()]
+                    // empty: the model has no "remember me", so lanes honour none
+                    + ($m->getRememberTokenName() ? ['remember_token' => $m->getRememberTokenName()] : [])
+                    + (in_array(SoftDeletes::class, class_uses_recursive($m), true) ? ['deleted_at' => $m->getDeletedAtColumn()] : []);
+            }
         }
 
-        return ['authenticate_session' => true] + ($users ? ['users' => $users] : []);
+        return ['authenticate_session' => $check] + ($stateful !== null ? ['sanctum_stateful' => $stateful] : [])
+            + ($sanctum ? ['sanctum_authenticate_session' => true] : [])
+            + ($users ? ['users' => $users] : []);
     }
 
-    private static function authenticatesSessions(): bool
+    /**
+     * Laravel 13's PreventRequestForgery accepts `Sec-Fetch-Site: same-origin` without a token. Exported only when
+     * the `web` group runs it with that method unchanged, so lanes never accept more than the app does.
+     */
+    private static function originCheck(): array
     {
+        $base = 'Illuminate\Foundation\Http\Middleware\PreventRequestForgery';
+        if (! class_exists($base)) {
+            return [];
+        }
+        app(HttpKernel::class);
+        foreach (app('router')->resolveMiddleware(['web']) as $middleware) {
+            $class = is_string($middleware) ? explode(':', $middleware)[0] : '';
+            if (is_a($class, $base, true) && (new \ReflectionMethod($class, 'hasValidOrigin'))->class === $base) {
+                return ['origin_check' => [
+                    'allow_same_site' => (bool) (new \ReflectionProperty($class, 'allowSameSite'))->getValue(),
+                    'origin_only' => (bool) (new \ReflectionProperty($class, 'originOnly'))->getValue(),
+                ]];
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Whether a route runs AuthenticateSession, and the frontends Sanctum treats as stateful: only for those does
+     * EnsureFrontendRequestsAreStateful start a session on an API route (and run Sanctum's own password check,
+     * out of the router's sight).
+     *
+     * @return array{bool, list<string>|null} [] = no cookie counts on an API request; null = no Sanctum
+     */
+    private static function authenticatesSessions(): array
+    {
+        $stateful = config('sanctum.stateful') === null ? null : (in_array('web', Arr::wrap(config('sanctum.guard', 'web')), true)
+            ? array_values(array_filter((array) config('sanctum.stateful'))) : []);
         try {
             // Groups and aliases (`web`, `auth.session`) reach the router only once the HTTP kernel is built, which
             // artisan does not do by itself. Building it replaces the groups, so read what providers added first.
@@ -121,18 +164,16 @@ class ExportExtras
                 array_push($used, ...array_values($router->gatherRouteMiddleware($route)));
             }
         } catch (\Throwable) {
-            return true; // cannot tell, so check
+            return [true, $stateful]; // cannot tell, so check
         }
+        $check = $sanctum = false;
         foreach (array_unique(array_filter($used, 'is_string')) as $middleware) {
             $class = explode(':', $middleware)[0];
-            if (is_a($class, AuthenticatesSessions::class, true)
-                // Sanctum runs its own inside this one, out of the router's sight
-                || (str_ends_with($class, '\\EnsureFrontendRequestsAreStateful') && config('sanctum.middleware.authenticate_session'))) {
-                return true;
-            }
+            $check = $check || is_a($class, AuthenticatesSessions::class, true);
+            $sanctum = $sanctum || str_ends_with($class, '\\EnsureFrontendRequestsAreStateful');
         }
 
-        return false;
+        return [$check, $stateful === null || $sanctum ? $stateful : []];
     }
 
     /** The cache prefix Laravel puts in front of session and cache keys (a store may name its own). */
@@ -180,8 +221,9 @@ class ExportExtras
     public static function all(): array
     {
         return array_filter(['disks' => self::disks() ?: null, 'broadcast' => self::broadcast(), 'console' => self::console(), 'pins' => [...AuthPins::pins(), ...Livewire::pins(), ...Attributes\Routes::pins()] ?: null,
-            // the zone timestamps are stored in: lanes need it to read token expiry
-            'app' => ['timezone' => (string) config('app.timezone', 'UTC')],
+            // the zone timestamps are stored in: lanes need it to read token expiry. The proxy's health check sends
+            // the url's host, so lanes that check the host accept it.
+            'app' => ['timezone' => (string) config('app.timezone', 'UTC'), 'url' => (string) config('app.url')],
             // what lanes encrypt with when they write (cookie store, session.encrypt)
             'cipher' => (string) config('app.cipher', 'AES-256-CBC'),
             'session' => self::session(), 'redis' => self::redis() ?: null, 'cache' => self::cache()]);

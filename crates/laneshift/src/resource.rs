@@ -23,13 +23,15 @@ fn rawurlencode(s: &str) -> String {
     percent_encoding::utf8_percent_encode(s, SET).to_string()
 }
 
-/// `$paginator->url($n)`: the caller's query first, the page parameter after it (replacing a same-named key).
+/// The paginator constructors trim trailing slashes, except from a bare `/`.
+fn trim_path(path: &str) -> &str {
+    if path == "/" { path } else { path.trim_end_matches('/') }
+}
+
+/// `$paginator->url($n)`: the caller's query first (`appends()` never keeps the page parameter), then the page.
 fn url(path: &str, query: &[(&str, &str)], name: &str, value: &str) -> String {
-    let mut pairs: Vec<(String, String)> = query.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-    match pairs.iter_mut().find(|(k, _)| k == name) {
-        Some(p) => p.1 = value.to_string(),
-        None => pairs.push((name.into(), value.into())),
-    }
+    let mut pairs: Vec<(&str, &str)> = query.iter().filter(|(k, _)| *k != name).copied().collect();
+    pairs.push((name, value));
     let q = pairs.iter().map(|(k, v)| format!("{}={}", rawurlencode(k), rawurlencode(v))).collect::<Vec<_>>().join("&");
     format!("{path}{}{q}", if path.contains('?') { '&' } else { '?' })
 }
@@ -63,7 +65,7 @@ fn window(current: i64, last: i64) -> Vec<Option<i64>> {
 
 /// `LengthAwarePaginator` as an API resource response. `items` is the current page only.
 pub fn paginate(items: Vec<Value>, total: i64, per_page: i64, page: i64, path: &str, query: &[(&str, &str)]) -> Value {
-    let (per_page, page) = (per_page.max(1), page.max(1));
+    let (per_page, page, path) = (per_page.max(1), page.max(1), trim_path(path));
     let last = ((total + per_page - 1) / per_page).max(1);
     let u = |p: i64| url(path, query, "page", &p.to_string());
     let (prev, next) = ((page > 1).then(|| u(page - 1)), (page < last).then(|| u(page + 1)));
@@ -87,7 +89,7 @@ pub fn paginate(items: Vec<Value>, total: i64, per_page: i64, page: i64, path: &
 
 /// `simplePaginate`: pass up to `per_page + 1` rows (Laravel fetches one extra to learn if there is a next page).
 pub fn simple_paginate(mut items: Vec<Value>, per_page: i64, page: i64, path: &str, query: &[(&str, &str)]) -> Value {
-    let (per_page, page) = (per_page.max(1), page.max(1));
+    let (per_page, page, path) = (per_page.max(1), page.max(1), trim_path(path));
     let more = items.len() as i64 > per_page;
     items.truncate(per_page as usize);
     let u = |p: i64| url(path, query, "page", &p.to_string());
@@ -110,14 +112,15 @@ pub struct Cursor {
 impl Cursor {
     /// `Cursor::fromEncoded`. `None` for anything Laravel would reject.
     pub fn decode(s: &str) -> Option<Cursor> {
-        let Value::Object(mut o) = serde_json::from_slice(&B64URL.decode(s.trim_end_matches('=')).ok()?).ok()? else { return None };
-        let points_to_next = o.shift_remove("_pointsToNextItems")?.as_bool()?;
+        let raw = crate::php::base64(&s.replace('-', "+").replace('_', "/"));
+        let Value::Object(mut o) = serde_json::from_slice(&raw).ok()? else { return None };
+        let points_to_next = crate::flags::truthy(&o.shift_remove("_pointsToNextItems")?); // only its truthiness counts
         Some(Cursor { params: o.into_iter().collect(), points_to_next })
     }
     pub fn encode(&self) -> String {
         let mut o: Map<String, Value> = self.params.iter().cloned().collect();
         o.insert("_pointsToNextItems".into(), self.points_to_next.into());
-        B64URL.encode(serde_json::to_vec(&o).unwrap())
+        B64URL.encode(crate::php::json_encode(&Value::Object(o)))
     }
     fn for_item(item: &Value, columns: &[&str], next: bool) -> Cursor {
         Cursor { params: columns.iter().map(|c| (c.to_string(), item.get(*c).cloned().unwrap_or(Value::Null))).collect(), points_to_next: next }
@@ -127,7 +130,7 @@ impl Cursor {
 /// `cursorPaginate`: pass what the query returned (`per_page + 1` rows, in query order; for a cursor that points to
 /// previous items Laravel reverses them, so do the same: this does it for you). `columns` = the order-by columns.
 pub fn cursor_paginate(mut items: Vec<Value>, per_page: i64, cursor: Option<&Cursor>, columns: &[&str], path: &str, query: &[(&str, &str)]) -> Value {
-    let per_page = per_page.max(1);
+    let (per_page, path) = (per_page.max(1), trim_path(path));
     let more = items.len() as i64 > per_page;
     items.truncate(per_page as usize);
     if cursor.is_some_and(|c| !c.points_to_next) {

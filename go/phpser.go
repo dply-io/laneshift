@@ -262,13 +262,17 @@ func phpWrite(sb *strings.Builder, v any) error {
 			sb.WriteString("b:0;")
 		}
 	case int:
-		fmt.Fprintf(sb, "i:%d;", x)
+		phpInt(sb, int64(x))
 	case int32:
-		fmt.Fprintf(sb, "i:%d;", x)
+		phpInt(sb, int64(x))
 	case int64:
-		fmt.Fprintf(sb, "i:%d;", x)
-	case uint, uint32, uint64:
-		fmt.Fprintf(sb, "i:%d;", x)
+		phpInt(sb, int64(x))
+	case uint:
+		phpUint(sb, uint64(x))
+	case uint32:
+		phpUint(sb, uint64(x))
+	case uint64:
+		phpUint(sb, x)
 	case float32:
 		return phpWrite(sb, float64(x))
 	case float64:
@@ -284,13 +288,17 @@ func phpWrite(sb *strings.Builder, v any) error {
 			sb.WriteString("d:" + strconv.FormatFloat(x, 'g', -1, 64) + ";")
 		}
 	case string:
-		fmt.Fprintf(sb, "s:%d:\"%s\";", len(x), x)
+		phpBulk(sb, x)
 	case []byte:
-		fmt.Fprintf(sb, "s:%d:\"%s\";", len(x), x)
+		sb.WriteString("s:")
+		phpLen(sb, len(x))
+		sb.WriteString(":\"")
+		sb.Write(x)
+		sb.WriteString("\";")
 	case []any:
-		fmt.Fprintf(sb, "a:%d:{", len(x))
+		phpOpen(sb, len(x))
 		for i, e := range x {
-			fmt.Fprintf(sb, "i:%d;", i)
+			phpInt(sb, int64(i))
 			if err := phpWrite(sb, e); err != nil {
 				return err
 			}
@@ -302,7 +310,7 @@ func phpWrite(sb *strings.Builder, v any) error {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		fmt.Fprintf(sb, "a:%d:{", len(x))
+		phpOpen(sb, len(x))
 		for _, k := range keys {
 			phpWrite(sb, k)
 			if err := phpWrite(sb, x[k]); err != nil {
@@ -311,7 +319,7 @@ func phpWrite(sb *strings.Builder, v any) error {
 		}
 		sb.WriteString("}")
 	case *Array:
-		fmt.Fprintf(sb, "a:%d:{", x.Len())
+		phpOpen(sb, x.Len())
 		if x != nil {
 			for i, k := range x.Keys {
 				phpWrite(sb, k)
@@ -322,7 +330,13 @@ func phpWrite(sb *strings.Builder, v any) error {
 		}
 		sb.WriteString("}")
 	case *Object:
-		fmt.Fprintf(sb, "O:%d:\"%s\":%d:{", len(x.Class), x.Class, x.Props.Len())
+		sb.WriteString("O:")
+		phpLen(sb, len(x.Class))
+		sb.WriteString(":\"")
+		sb.WriteString(x.Class)
+		sb.WriteString("\":")
+		phpLen(sb, x.Props.Len())
+		sb.WriteString(":{")
 		if x.Props != nil {
 			for i, k := range x.Props.Keys {
 				phpWrite(sb, k)
@@ -336,4 +350,34 @@ func phpWrite(sb *strings.Builder, v any) error {
 		return fmt.Errorf("laneshift: cannot PHP-serialize %T", v)
 	}
 	return nil
+}
+
+// Fprintf boxes its arguments; these do not allocate.
+func phpLen(sb *strings.Builder, n int) {
+	var b [20]byte
+	sb.Write(strconv.AppendInt(b[:0], int64(n), 10))
+}
+
+func phpInt(sb *strings.Builder, n int64) {
+	var b [24]byte
+	sb.Write(append(strconv.AppendInt(append(b[:0], "i:"...), n, 10), ';'))
+}
+
+func phpUint(sb *strings.Builder, n uint64) {
+	var b [24]byte
+	sb.Write(append(strconv.AppendUint(append(b[:0], "i:"...), n, 10), ';'))
+}
+
+func phpBulk(sb *strings.Builder, s string) {
+	sb.WriteString("s:")
+	phpLen(sb, len(s))
+	sb.WriteString(":\"")
+	sb.WriteString(s)
+	sb.WriteString("\";")
+}
+
+func phpOpen(sb *strings.Builder, n int) {
+	sb.WriteString("a:")
+	phpLen(sb, n)
+	sb.WriteString(":{")
 }

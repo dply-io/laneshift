@@ -38,6 +38,107 @@ contracts.RegisterFindInvoice(mux, Handler{})
 ```
 :::
 
+## Run it
+
+The steps below are the ones that produced the output on this page, in a new app with a Rust lane and a Go lane that already link the library ([Validation](/features/validation#run-it) shows how).
+
+1. **Describe the endpoint** in `app/Contracts/` (`contracts.paths` in `config/laneshift.php`). The same file holds the PHP handler: PHP is a lane too, and `contracts:test` compares it with the others.
+
+```php
+<?php
+
+namespace App\Contracts;
+
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Laneshift\Attributes\{Contract, Field, Handles, MapError};
+
+#[Contract('catalog.product.find', method: 'GET', path: '/api/products/{id}', response: ProductResponse::class,
+    name: 'FindProduct', sideEffects: 'none', shadowSafe: true, lane: 'rust')]
+#[MapError(ModelNotFoundException::class, 404, 'product.not_found', 'Product :id was not found.')]
+final class FindProductRequest
+{
+    #[Field(rules: 'required|integer|min:1', example: 1)]
+    public int $id;
+}
+
+final class ProductResponse
+{
+    public int $id;
+    public string $name;
+}
+
+#[Handles('catalog.product.find')]
+final class FindProductHandler
+{
+    public function __invoke(FindProductRequest $r): ProductResponse
+    {
+        $rows = [1 => 'Lamp', 2 => 'Desk'];
+        isset($rows[$r->id]) || throw (new ModelNotFoundException)->setModel('Product', [$r->id]);
+        $o = new ProductResponse;
+        [$o->id, $o->name] = [$r->id, $rows[$r->id]];
+
+        return $o;
+    }
+}
+```
+
+2. **Set the options** in `config/laneshift.php` (the other `contracts` keys keep their defaults: the files go to `lanes/rust/src/contracts.rs` and `lanes/go/contracts/contracts.go`, the folders `laneshift:install` made). `serve` makes PHP answer `#[Handles]` classes, and `allow_force_lane` lets the test pin a request to one lane. It is off by default: set it in `.env` for local runs only.
+
+```php
+'contracts' => ['serve' => true],
+'allow_force_lane' => (bool) env('LANESHIFT_ALLOW_FORCE_LANE', false), // LANESHIFT_ALLOW_FORCE_LANE=true locally
+```
+
+3. **Generate:** `php artisan laneshift:contracts:generate` writes `contracts/openapi.json`, the Rust and Go files and one PHP request class per operation.
+
+```text
+wrote contracts/openapi.json
+wrote lanes/rust/src/contracts.rs
+wrote lanes/go/contracts/contracts.go
+wrote app/Http/Requests/Contracts/FindProductRequest.php
+```
+
+4. **Implement the handler in each lane.** The generated Rust uses `serde` with `derive`, so add `serde = { version = "1", features = ["derive"] }` to the lane's `Cargo.toml`. In Go, import the generated package by your module name (here `lane-go/contracts`).
+
+::: code-group
+<!-- not-checked: uses the code generated from FindProduct above, not the demo's -->
+```rust [Rust]
+mod contracts;
+use contracts::{register_find_product, FindProduct, FindProductError, FindProductRequest, FindProductResponse};
+use std::sync::Arc;
+
+struct Handler;
+
+impl FindProduct for Handler {
+    async fn handle(&self, req: FindProductRequest) -> Result<FindProductResponse, FindProductError> {
+        match req.id {
+            1 => Ok(FindProductResponse { id: 1, name: "Lamp".into() }),
+            2 => Ok(FindProductResponse { id: 2, name: "Desk".into() }),
+            _ => Err(FindProductError::ProductNotFound),
+        }
+    }
+}
+// in main, before .with_state(..):  let router = register_find_product(router, Arc::new(Handler));
+```
+<!-- not-checked: uses the code generated from FindProduct above, not the demo's -->
+```go [Go]
+type handler struct{}
+
+func (handler) Handle(ctx context.Context, req contracts.FindProductRequest) (contracts.FindProductResponse, error) {
+	rows := map[int64]string{1: "Lamp", 2: "Desk"}
+	name, ok := rows[req.ID]
+	if !ok {
+		return contracts.FindProductResponse{}, contracts.ErrProductNotFound
+	}
+	return contracts.FindProductResponse{ID: req.ID, Name: name}, nil
+}
+
+// in main:  contracts.RegisterFindProduct(mux, handler{})
+```
+:::
+
+5. **Export and start:** `php artisan laneshift:export-config` (the `lane: 'rust'` of the attribute becomes a route; `php artisan laneshift:routes` lists it with source `contract`), then `php artisan laneshift:dev`.
+
 ## Check it works
 
 ```bash
@@ -45,15 +146,35 @@ php artisan laneshift:contracts:generate --check   # generated files are up to d
 php artisan laneshift:contracts:test               # every lane, through the proxy
 ```
 
-The second command prints one row per case. A `✘` shows the lane that answers differently.
-
-The first command prints:
+The first command prints how many files it checked: four for one operation (the schema, the Rust file, the Go file and one PHP request class), more for more operations.
 
 ```text
-6 generated files up to date
+4 generated files up to date
+```
+
+The second prints one row per case; a `✘` marks a lane that answers differently, with the reason under the table, and the last line says whether the lanes agree. Here PHP, Rust and Go all answer the same:
+
+```text
++-------------------------------------+-------+-------+-------+
+| operation / case                    | php   | rust  | go    |
++-------------------------------------+-------+-------+-------+
+| catalog.product.find / valid sample | ✔ 200 | ✔ 200 | ✔ 200 |
+| catalog.product.find / unknown id   | ✔ 404 | ✔ 404 | ✔ 404 |
++-------------------------------------+-------+-------+-------+
+All lanes agree
+```
+
+Ask the endpoint yourself through the proxy. The route goes to the Rust lane:
+
+```bash
+curl -si http://127.0.0.1:8080/api/products/1    # 200 {"id":1,"name":"Lamp"}
+curl -si http://127.0.0.1:8080/api/products/99   # 404 {"message":"Product 99 was not found.","code":"product.not_found"}
+curl -si http://127.0.0.1:8080/api/products/0    # 422 {"message":"The id field must be at least 1.","errors":{"id":["The id field must be at least 1."]}}
 ```
 
 ::: warning Common mistakes
+- **`contracts:test` fails every cell with `proxy did not honour X-Laneshift-Force-Lane (allow_force_lane off?)`** — set `allow_force_lane` (`LANESHIFT_ALLOW_FORCE_LANE=true` locally) and run `laneshift:export-config` again. [Commands](#contracts-test)
+- **The Rust lane does not compile: `unresolved import serde`** — the generated file needs `serde = { version = "1", features = ["derive"] }` in the lane's `Cargo.toml`.
 - **An int-backed enum in a path or query reads as a string in PHP** — Rust coerces it to an int, PHP does not. Use string enums there. [Honest limits](#honest-limits)
 - **A half-filled nested object passes** — a nullable or optional nested object softens its children's `required` to `sometimes`. [Honest limits](#honest-limits)
 :::

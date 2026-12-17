@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"math"
 	"math/big"
 	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -58,6 +61,8 @@ type Validator struct {
 	DB PresenceVerifier
 
 	data     any
+	raw      []byte            // the JSON data came from, when it did: key order is only there
+	ordered  any               // raw read with its order, built when a rule needs it
 	implicit map[string]string // expanded attribute -> pattern it came from
 	rules    map[string][]ruleSpec
 	order    []string
@@ -99,18 +104,24 @@ func ValidatorMakeJSON(raw []byte, rules map[string]string) (*Validator, error) 
 	if err := dec.Decode(&in); err != nil {
 		return nil, err
 	}
-	return ValidatorMake(in, rules), nil
+	v := ValidatorMake(in, rules)
+	v.raw = raw
+	return v, nil
 }
 
 // ValidateRequest decodes a JSON or form request and validates it; on failure it writes the 422
 // response and returns ok=false.
 func ValidateRequest(w http.ResponseWriter, r *http.Request, rules map[string]string, db PresenceVerifier) (Validated, bool) {
 	var in any = map[string]any{}
+	var raw []byte
 	if strings.Contains(r.Header.Get("Content-Type"), "json") {
-		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20))
+		var seen bytes.Buffer
+		dec := json.NewDecoder(io.TeeReader(http.MaxBytesReader(w, r.Body, 4<<20), &seen))
 		dec.UseNumber()
 		if err := dec.Decode(&in); err != nil {
 			in = map[string]any{}
+		} else {
+			raw = seen.Bytes()
 		}
 	} else if err := r.ParseForm(); err == nil {
 		m := map[string]any{}
@@ -128,7 +139,7 @@ func ValidateRequest(w http.ResponseWriter, r *http.Request, rules map[string]st
 		in = m
 	}
 	v := ValidatorMake(in, rules)
-	v.DB = db
+	v.DB, v.raw = db, raw
 	out, errs := v.Validate()
 	if errs != nil {
 		errs.Write(w)
@@ -439,7 +450,7 @@ func (v *Validator) validateAttribute(attr string, rs ruleSpec) {
 
 func (v *Validator) isValidatable(rule, attr string, value any, present bool) bool {
 	// presentOrRuleIsImplicit
-	if s, ok := value.(string); ok && strings.TrimSpace(s) == "" {
+	if s, ok := value.(string); ok && phpTrim(s) == "" {
 		if !implicitRules[rule] {
 			return false
 		}
@@ -608,19 +619,19 @@ func (v *Validator) run(attr string, rs ruleSpec, value any, present bool) bool 
 			other = p[0]
 		}
 		ov, _ := getPath(v.data, other)
-		return strictEqual(value, ov)
+		return v.identical(attr, other, value, ov)
 	case "same":
 		if len(p) < 1 {
 			panic("laneshift: same needs 1 parameter")
 		}
 		ov, _ := getPath(v.data, p[0])
-		return strictEqual(value, ov)
+		return v.identical(attr, p[0], value, ov)
 	case "different":
 		if len(p) < 1 {
 			panic("laneshift: different needs 1 parameter")
 		}
 		for _, o := range p {
-			if ov, ok := getPath(v.data, o); ok && strictEqual(value, ov) {
+			if ov, ok := getPath(v.data, o); ok && v.identical(attr, o, value, ov) {
 				return false
 			}
 		}
@@ -715,7 +726,7 @@ func phpRequired(v any) bool {
 	case nil:
 		return false
 	case string:
-		return strings.TrimSpace(x) != ""
+		return phpTrim(x) != ""
 	case []any:
 		return len(x) > 0
 	case map[string]any:
@@ -749,6 +760,9 @@ func phpString(v any) string {
 // phpFloat renders a float like PHP's (string) cast (precision=14).
 func phpFloat(f float64) string {
 	if f == 0 {
+		if math.Signbit(f) {
+			return "-0"
+		}
 		return "0"
 	}
 	s := strconv.FormatFloat(f, 'G', 14, 64)
@@ -826,9 +840,9 @@ func filterInt(v any) bool {
 	case bool:
 		return x
 	case float64:
-		return x == float64(int64(x)) && x < 9e18 && x > -9e18
+		return filterInt(phpString(x)) // filter_var casts to string first: 1.0E+15 is not an int
 	case string:
-		s := strings.Trim(x, " \t\n\r\v\f")
+		s := strings.Trim(x, " \t\n\r\v")
 		if !intRe.MatchString(s) {
 			return false
 		}
@@ -962,6 +976,9 @@ func compilePCRE(pat string) (*regexp.Regexp, bool) {
 		return nil, false
 	}
 	body, flags := pat[1:end], pat[end+1:]
+	if !strings.ContainsAny(flags, "mD") {
+		body = pcreDollar(body)
+	}
 	prefix := ""
 	for _, f := range flags {
 		switch f {
@@ -980,6 +997,29 @@ func compilePCRE(pat string) (*regexp.Regexp, bool) {
 	}
 	re, err := regexp.Compile(body)
 	return re, err == nil
+}
+
+// pcreDollar spells out PCRE's "$" (without m or D it also matches before a final newline).
+func pcreDollar(s string) string {
+	var b strings.Builder
+	esc, class := false, false
+	for _, r := range s {
+		switch {
+		case esc:
+			esc = false
+		case r == '\\':
+			esc = true
+		case r == '[':
+			class = true
+		case r == ']':
+			class = false
+		case r == '$' && !class:
+			b.WriteString(`(?:\n?\z)`)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 func stripExtended(s string) string {
@@ -1010,6 +1050,16 @@ var (
 	labelRe = regexp.MustCompile(`^[A-Za-z0-9\x{0080}-\x{10FFFF}]([A-Za-z0-9\x{0080}-\x{10FFFF}-]*[A-Za-z0-9\x{0080}-\x{10FFFF}])?$`)
 )
 
+// hasSymbol finds the non-ASCII symbols and control characters egulias' lexer calls invalid.
+func hasSymbol(s string) bool {
+	for _, r := range s {
+		if r > 127 && (unicode.IsSymbol(r) || unicode.In(r, unicode.C)) {
+			return true
+		}
+	}
+	return false
+}
+
 // validEmail follows RFCValidation (egulias): dot-atom or quoted local part, hostname or
 // IP-literal domain, 254/64 length limits.
 func validEmail(s string) bool {
@@ -1021,7 +1071,14 @@ func validEmail(s string) bool {
 		return false
 	}
 	local, domain := s[:at], s[at+1:]
-	if len(local) > 64 {
+	for strings.HasPrefix(local, "(") { // RFC comments before the local part
+		end := strings.IndexByte(local, ')')
+		if end < 0 {
+			return false
+		}
+		local = local[end+1:]
+	}
+	if local == "" || len(local) > 64 {
 		return false
 	}
 	if strings.HasPrefix(local, `"`) {
@@ -1040,7 +1097,7 @@ func validEmail(s string) bool {
 		}
 	} else {
 		for _, part := range strings.Split(local, ".") {
-			if part == "" || !atextRe.MatchString(part) {
+			if part == "" || !atextRe.MatchString(part) || hasSymbol(part) {
 				return false
 			}
 		}
@@ -1051,9 +1108,10 @@ func validEmail(s string) bool {
 		}
 		lit := domain[1 : len(domain)-1]
 		lit = strings.TrimPrefix(lit, "IPv6:")
-		return net.ParseIP(lit) != nil
+		// egulias only warns about a bad dotted literal
+		return net.ParseIP(lit) != nil || (lit != "" && strings.Trim(lit, "0123456789.") == "")
 	}
-	if domain == "" || len(domain) > 253 {
+	if domain == "" || len(domain) > 253 || hasSymbol(domain) {
 		return false
 	}
 	for _, l := range strings.Split(domain, ".") {
@@ -1073,7 +1131,7 @@ var urlRe = regexp.MustCompile(`(?i)^(` + urlProtocols + `)://` +
 	`)(:[0-9]+)?` +
 	`(?:/(?:[\pL\pN\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2})*)*` +
 	`(?:\?(?:[\pL\pN\-._~!$&'\[\]()*+,;=:@/?]|%[0-9A-Fa-f]{2})*)?` +
-	`(?:#(?:[\pL\pN\-._~!$&'()*+,;=:@/?]|%[0-9A-Fa-f]{2})*)?$`)
+	`(?:#(?:[\pL\pN\-._~!$&'()*+,;=:@/?]|%[0-9A-Fa-f]{2})*)?\n?$`)
 
 func validURL(s string, protocols []string) bool {
 	re := urlRe
@@ -1105,14 +1163,21 @@ func validURL(s string, protocols []string) bool {
 
 var uuidRe = regexp.MustCompile(`^[\da-fA-F]{8}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{4}-[\da-fA-F]{12}$`)
 
+// uuidNoise is what ramsey's parser drops when Laravel asks for a version.
+var uuidNoise = strings.NewReplacer("urn:", "", "uuid:", "", "URN:", "", "UUID:", "", "{", "", "}", "", "-", "")
+
 func validUUID(s string, p []string) bool {
-	if !uuidRe.MatchString(s) {
+	if len(p) != 1 {
+		return uuidRe.MatchString(s)
+	}
+	h := uuidNoise.Replace(s)
+	if len(h) != 32 {
 		return false
 	}
-	if len(p) != 1 {
-		return true
+	l := strings.ToLower(h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:])
+	if !uuidRe.MatchString(l) {
+		return false
 	}
-	l := strings.ToLower(s)
 	switch p[0] {
 	case "nil", "0":
 		return l == "00000000-0000-0000-0000-000000000000"
@@ -1149,6 +1214,12 @@ var (
 	timePartRe = regexp.MustCompile(`(\d{1,2}):(\d{2})(?::(\d{2}))?`)
 )
 
+var (
+	// @timestamp, year-month, ISO week and ordinal dates: date_parse fills in a real day.
+	partialDateRe = regexp.MustCompile(`^(@-?\d+|\d{4}-(0?[1-9]|1[0-2])|\d{4}-?W(0[1-9]|[1-4]\d|5[0-3])(-?[1-7])?|\d{4}-(00[1-9]|0[1-9]\d|[12]\d\d|3[0-5]\d|36[0-6]))$`)
+	zoneNameRe    = regexp.MustCompile(`\s+[A-Z][A-Za-z_]+/[A-Z][A-Za-z_]+$`)
+)
+
 // validDate approximates strtotime() + date_parse() + checkdate() for absolute dates: ISO 8601,
 // Y/m/d, m/d/Y, d-m-Y, d.m.Y, Ymd and "10 September 2000" / "September 10, 2000" with an
 // optional time. Relative formats ("tomorrow") fail like they do in Laravel (no year/month/day).
@@ -1157,6 +1228,10 @@ func validDate(s string) bool {
 	if s == "" {
 		return false
 	}
+	if partialDateRe.MatchString(s) {
+		return true
+	}
+	s = zoneNameRe.ReplaceAllString(s, "")
 	for _, f := range dateForms {
 		m := f.re.FindStringSubmatch(s)
 		if m == nil {
@@ -1452,25 +1527,39 @@ func (v *Validator) validated() Validated {
 			}
 			seen[attr] = true
 			if val, ok := getPath(v.data, attr); ok {
+				// excludeUnvalidatedArrayKeys: an `array` with child rules only contributes the children
+				if val != nil && v.hasRule(attr, "array") && slices.ContainsFunc(v.order, func(k string) bool { return strings.HasPrefix(k, attr+".") }) {
+					continue
+				}
 				setPath(out, attr, val)
 			}
 		}
 	}
-	return listify(out).(map[string]any)
+	for k, e := range out {
+		out[k] = listify(e)
+	}
+	return out
 }
 
-// listify turns maps keyed exactly "0".."n-1" into lists, as json_encode does for PHP arrays.
+// listify turns maps keyed exactly "0".."n-1" (and empty ones) into lists, as json_encode does
+// for PHP arrays. It builds new containers, so the input is left alone.
 func listify(x any) any {
+	if a, ok := x.([]any); ok {
+		out := make([]any, len(a))
+		for i, e := range a {
+			out[i] = listify(e)
+		}
+		return out
+	}
 	m, ok := x.(map[string]any)
 	if !ok {
 		return x
 	}
+	converted := make(map[string]any, len(m))
 	for k, e := range m {
-		m[k] = listify(e)
+		converted[k] = listify(e)
 	}
-	if len(m) == 0 {
-		return m
-	}
+	m = converted
 	list := make([]any, len(m))
 	for k, e := range m {
 		i, err := strconv.Atoi(k)

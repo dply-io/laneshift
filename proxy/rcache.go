@@ -4,17 +4,19 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha1"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unsafe"
 )
 
 // CacheCfg is the route option from ARCHITECTURE.md §22:
@@ -51,7 +53,7 @@ const (
 type cacheEntry struct {
 	Status     int         `json:"status"`
 	Headers    http.Header `json:"headers"`
-	BodyB64    string      `json:"body_b64"`
+	Body       []byte      `json:"body_b64"` // base64 in the JSON: encoding/json does both directions
 	FreshUntil int64       `json:"fresh_until,omitempty"`
 }
 
@@ -95,17 +97,6 @@ func isSessionCookie(name string) bool {
 	return strings.HasSuffix(name, "_session") || strings.HasSuffix(name, "-session")
 }
 
-// hasSessionCookie: a browser session cookie means the lane may personalise the response.
-func hasSessionCookie(r *http.Request, configured string) bool {
-	for _, c := range r.Cookies() {
-		n := strings.ToLower(c.Name)
-		if isSessionCookie(n) || strings.HasPrefix(n, "remember_") || configured != "" && strings.EqualFold(n, configured) {
-			return true
-		}
-	}
-	return false
-}
-
 func tagKey(prefix, tag string) string { return prefix + "laneshift:rctag:" + tag }
 
 func varies(vary []string, name string) bool {
@@ -117,16 +108,19 @@ func varies(vary []string, name string) bool {
 	return false
 }
 
-// cacheableRequest: GET/HEAD, and no Authorization unless the route varies on it.
-func cacheableRequest(r *http.Request, c *CacheCfg, sessionCookie string) bool {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+// credentialHeader matches request header names that may carry who the visitor is.
+var credentialHeader = regexp.MustCompile(`(?i)auth|token|key|secret|session|credential|cookie|signature|jwt|assertion|client-cert|(remote|forwarded)-(user|email)`)
+
+// cacheableRequest: GET/HEAD without a body (Laravel reads input from a JSON body on GET, which is not in the key),
+// and no cookie or credential-looking header (credentialHeader) unless the route varies on that header.
+func cacheableRequest(r *http.Request, c *CacheCfg) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead || r.ContentLength != 0 { // -1: chunked
 		return false
 	}
-	if r.Header.Get("Authorization") != "" && !varies(c.Vary, "Authorization") {
-		return false
-	}
-	if hasSessionCookie(r, sessionCookie) && !varies(c.Vary, "Cookie") {
-		return false
+	for name := range r.Header {
+		if credentialHeader.MatchString(name) && !varies(c.Vary, name) {
+			return false
+		}
 	}
 	if headerHasToken(r.Header, "Cache-Control", "no-cache") || headerHasToken(r.Header, "Cache-Control", "no-store") {
 		return false
@@ -207,7 +201,7 @@ func (lm *Limiter) cacheLoad(ctx context.Context, key string) (*cacheEntry, erro
 	}
 	s, _ := v.(string)
 	var e cacheEntry
-	if err := json.Unmarshal([]byte(s), &e); err != nil || e.Status == 0 {
+	if err := json.Unmarshal(unsafe.Slice(unsafe.StringData(s), len(s)), &e); err != nil || e.Status == 0 {
 		return nil, nil // unreadable entry = miss
 	}
 	return &e, nil
@@ -232,11 +226,6 @@ var skipOnHit = map[string]bool{"Connection": true, "Keep-Alive": true, "Transfe
 	"Content-Length": true, "X-Laneshift-Request-Id": true, "X-Laneshift-Trace-Id": true, "X-Laneshift-Cache": true,
 	"X-Laneshift-Canary": true, "X-Accel-Buffering": true, "Date": true}
 
-func (e *cacheEntry) body() []byte {
-	b, _ := base64.StdEncoding.DecodeString(e.BodyB64)
-	return b
-}
-
 // serve writes the stored response. state is HIT or STALE.
 func (e *cacheEntry) serve(w http.ResponseWriter, r *http.Request, state string) {
 	h := w.Header()
@@ -246,7 +235,7 @@ func (e *cacheEntry) serve(w http.ResponseWriter, r *http.Request, state string)
 		}
 		h[http.CanonicalHeaderKey(k)] = append([]string(nil), vs...)
 	}
-	body := e.body()
+	body := e.Body
 	h.Set("Content-Length", strconv.Itoa(len(body)))
 	h.Set(cacheStateHdr, state)
 	w.WriteHeader(e.Status)
@@ -298,7 +287,7 @@ type cacheCall struct {
 func (p *Proxy) cacheLookup(cfg *Config, rt Route, r *http.Request, lane string) (*cacheCall, *cacheEntry) {
 	c := &cacheCall{cfg: rt.Cache, lane: lane}
 	lm := p.limiter(cfg)
-	if lm == nil || !cacheableRequest(r, rt.Cache, cfg.SessionCookie) {
+	if lm == nil || !cacheableRequest(r, rt.Cache) {
 		return c, nil
 	}
 	c.lm, c.key, c.eligible = lm, cacheKey(lm.Prefix, lane, r, rt.Cache.Vary), true
@@ -319,11 +308,29 @@ func (p *Proxy) cacheLookup(cfg *Config, rt Route, r *http.Request, lane string)
 	return c, e
 }
 
+// down reports maintenance mode (either driver). The app then decides every answer (except paths, the secret
+// cookie, redirect, status), so the cache is neither read nor written.
+func (p *Proxy) down(ctx context.Context, cfg *Config) bool {
+	if p.DownFile != "" {
+		if _, err := os.Stat(p.DownFile); err == nil {
+			return true
+		}
+	}
+	lm := p.limiter(cfg)
+	if lm == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 400*time.Millisecond)
+	defer cancel()
+	v, err := lm.rdb.Do(ctx, "EXISTS", lm.Prefix+"illuminate:foundation:down")
+	return err == nil && v == int64(1) // Redis unreachable: the lookup itself fails open to the lane
+}
+
 // onResponse is the ModifyResponse hook. It sets X-Laneshift-Cache and arranges the store.
 func (p *Proxy) cacheOnResponse(c *cacheCall, rk string, resp *http.Response, tags []string) {
 	count := func(state string) { p.metrics.cache(rk, state) }
 	if c.stale != nil && resp.StatusCode >= 500 { // lane failed: serve what we kept
-		body := c.stale.body()
+		body := c.stale.Body
 		resp.StatusCode, resp.Status = c.stale.Status, strconv.Itoa(c.stale.Status)+" "+http.StatusText(c.stale.Status)
 		resp.Header = http.Header{}
 		for k, vs := range c.stale.Headers {
@@ -366,7 +373,10 @@ func (p *Proxy) cacheOnResponse(c *cacheCall, rk string, resp *http.Response, ta
 		return // a HEAD has no body to store
 	}
 	resp.Body = &teeBody{rc: resp.Body, onFinish: func(body []byte) {
-		e := &cacheEntry{Status: status, Headers: hdr, BodyB64: base64.StdEncoding.EncodeToString(body)}
+		if body == nil {
+			body = []byte{} // nil would be stored as null, not ""
+		}
+		e := &cacheEntry{Status: status, Headers: hdr, Body: body}
 		ttl := c.cfg.TTL
 		if c.cfg.Stale > 0 {
 			e.FreshUntil = time.Now().Unix() + int64(ttl)

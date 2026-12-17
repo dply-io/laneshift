@@ -4,7 +4,6 @@ import (
 	"context"
 	"hash/crc32"
 	"net/http"
-	"strconv"
 )
 
 // FeaturePrefix is the cache key prefix of a shared flag: `<cache_prefix>laneshift:feature:<name>`.
@@ -73,30 +72,25 @@ type Features struct {
 
 func NewFeatures(c *Cache, lane string) *Features { return &Features{Cache: c, Lane: lane} }
 
+// strList is array_map('strval', array_values((array) $v)).
 func strList(v any) []string {
-	a, ok := v.(*Array)
-	if !ok {
-		return nil
+	var values []any
+	switch x := v.(type) {
+	case nil:
+	case *Array:
+		values = x.Values
+	default:
+		values = []any{x}
 	}
-	out := make([]string, 0, len(a.Values))
-	for _, x := range a.Values {
-		out = append(out, scalar(x))
+	out := make([]string, 0, len(values))
+	for _, x := range values {
+		if _, ok := x.(*Array); ok {
+			out = append(out, "Array")
+			continue
+		}
+		out = append(out, phpString(x))
 	}
 	return out
-}
-
-func toInt(v any, def int) int {
-	switch x := v.(type) {
-	case int64:
-		return int(x)
-	case float64:
-		return int(x)
-	case string:
-		if n, err := strconv.Atoi(x); err == nil {
-			return n
-		}
-	}
-	return def
 }
 
 // Get returns the flag; ok is false when it does not exist.
@@ -113,8 +107,12 @@ func (f *Features) Get(ctx context.Context, name string) (Flag, bool, error) {
 		pc, _ := x.Get("percentage")
 		us, _ := x.Get("users")
 		ln, _ := x.Get("lanes")
-		b, _ := en.(bool)
-		return Flag{Enabled: b, Percentage: toInt(pc, 100), Users: strList(us), Lanes: strList(ln)}, true, nil
+		// as Laneshift\Flags::normalize casts them
+		pct := 100
+		if pc != nil {
+			pct = min(100, max(0, phpToInt(pc)))
+		}
+		return Flag{Enabled: phpToBool(en), Percentage: pct, Users: strList(us), Lanes: strList(ln)}, true, nil
 	}
 	return Flag{}, false, nil
 }
@@ -135,7 +133,7 @@ func (f *Features) Set(ctx context.Context, name string, fl Flag) error {
 	a.Set("percentage", int64(fl.Percentage))
 	a.Set("users", strArray(fl.Users))
 	a.Set("lanes", strArray(fl.Lanes))
-	return f.Cache.Put(ctx, FeaturePrefix+name, a, 0)
+	return f.Cache.Forever(ctx, FeaturePrefix+name, a)
 }
 
 func (f *Features) Delete(ctx context.Context, name string) error {

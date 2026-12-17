@@ -52,6 +52,8 @@
 .ui-page th,.ui-page td{padding:12px 12px}
 .ui-page button,.ui-page .btn{padding:11px 16px;font-size:12.5px}
 .ui-page input,.ui-page select{min-height:40px;padding:8px 12px}
+/* the custom select (shared/select.js) is as wide as the native select's first option: wide enough for "php" and "go", but "rust" showed as "rus" */
+.ui-page .ls-sel{min-width:7.5rem}
 .ui-page pre{font-size:13px;padding:var(--s2)}
 
 /* ---------- numbered "try this" step cards ---------- */

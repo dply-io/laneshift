@@ -154,7 +154,7 @@ pub async fn cart(State(s): State<AppState>, ctx: Ctx) -> Response {
     let mut lines = vec![];
     if !cart.is_empty() {
         let ids = cart.iter().map(|(i, _)| i.to_string()).collect::<Vec<_>>().join(",");
-        match sqlx::query_as::<_, Product>(&format!("SELECT {COLS} FROM products WHERE id IN ({ids}) ORDER BY id")).fetch_all(&s.pool).await {
+        match sqlx::query_as::<_, Product>(sqlx::AssertSqlSafe(format!("SELECT {COLS} FROM products WHERE id IN ({ids}) ORDER BY id"))).fetch_all(&s.pool).await {
             Ok(ps) => lines = ps.into_iter().map(|p| { let q = cart.iter().find(|(i, _)| *i == p.id).map_or(0, |x| x.1); (p, q) }).collect(),
             Err(err) => return fail(err),
         }

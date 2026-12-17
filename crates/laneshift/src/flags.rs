@@ -1,8 +1,8 @@
 //! Shared feature flags (ARCHITECTURE.md §18): flag `<name>` is the cache entry `<cache_prefix>laneshift:feature:<name>`
 //! (PHP-serialized `['enabled', 'percentage', 'users', 'lanes']`, or a bare bool), names listed in `laneshift:feature-index`.
 //! PHP writes (`Laneshift\Flags`, `artisan laneshift:flags`); lanes only read.
-//! `active` is the §18 rules for a guest in this lane, `active_for` the same for a user. A value that is not a flag object is plain truthiness:
-//! `true`, a non-zero number, a non-empty string, an array/object. Missing, `false`, `0`, `""`, `null`: off.
+//! `active` is the §18 rules for a guest in this lane, `active_for` the same for a user. As in PHP's `Laneshift\Flags`, a flag is a bool or an array
+//! (cast field by field); anything else, and a missing entry, is off.
 use crate::{cache::Cache, Laneshift, Result};
 use serde_json::Value;
 
@@ -16,8 +16,9 @@ pub fn truthy(v: &Value) -> bool {
         Value::Null => false,
         Value::Bool(b) => *b,
         Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
+        Value::String(s) => !s.is_empty() && s != "0",
+        Value::Array(a) => !a.is_empty(),
+        Value::Object(o) => !o.is_empty(),
     }
 }
 
@@ -39,8 +40,9 @@ impl Flags {
     }
 
     /// The §18 rules for a signed-in user in this lane (`users` list and percentage rollout).
-    pub async fn active_for(&self, name: &str, user_id: i64) -> Result<bool> {
-        Ok(self.value(name).await?.is_some_and(|v| crate::helpers::flags::evaluate(name, &v, Some(user_id))))
+    pub async fn active_for(&self, name: &str, user_id: impl std::fmt::Display) -> Result<bool> {
+        let id = user_id.to_string();
+        Ok(self.value(name).await?.is_some_and(|v| crate::helpers::flags::evaluate(name, &v, Some(&id))))
     }
 
     /// Every flag in the index, sorted by name.

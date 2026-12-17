@@ -34,7 +34,7 @@ async fn password_change_ends_lane_sessions() {
     });
     let l = ls(base.clone()).await;
     for q in ["CREATE TABLE users (id INTEGER PRIMARY KEY, password TEXT)", "INSERT INTO users VALUES (7, '$2y$old'), (8, NULL)"] {
-        sqlx::query(q).execute(l.db().unwrap()).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(q)).execute(l.db().unwrap()).await.unwrap();
     }
     let prefix = l.config().cache.prefix.clone();
     let session = |id: &str, user: i64, password: Option<&str>| -> http::HeaderMap {
@@ -56,7 +56,7 @@ async fn password_change_ends_lane_sessions() {
     ] {
         let s = Session::load(&l, &h).await.unwrap();
         assert!(s.exists, "{name}: the session itself is found");
-        assert_eq!(s.user_id, want, "{name}");
+        assert_eq!(s.user_id, want.map(|w: i32| w.to_string()), "{name}");
     }
     sqlx::query("UPDATE users SET password = '$2y$new' WHERE id = 7").execute(l.db().unwrap()).await.unwrap();
     assert_eq!(Session::load(&l, &current).await.unwrap().user_id, None, "log out other devices");

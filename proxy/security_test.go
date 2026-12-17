@@ -118,14 +118,14 @@ func TestLoopbackTrustNeedsLoopbackHost(t *testing.T) {
 		r := httptest.NewRequest("GET", "/__laneshift/stats", nil)
 		r.RemoteAddr, r.Host = "127.0.0.1:5", host
 		r.Header.Set(forceLaneHeader, "rust")
-		if got := consoleAllowed("", r); got != ok {
+		if got := consoleAllowed("", true, r); got != ok {
 			t.Errorf("console %s: %v", host, got)
 		}
 		if got := forcedLane(cfg, r) == "rust"; got != ok {
 			t.Errorf("force lane %s: %v", host, got)
 		}
 		r.Header.Set("Authorization", "Bearer demo")
-		if !consoleAllowed("demo", r) {
+		if !consoleAllowed("demo", false, r) {
 			t.Errorf("token path refused for Host %s", host)
 		}
 	}

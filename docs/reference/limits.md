@@ -14,7 +14,7 @@ Everything else is below, one section per feature.
 
 ## Quick start
 
-- Needs PHP 8.3+, Laravel 12 or 13 (PHP 8.6 with Laravel 13 only), a `redis`, `database`, `file` or `cookie` session driver, and Go to build the proxy. A Rust lane needs a Rust toolchain. [Quick start](/quick-start)
+- Needs PHP 8.3+, Laravel 12 or 13 (PHP 8.6 with Laravel 13 only), a `redis`, `database`, `file` or `cookie` session driver, and Go to build the proxy. A Rust lane needs Rust 1.94 or newer. [Quick start](/quick-start)
 - Lanes must start with the same `APP_KEY` and `REDIS_URL` as Laravel. `export-config` does not write them. [Quick start](/quick-start#before-you-start)
 - Run `laneshift:export-config` again after you change a route, `REDIS_DB`, `REDIS_CACHE_DB`, a Redis connection or the session settings. [Quick start](/quick-start#before-you-start)
 - `laneshift-proxy` must be built and on your `PATH`. [Commands](/reference/commands)
@@ -28,7 +28,7 @@ Everything else is below, one section per feature.
 
 ## Send work
 
-- Jobs and cache values go from any side to any other. Only Laravel logs people in. [Send work](/send-work)
+- Jobs and cache values go from any side to any other. Only Laravel logs people in, except on a [Laravel Rust or Go lane](#laravel-rust-and-go-lanes). [Send work](/send-work)
 - One lane cannot listen for another lane's events. [Send work](/send-work)
 - The examples need the PHP `redis` extension and a Redis server on `127.0.0.1:6379`. [Send work](/send-work#set-up)
 
@@ -39,7 +39,7 @@ Everything else is below, one section per feature.
 
 ## Dev server
 
-- `laneshift:dev` only starts lanes that a route uses. [Dev server](/features/dev)
+- `laneshift:dev` only starts lanes that a route, a canary or `fallback_lane` names. [Dev server](/features/dev)
 
 ## New lanes: scaffold and suggest
 
@@ -49,7 +49,7 @@ Everything else is below, one section per feature.
 
 ## Proxy rules
 
-- The Caddy, Nginx and Traefik snippets cannot do shadow requests, and non-prefix globs are approximated. [Proxy rules](/features/proxy#caddy-nginx-traefik)
+- The Caddy, Nginx and Traefik snippets cannot do shadow requests. [Proxy rules](/features/proxy#caddy-nginx-traefik)
 - Glob `*` crosses `/`: `/api*` also matches `/apiary`. Use `/api/*`. [Compatibility](/compatibility#other)
 - The proxy sets `X-Forwarded-*`. Configure Laravel's trusted proxies so URL generation uses the public host. [Compatibility](/compatibility#other)
 
@@ -63,7 +63,15 @@ Everything else is below, one section per feature.
 - A lane needs the same `APP_KEY` and any `APP_PREVIOUS_KEYS`. Rotating keys in only one place logs everyone out of the lane. [Compatibility](/compatibility#sessions)
 - `SESSION_PATH` and `SESSION_DOMAIN` must cover the lane routes. [Compatibility](/compatibility#sessions)
 - With `AuthenticateSession`, the password check is one query per logged-in request and needs `DATABASE_URL`. [Sessions](/features/sessions)
-- Lanes never log anyone in or out and never change a password. Login, logout, registration and password routes always go to Laravel. [Sessions](/features/sessions#login-and-logout-stay-in-laravel)
+- Lanes built on the laneshift crate or Go module do not log anyone in or out on their own. Keep login, registration and password routes on Laravel. The exception is a [Laravel Rust or Go lane](#laravel-rust-and-go-lanes). [Sessions](/features/sessions#login-and-logout-stay-in-laravel)
+
+## Laravel Rust and Go lanes
+
+- `SESSION_ENCRYPT` must be off, and the session driver `redis` or `database`. [Laravel Rust and Go](/features/laravel-frameworks#limits)
+- The framework's own "remember me" stays off; the adapter's middleware honours and sets PHP's remember cookie. [Remember me](/features/laravel-frameworks#remember-me)
+- These frameworks read the app's environment too: `LOG_CHANNEL=stack` and `DB_CONNECTION=sqlite` stop them at boot. [Compatibility](/compatibility#the-lane-s-environment)
+- Laravel Rust needs Rust 1.99, and every `sqlx` in the app must be 0.9. Laravel Go needs Go 1.27.
+- Tested with version 0.4.0 of both frameworks.
 
 ## Cache, locks and queues
 
@@ -79,7 +87,7 @@ Everything else is below, one section per feature.
 ## Response cache
 
 - Only `GET`/`HEAD` with status 200 are stored. `HEAD` can be served from an entry but never fills one. [Response cache](/features/response-cache#gotchas)
-- Never cached: requests with `Authorization`, a session cookie or `Cache-Control: no-cache`/`no-store`, and websocket and SSE requests. [Response cache](/features/response-cache#gotchas)
+- Never cached: a `GET`/`HEAD` with a body, requests with any cookie or a credential-looking header (unless `vary` lists it) or `Cache-Control: no-cache`/`no-store`, and websocket and SSE requests. [Response cache](/features/response-cache#gotchas)
 - Never cached: answers with `Set-Cookie`, `Content-Encoding`, `Cache-Control: private` or `no-store`, an unlisted `Vary`, an event stream, or a body over 1 MiB. [Response cache](/features/response-cache#gotchas)
 - A cacheable PHP route must not start a session, or Laravel sets a cookie and nothing is cached. [Response cache](/features/response-cache#gotchas)
 - The cache store must be Redis. [Response cache](/features/response-cache#gotchas)
@@ -144,7 +152,7 @@ Everything else is below, one section per feature.
 
 ## Livewire stays on PHP
 
-- Livewire traffic is pinned to PHP: `/livewire*/update`, `upload-file`, `preview-file/*` and Livewire's JavaScript. A route-map rule cannot move it. [Livewire](/features/livewire#what-is-pinned-and-why)
+- Livewire traffic is pinned to PHP: `/livewire*/update`, `upload-file`, `preview-file/*`, Livewire's JavaScript and, in Livewire 4, the `js/` and `css/` routes of single-file components. A route-map rule cannot move it. [Livewire](/features/livewire#what-is-pinned-and-why)
 - A Blade page that embeds a Livewire component is an ordinary route. You list it yourself. [Livewire](/features/livewire#the-one-case-that-is-yours)
 - Lanes cannot dispatch Livewire events or push into a component. File uploads stay on PHP. [Livewire](/features/livewire#not-covered)
 
@@ -182,7 +190,7 @@ Everything else is below, one section per feature.
 
 ## Live console
 
-- With no token, only loopback peers asking for a loopback `Host` can open it. A request with `X-Forwarded-For`, `Forwarded`, `X-Forwarded-Host` or `X-Real-IP` is refused even from loopback. [Console](/features/console#access-rules-in-detail)
+- With no token it is closed, unless the proxy runs with `--console-local` (`laneshift:dev` does): then only loopback peers asking for a loopback `Host` can open it. A request with `X-Forwarded-For`, `Forwarded`, `X-Forwarded-Host` or `X-Real-IP` is refused even from loopback. [Console](/features/console#access-rules-in-detail)
 - `/stats` and `/stream` never accept the token in the URL. [Console](/features/console#access-rules-in-detail)
 
 ## Docker compose

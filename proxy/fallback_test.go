@@ -35,6 +35,8 @@ func fetch(t *testing.T, method, url string) (*http.Response, string) {
 	return resp, string(b)
 }
 
+func consoleLocal(p *Proxy) { p.ConsoleLocal = true }
+
 func fallbackStats(t *testing.T, base string) map[string]any {
 	t.Helper()
 	_, body := fetch(t, "GET", base+"/__laneshift/fallback")
@@ -51,7 +53,7 @@ func TestFallbackLaneServesUnmatchedAndPinsStay(t *testing.T) {
 	php, rust := answer("php", 200), answer("rust", 200)
 	defer php.Close()
 	defer rust.Close()
-	srv, _ := newProxyServer(t, pins, map[string]string{"php": php.URL, "rust": rust.URL}, `,"fallback_lane":"rust"`, nil)
+	srv, _ := newProxyServer(t, pins, map[string]string{"php": php.URL, "rust": rust.URL}, `,"fallback_lane":"rust"`, consoleLocal)
 	for path, want := range map[string]string{"/anything": "rust", "/pinned/x": "php", "/rustonly": "rust"} {
 		resp, body := fetch(t, "GET", srv.URL+path)
 		if got := resp.Header.Get("X-Laneshift-Lane"); got != want || !strings.HasPrefix(body, want) {
@@ -75,7 +77,7 @@ func TestFallbackConfigValidation(t *testing.T) {
 func TestFallbackFailover(t *testing.T) {
 	php, rust := answer("php", 200), answer("rust", 503)
 	defer php.Close()
-	srv, _ := newProxyServer(t, pins, map[string]string{"php": php.URL, "rust": rust.URL}, `,"fallback_lane":"rust","fallback_failover":"php"`, nil)
+	srv, _ := newProxyServer(t, pins, map[string]string{"php": php.URL, "rust": rust.URL}, `,"fallback_lane":"rust","fallback_failover":"php"`, consoleLocal)
 
 	resp, body := fetch(t, "GET", srv.URL+"/page")
 	if resp.StatusCode != 200 || body != "php GET" || resp.Header.Get("X-Laneshift-Lane") != "php" || resp.Header.Get("X-Laneshift-Failover") != "rust" {
@@ -105,7 +107,7 @@ func TestFallbackFailover(t *testing.T) {
 		t.Errorf("connect failover: %d %q", resp.StatusCode, body)
 	}
 	// Without fallback_failover the 5xx/502 is passed on.
-	srv2, _ := newProxyServer(t, "", map[string]string{"php": php.URL, "rust": "http://127.0.0.1:1"}, `,"fallback_lane":"rust"`, nil)
+	srv2, _ := newProxyServer(t, "", map[string]string{"php": php.URL, "rust": "http://127.0.0.1:1"}, `,"fallback_lane":"rust"`, consoleLocal)
 	if resp, _ = fetch(t, "GET", srv2.URL+"/x"); resp.StatusCode != 502 {
 		t.Errorf("no failover configured: %d", resp.StatusCode)
 	}
@@ -138,7 +140,7 @@ func TestFallbackRedisOverride(t *testing.T) {
 	php, rust := answer("php", 200), answer("rust", 200)
 	defer php.Close()
 	defer rust.Close()
-	srv, p := newProxyServer(t, "", map[string]string{"php": php.URL, "rust": rust.URL}, `,"rate_limit":{"redis":"`+url+`","prefix":"t_"}`, nil)
+	srv, p := newProxyServer(t, "", map[string]string{"php": php.URL, "rust": rust.URL}, `,"rate_limit":{"redis":"`+url+`","prefix":"t_"}`, consoleLocal)
 	rdb, _ := ParseRedisURL(url)
 	set := func(v string) {
 		ctx := context.Background()

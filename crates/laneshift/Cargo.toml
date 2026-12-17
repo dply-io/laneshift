@@ -1,7 +1,8 @@
 [package]
 name = "laneshift"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
+rust-version = "1.94"
 description = "Serve Laravel routes from Rust: shared sessions, cache, locks and queue"
 license = "MIT"
 readme = "README.md"
@@ -11,13 +12,15 @@ keywords = ["laravel", "axum", "redis", "session", "queue"]
 [features]
 default = []
 axum = ["dep:axum"]
+# the differential tests against real Laravel (tests/parity): they need PHP and a throwaway Redis
+parity = []
 
 [dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "process", "net", "io-util"] }
 redis = { version = "0.27", features = ["tokio-comp", "connection-manager", "script"] }
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "any", "sqlite", "mysql", "postgres"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "any", "sqlite", "mysql", "postgres"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["preserve_order"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 http = "1"
 base64 = "0.22"
 hex = "0.4"
@@ -44,7 +47,7 @@ regex = "1"
 
 [dev-dependencies]
 # generated models derive sqlx::FromRow (tests/models.rs)
-sqlx = { version = "0.8", default-features = false, features = ["derive"] }
+sqlx = { version = "0.9", default-features = false, features = ["derive"] }
 criterion = { version = "0.5", default-features = false, features = ["async_tokio", "cargo_bench_support"] }
 tower = { version = "0.5", features = ["util"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -53,3 +56,11 @@ serde_json = { version = "1", features = ["preserve_order"] }
 name = "helpers"
 harness = false
 required-features = ["axum"]
+
+[[bench]]
+name = "perf"
+harness = false
+
+[[test]]
+name = "parity"
+required-features = ["parity"]

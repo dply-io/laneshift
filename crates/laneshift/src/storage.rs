@@ -469,9 +469,11 @@ impl Upload {
     /// error and nothing is written. Markup (HTML, SVG, XML) is stored as `application/octet-stream` with no extension.
     pub async fn from_multipart_with(disk: &Disk, dir: &str, content_type: &str, body: &[u8], field: &str, opts: &UploadOptions) -> Result<String> {
         use rand::{distributions::Alphanumeric, Rng};
+        // the last file of a repeated field name, as PHP keeps it; an input left empty is no file
         let part = Self::parse(content_type, body)?
             .into_iter()
-            .find(|p| p.name == field && p.filename.is_some())
+            .rfind(|p| p.name == field && p.filename.is_some())
+            .filter(|p| p.filename.as_deref() != Some(""))
             .ok_or_else(|| err(format!("no file in field [{field}]")))?;
         if opts.max_size.is_some_and(|m| part.data.len() as u64 > m) {
             return Err(err("uploaded file too large"));

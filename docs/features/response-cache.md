@@ -10,7 +10,7 @@ The proxy keeps a copy of a page and answers the next visitor without calling yo
 
 ## Do this
 
-First: [Before you start](/quick-start#before-you-start).
+First: [Before you start](/quick-start#before-you-start). The cache lives in Redis, so also set `CACHE_STORE=redis` in `.env` and start the proxy with the same `REDIS_URL` as Laravel (`laneshift:dev` does).
 
 Turn it on for a route, then run `php artisan laneshift:export-config`:
 
@@ -18,6 +18,32 @@ Turn it on for a route, then run `php artisan laneshift:export-config`:
 // config/laneshift.php, in 'routes'
 ['path' => '/catalog', 'lane' => 'php', 'cache' => ['ttl' => 60, 'tags' => ['products']]],
 ```
+
+The route itself must be cacheable. The proxy only keeps an answer that is public: no cookie, no `Set-Cookie` and no `Cache-Control: private` or `no-store`. Laravel sends `Cache-Control: no-cache, private` and sets session cookies unless you say otherwise, so a PHP route needs both of these, and a Rust or Go route only needs to not set a cookie:
+
+::: code-group
+```php [PHP]
+// routes/web.php
+Route::get('/catalog', fn () => response()->json(['products' => Product::all()])
+    ->header('Cache-Control', 'public, max-age=60'))   // not private
+    ->withoutMiddleware('web');                         // no session, so no cookie
+```
+```rust [Rust]
+use axum::{routing::get, Json, Router};
+use serde_json::json;
+
+fn routes() -> Router {
+    // no cookie, no Cache-Control: private, so the proxy may keep it
+    Router::new().route("/catalog", get(|| async { Json(json!({ "products": [1, 2, 3] })) }))
+}
+```
+```go [Go]
+mux.HandleFunc("GET /catalog", func(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"products": []int{1, 2, 3}})
+})
+```
+:::
 
 When the data changes, drop the copies:
 
@@ -37,15 +63,35 @@ laneshift.NewResponseCacheFromConfig(rdb, cfg).ForgetTag(ctx, "products")
 ## Check it works
 
 ```bash
-curl -si http://127.0.0.1:8080/catalog | grep -i x-laneshift-cache    # MISS
-curl -si http://127.0.0.1:8080/catalog | grep -i x-laneshift-cache    # HIT
+for i in 1 2; do curl -si http://127.0.0.1:8080/catalog | grep -iE '^(x-laneshift-cache|\{)'; done
 ```
 
-The first call says `MISS`, the second `HIT`. `BYPASS` means the answer could not be cached. The usual causes are Laravel's default `Cache-Control: private` and a session cookie. The full list is below.
+```text
+X-Laneshift-Cache: MISS
+{"lane":"php","at":"175032309735583"}
+X-Laneshift-Cache: HIT
+{"lane":"php","at":"175032309735583"}
+```
+
+The first call says `MISS`, the second `HIT`, and the second body is the stored copy (same `at`, and PHP never ran). `BYPASS` means the answer could not be cached. The usual causes are Laravel's default `Cache-Control: no-cache, private` and a cookie on the request. The full list is below.
+
+Drop the copies and look again:
+
+```bash
+php artisan laneshift:cache:forget --tag=products
+```
+
+```text
+Forgot tag 'products': 1 cached responses removed.
+```
+
+The next request says `MISS` again. `php artisan laneshift:cache:forget` with neither `--tag` nor `--all` prints `Give exactly one of --tag=<name> or --all.` To see what the proxy counts, `php artisan laneshift:top --once` has a `cache hit` column per route.
 
 ::: warning Common mistakes
-- **Every request says `BYPASS`** — a session cookie, `Set-Cookie`, `Authorization` or a body over 1 MiB stops caching. [Gotchas](#gotchas)
-- **A PHP route never caches** — it starts a session and Laravel sets a cookie. Keep it out of the `web` session middleware. [Gotchas](#gotchas)
+- **Every request says `BYPASS`** — a cookie or credential header, `Set-Cookie`, or a body over 1 MiB stops caching. [Gotchas](#gotchas)
+- **A PHP route never caches** — it starts a session and Laravel sets a cookie, or it answers `Cache-Control: no-cache, private`. Use `->withoutMiddleware('web')` and `->header('Cache-Control', 'public, max-age=60')` as in the example above. [Gotchas](#gotchas)
+- **`laneshift canary/response cache need the Redis cache store`** — `CACHE_STORE` is not `redis`. Set it in `.env`.
+- **The route is cached but a new `ttl` or tag does nothing** — run `php artisan laneshift:export-config` again; the proxy picks the new config up within a few seconds without a restart.
 - **`forget_tag` finds nothing** — a prefix mismatch. Re-run `export-config` and look for a stray `CACHE_PREFIX` or `REDIS_PREFIX`. [Gotchas](#gotchas)
 :::
 
@@ -128,6 +174,7 @@ There is no `laneshift:cache:forget` equivalent in the helpers layer; use the ca
 {"path": "/catalog", "lane": "php", "cache": {"ttl": 60, "stale": 300, "tags": ["products"]}}
 ```
 
+To see it work, use a short `ttl` (such as `2`), request the page once, wait past the `ttl`, then stop the lane and request again: you get `200`, the old body and `X-Laneshift-Cache: STALE`.
 ### Config
 
 | Option | Where | Default | Meaning |
@@ -145,7 +192,7 @@ Keys: `<prefix>laneshift:rcache:<sha1(method|host|lane|escaped path|sorted query
 ### Gotchas
 
 - Only `GET`/`HEAD` with status 200 are stored. `HEAD` can be served from an entry but never fills one.
-- Never cached: requests with `Authorization` (unless in `vary`), with a session cookie (`*_session`, `*-session`, `remember_*`; unless `Cookie` is in `vary`) or with `Cache-Control: no-cache`/`no-store`; websocket and SSE requests.
+- Never cached: a `GET`/`HEAD` with a body; requests with any cookie, or a header whose name contains `auth`, `token`, `key`, `secret`, `session`, `credential`, `cookie`, `signature`, `jwt`, `assertion`, `client-cert`, `remote-user`, `remote-email`, `forwarded-user` or `forwarded-email` (unless that header is in `vary`); requests with `Cache-Control: no-cache`/`no-store`; websocket and SSE requests.
 - Never cached: answers with `Set-Cookie`, `Content-Encoding`, `Cache-Control: private` or `no-store`, a `Vary` the route does not list (or `Vary: *`), an event stream, or a body over 1 MiB. Those requests get `BYPASS`.
 - A cacheable PHP route must not start a session, or Laravel sets a cookie and nothing is cached. Keep it out of the `web` session middleware (the demo uses `withoutMiddleware`).
 - `X-Forwarded-Host` and `-Proto` from a loopback peer are part of the key. A HIT does not touch the lane.

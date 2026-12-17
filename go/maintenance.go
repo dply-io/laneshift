@@ -90,6 +90,24 @@ func (m *Maintenance) Data(ctx context.Context) (*MaintenanceData, bool, error) 
 	return nil, false, nil
 }
 
+// exists is Laravel's active(): the down file or cache entry is there, readable or not.
+func (m *Maintenance) exists(ctx context.Context) (bool, error) {
+	if m.File != "" {
+		if _, err := os.Stat(m.File); err == nil {
+			return true, nil
+		}
+	}
+	if m.Cache == nil {
+		return false, nil
+	}
+	key := m.CacheKey
+	if key == "" {
+		key = DefaultMaintenanceCacheKey
+	}
+	_, ok, err := m.Cache.Get(ctx, key)
+	return ok, err
+}
+
 // Active reports whether the application is in maintenance mode.
 func (m *Maintenance) Active(ctx context.Context) (bool, error) {
 	_, down, err := m.Data(ctx)

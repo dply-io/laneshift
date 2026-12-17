@@ -97,7 +97,7 @@ it('exports a pin for #[PinnedToPhp], so a broader lane rule cannot move the act
 
     // the generated static proxies match first, so the pin goes in front of the config rule
     $nginx = \Laneshift\Proxy\Generator::generate('nginx', RouteMap::fromConfig(), '127.0.0.1:8080');
-    $pin = strpos($nginx, '"~^(POST):/shop/products$" php;');
+    $pin = strpos($nginx, '"~(?s)^(POST):/shop/products$" php;');
     expect($pin)->not->toBeFalse()->and($pin)->toBeLessThan(strpos($nginx, ':/shop/.*$" go;'));
 });
 

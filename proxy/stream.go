@@ -194,6 +194,7 @@ func (p *Proxy) tunnel(w http.ResponseWriter, r *http.Request, target *url.URL, 
 		return tunnelResult{status: code, err: err}
 	}
 	_ = lc.SetDeadline(time.Time{})
+	dropSessionCookies(p.cfg.Load(), out.Header.Get("X-Laneshift-Lane"), resp.Header)
 
 	if resp.StatusCode != http.StatusSwitchingProtocols { // lane refused (401, 404, 429 ...): ordinary response
 		defer resp.Body.Close()

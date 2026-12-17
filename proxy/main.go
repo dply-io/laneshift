@@ -5,10 +5,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"flag"
+	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -52,6 +55,15 @@ func watchConfig(ctx context.Context, p *Proxy, path, php string, every time.Dur
 	}
 }
 
+// listenOn binds addr before anything claims to be listening, and says what to change when it cannot.
+func listenOn(addr string) (net.Listener, error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("laneshift-proxy cannot listen on %s: %v\nAnother process may already use that address. Pick a free one with -listen host:port (under `php artisan laneshift:dev`, set LANESHIFT_LISTEN in .env)", addr, err)
+	}
+	return ln, nil
+}
+
 func main() {
 	listen := flag.String("listen", "127.0.0.1:8080", "address to listen on")
 	cfgPath := flag.String("config", "storage/laneshift/config.json", "path to exported route map")
@@ -59,7 +71,8 @@ func main() {
 	every := flag.Duration("reload-interval", time.Second, "config change poll interval")
 	redisURL := flag.String("redis", os.Getenv("REDIS_URL"), "Redis URL for the edge rate limit (default $REDIS_URL, on the exported cache database; else rate_limit.redis in the config)")
 	prefix := flag.String("cache-prefix", "", "Laravel CACHE_PREFIX, without the Redis prefix (default $CACHE_PREFIX, else rate_limit.prefix, else the exported cache.prefix)")
-	consoleToken := flag.String("console-token", os.Getenv("LANESHIFT_CONSOLE_TOKEN"), "bearer token for /__laneshift/console (default $LANESHIFT_CONSOLE_TOKEN, else console.token in the config; empty = loopback only)")
+	consoleToken := flag.String("console-token", os.Getenv("LANESHIFT_CONSOLE_TOKEN"), "bearer token for /__laneshift/console (default $LANESHIFT_CONSOLE_TOKEN, else console.token in the config; empty = closed unless --console-local)")
+	consoleLocal := flag.Bool("console-local", os.Getenv("LANESHIFT_CONSOLE_LOCAL") == "1", "without a token, let local requests into the console (default: $LANESHIFT_CONSOLE_LOCAL=1; laneshift:dev sets it)")
 	accessLog := flag.String("access-log", "-", `JSON access log: "-" stdout, "off", or a file path`)
 	to := DefaultTimeouts()
 	flag.DurationVar(&to.Dial, "dial-timeout", to.Dial, "connect timeout to a lane")
@@ -77,6 +90,7 @@ func main() {
 	p.SetTimeouts(to)
 	p.RedisURL = *redisURL
 	p.ConsoleToken = *consoleToken
+	p.ConsoleLocal = *consoleLocal
 	if *prefix != "" {
 		p.CachePrefix = prefix
 	} else if v, ok := os.LookupEnv("CACHE_PREFIX"); ok {
@@ -86,6 +100,9 @@ func main() {
 		p.RedisPrefix = &v
 	}
 	p.Force = *force
+	if p.DownFile = os.Getenv("LANESHIFT_DOWN_FILE"); p.DownFile == "" { // storage/laneshift/config.json -> storage/framework/down
+		p.DownFile = filepath.Join(filepath.Dir(filepath.Dir(*cfgPath)), "framework", "down")
+	}
 	if err := p.checkFallback(cfg, fallbackStartupWait); err != nil {
 		log.Fatalf("%v", err)
 	}
@@ -112,8 +129,12 @@ func main() {
 		_ = srv.Shutdown(sh)
 		p.wg.Wait()
 	}()
-	log.Printf("laneshift-proxy listening on %s (%d routes)", *listen, len(cfg.Routes))
-	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
+	ln, err := listenOn(*listen)
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("laneshift-proxy listening on %s (%d routes)", ln.Addr(), len(cfg.Routes))
+	if err := srv.Serve(ln); err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
 	<-drained // requests still in flight log their line before the deferred Close flushes

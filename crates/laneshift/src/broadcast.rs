@@ -1,6 +1,6 @@
 //! Broadcasting over the Pusher protocol (Reverb speaks it too), byte-compatible with Laravel's
 //! `PusherBroadcaster` and the `pusher/pusher-php-server` SDK it wraps (feature 28).
-use crate::{config::BroadcastCfg, Error, Result};
+use crate::{config::BroadcastCfg, php::json_encode as php_json, Error, Result};
 use hmac::{Hmac, Mac};
 use md5::{Digest, Md5};
 use serde_json::{json, Value};
@@ -82,25 +82,6 @@ pub struct Broadcast {
     cfg: BroadcastCfg,
 }
 
-/// PHP `json_encode` default flags: `/` -> `\/`, non-ASCII -> `\uXXXX`. Keeps the md5'd body identical to PHP's.
-fn php_json(v: &Value) -> String {
-    let s = serde_json::to_string(v).expect("json value");
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '/' => out.push_str("\\/"),
-            c if c.is_ascii() => out.push(c),
-            c => {
-                let mut b = [0u16; 2];
-                for u in c.encode_utf16(&mut b) {
-                    out.push_str(&format!("\\u{:04x}", u));
-                }
-            }
-        }
-    }
-    out
-}
-
 impl Broadcast {
     pub fn new(cfg: &BroadcastCfg) -> Self {
         Self { cfg: cfg.clone() }
@@ -124,7 +105,7 @@ impl Broadcast {
         if let Some(s) = socket_id.filter(|s| !valid_socket_id(s)) {
             return Err(err(format!("Invalid socket ID {s}")));
         }
-        let data_str = php_json(data);
+        let data_str = php_json(data); // keeps the md5'd body identical to PHP's
         channels
             .chunks(100)
             .map(|chunk| {

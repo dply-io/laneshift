@@ -35,6 +35,11 @@ it('exports contract-shaped json', function () {
         ->and($j['shadow']['sample'])->toBe(0.1);
 });
 
+it('exports read_only_session only for the lanes that set it', function () {
+    $map = new \Laneshift\RouteMap(['lanes' => ['go' => ['url' => 'http://127.0.0.1:7002', 'read_only_session' => true], 'rust' => ['url' => 'http://127.0.0.1:7001']]]);
+    expect((array) $map->export()['lanes'])->toBe(['go' => ['url' => 'http://127.0.0.1:7002', 'read_only_session' => true], 'rust' => ['url' => 'http://127.0.0.1:7001']]);
+});
+
 it('refuses to export invalid config', function () {
     config(['laneshift.routes' => [['path' => '/x', 'lane' => 'cobol']]]);
     app()->forgetInstance(RouteMap::class);
@@ -53,4 +58,11 @@ it('exports route-level and top-level rate_limit', function () {
         ->and($e['rate_limit']['default'])->toBe(['max' => 60, 'window' => 60]);
     $bad = new Laneshift\RouteMap(['lanes' => ['rust' => ['url' => 'http://x']], 'routes' => [['path' => '/a', 'lane' => 'rust', 'rate_limit' => ['max' => 'x']]]]);
     expect($bad->validate())->not->toBeEmpty();
+});
+
+it('usedLanes lists route, canary and fallback lanes once', function () {
+    $m = new Laneshift\RouteMap(['lanes' => ['rust' => ['url' => 'http://x:1'], 'go' => ['url' => 'http://x:2']], 'fallback_lane' => 'rust',
+        'routes' => [['path' => '/a', 'lane' => 'php', 'canary' => ['percent' => 5, 'lane' => 'go']], ['path' => '/b', 'lane' => 'rust']]]);
+    expect($m->usedLanes())->toBe(['rust', 'php', 'go']);
+    expect((new Laneshift\RouteMap([]))->usedLanes())->toBe(['php']);
 });

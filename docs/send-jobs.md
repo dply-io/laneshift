@@ -1,12 +1,12 @@
 # Jobs, events and cache values
 
-Do the [set-up](/send-work#set-up) first. The snippets come from the [full lane files](/send-work#set-up).
+Do the [set-up](/send-work#set-up) first. The snippets come from the [full lane files](/send-lane-files). Use this page to run work on another side without waiting for it (a job), to tell browsers something happened (an event), or to share a value (the cache).
 
 ## Queued job
 
-Use one queue per lane, named like the lane: `rust`, `go`. Jobs for PHP go on `default`, run by `php artisan queue:work`.
+Use one queue per lane, named like the lane: `rust`, `go`. Jobs for PHP go on `default`, run by `php artisan queue:work`. Each lane starts its own worker (step 4); a lane only runs jobs addressed to it.
 
-**1.** The job class, `Laneshift\Bridge\RunLaneJob`, comes with the package. A job sent to `php` fires an event you listen for, in `AppServiceProvider::boot`:
+**1.** The job class, `Laneshift\Bridge\RunLaneJob`, comes with the package. A job sent to `php` fires an event you listen for, in `AppServiceProvider::boot` (add `use Illuminate\Support\Facades\Event;`). Without a listener the job fails. After adding it, run `php artisan queue:restart` and start `queue:work` again:
 
 ```php [PHP]
 Event::listen('lane-job.ping', fn (array $data) => logger('php ran ping', $data));
@@ -68,8 +68,8 @@ PHP, Rust and Go can send an event to **browsers**, through Laravel Reverb. Inst
 php artisan install:broadcasting --reverb --without-node --no-interaction
 ```
 
-Reverb wants port 8080, which the proxy has. In `.env`, set `REVERB_PORT=8081` and `REVERB_SERVER_PORT=8081`.
-Then start `php artisan reverb:start`, and start `php artisan laneshift:dev` again.
+It sets `BROADCAST_CONNECTION=reverb` and adds the `REVERB_*` keys to `.env`. Reverb wants port 8080, which the proxy has. In `.env`, change `REVERB_PORT=8080` to `REVERB_PORT=8081` and add `REVERB_SERVER_PORT=8081`.
+Then start `php artisan reverb:start`, and start `php artisan laneshift:dev` again (the lanes get the Reverb keys from the export). Until the keys are there, the Go lane logs `broadcast: laneshift: broadcast needs app_id, key and secret` at start, and its `/go/broadcast` answers 503.
 
 Laravel also needs the event. Run `php artisan make:event OrderShipped` and make `app/Events/OrderShipped.php` this:
 
@@ -139,4 +139,66 @@ must(cache.Put(r.Context(), "from-go", "hello from go", 10*time.Minute))
 v, ok, err := cache.Get(r.Context(), "from-php")
 ```
 
+:::
+
+A number written by PHP (`Cache::put('number', 42, 600)`) reads back as a number in both lanes. Rust's `Value` prints as bytes with `{:?}`: use `.to_json()`, or `.as_str()` for text.
+
+## Check it works {#check-it-works}
+
+With the [lane files](/send-lane-files) running (`laneshift:dev` and `queue:work`), log in first (`curl -s -c jar http://127.0.0.1:8080/php/login`), then:
+
+```bash
+curl -s -b jar http://127.0.0.1:8080/php/jobs      # PHP sends one job to the rust queue and one to the go queue
+curl -s -b jar http://127.0.0.1:8080/rust/jobs     # Rust sends to Go and to PHP
+curl -s -b jar http://127.0.0.1:8080/go/jobs       # Go sends to Rust and to PHP
+```
+
+Each prints `queued`. The lane workers print in the `laneshift:dev` log, and the PHP worker in its own terminal:
+
+```text
+[go] 2026/12/17 07:43:03 go ran ping {"from":"php"}
+[rust] rust ran ping {"from":"php"}
+ 2026-12-17 14:43:35 Ping .. RUNNING
+ 2026-12-17 14:43:35 Ping .. 12.48ms DONE
+```
+
+The PHP listener writes `php ran ping {"from":"rust"}` to `storage/logs/laravel.log`.
+
+Events: install Reverb and start it, then watch the `orders` channel the way a browser does. Save this as `listen.mjs` and run `node listen.mjs <REVERB_APP_KEY from .env> orders`. It uses Node's built-in `WebSocket` (Node 22 or newer):
+
+```js
+const [key, channel] = process.argv.slice(2)
+const ws = new WebSocket(`ws://127.0.0.1:8081/app/${key}?protocol=7&client=js&version=8.0.0`)
+ws.onmessage = (m) => {
+  const d = JSON.parse(m.data)
+  if (d.event === 'pusher:connection_established') ws.send(JSON.stringify({ event: 'pusher:subscribe', data: { channel } }))
+  else console.log(d.event, d.channel ?? '', d.data)
+}
+```
+
+Then call `/php/broadcast`, `/rust/broadcast` and `/go/broadcast`. The listener prints:
+
+```text
+pusher_internal:subscription_succeeded orders {}
+shipped orders {"from":"php"}
+shipped orders {"from":"rust"}
+shipped orders {"from":"go"}
+```
+
+Cache: `curl -s http://127.0.0.1:8080/php/cache-put`, then `/rust/cache-put`, `/go/cache-put`, then `/php/cache-get` (`["hello from rust","hello from go"]`), `/rust/cache-get` and `/go/cache-get`:
+
+```text
+from-php: "hello from php"
+from-go: "hello from go"
+from-rust: "hello from rust"
+number: 42
+```
+
+::: warning Common mistakes
+- **A job sent to `php` shows in `php artisan queue:failed`** — the log says `RunLaneJob: nothing listens for lane-job.ping`. Add the listener from step 1, run `php artisan queue:restart`, start `queue:work` again, and send it again (`php artisan queue:retry all`).
+- **A job to a lane stays in Redis** — that lane's worker is not running. A job sent to a queue nobody reads fails nothing and waits.
+- **`/go/broadcast` answers 503, or the Go lane logged `broadcast: laneshift: broadcast needs app_id, key and secret`** — Reverb is not installed, or the export is older than the Reverb keys. Run `php artisan laneshift:export-config` and restart the lane.
+- **The event never reaches the browser** — Reverb is not running (`php artisan reverb:start`), it shares port 8080 with the proxy, or the channel name or event name differs: the lane's name must equal `broadcastAs()` in PHP.
+- **A cache value is `none`/null from the other side** — the prefixes differ. Set `CACHE_PREFIX` and `REDIS_PREFIX` as in the [set-up](/send-work#set-up) and run `php artisan laneshift:export-config`.
+- Limits: [Limits](/reference/limits#send-work).
 :::

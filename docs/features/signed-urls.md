@@ -23,6 +23,7 @@ $url = URL::temporarySignedRoute('files.download', now()->addMinutes(10), ['id' 
 Route::get('/files/{id}', $download)->name('files.download')->middleware('signed');
 ```
 ```rust [Rust]
+let now = chrono::Utc::now().timestamp(); // `cargo add chrono`
 let url = ls.signed().make("https://app.test/files/42", Some(now + 600)); // unix seconds
 
 ls.signed().verify(&url, &[])?; // Err on a changed or expired link
@@ -34,6 +35,47 @@ url := signed.Make("https://app.test/files/42", time.Now().Add(10*time.Minute))
 mux.Handle("GET /files/{id}", signed.Middleware()(handler)) // 403 if changed or expired
 ```
 :::
+
+What is not supported: [Limits](/reference/limits#signed-urls-crypt-and-hash). Before you start: `APP_KEY` must be the same in Laravel and the lane (see above). `make` signs a full URL, so use the address people open (`APP_URL`, the proxy's address in development). The Rust lane has no ready-made request check: build the URL from the request as described under [Verify a link](#verify-a-link) (a handler that does it is below).
+
+A lane handler that serves a signed link, for Rust (axum, route `/rust/files/{id}`):
+
+```rust
+use axum::{extract::Path, http::{HeaderMap, StatusCode, Uri}, response::{IntoResponse, Response}};
+
+async fn file(State(ls): State<Laneshift>, Path(id): Path<String>, uri: Uri, headers: HeaderMap) -> Response {
+    let host = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("");
+    let request_url = format!("http://{host}{}", uri.path_and_query().map(|p| p.as_str()).unwrap_or(""));
+    match ls.signed().verify(&request_url, &[]) {
+        Ok(()) => format!("file {id}\n").into_response(),
+        Err(e) => (StatusCode::FORBIDDEN, format!("{e:?}\n")).into_response(), // Invalid or Expired
+    }
+}
+```
+
+The proxy passes the visitor's `Host` through, so the lane sees the address that was signed. Behind a TLS front, use `https` and the forwarded host instead.
+
+### Hash
+
+::: code-group
+```php [PHP]
+$hash = Hash::make($password);          // $2y$12$...
+Hash::check($password, $hash);
+```
+```rust [Rust]
+use laneshift::Hash;
+let hash = Hash::make("pw")?;               // $2y$12$...
+Hash::check("pw", &hash_from_php);          // true for a hash PHP or Go made
+```
+```go [Go]
+hash := laneshift.NewHash()
+h, _ := hash.Make("pw")                     // $2y$12$...
+ok := hash.Check("pw", hashFromPHP)         // true for a hash PHP or Rust made
+_, _ = h, ok
+```
+:::
+
+A hash made in any of the three passes `check` in the others. The cost, the options and the other calls are under [Hash passwords](#hash-passwords).
 
 ::::: details Other options
 
@@ -49,7 +91,7 @@ $text = Crypt::decryptString($payload);
 ```rust [Rust]
 let crypt = ls.crypt(); // key, previous keys and cipher from config
 let payload = crypt.encrypt_string("secret")?;
-let text = crypt.decrypt_string(&payload_from_php)?;
+let text = crypt.decrypt_string(&payload_from_php)?; // decrypt_string_bytes if it may not be UTF-8
 let v = crypt.decrypt(&payload_from_crypt_encrypt)?; // laneshift::Value, e.g. an array
 ```
 ```go [Go]
@@ -64,9 +106,19 @@ v, err := crypt.Decrypt(payloadFromCryptEncrypt) // arrays come back as *laneshi
 
 ## Check it works
 
-Signed link: open it and you get the file. Change one character of `42` or of the signature and open it again: you get `403`.
+Signed link: open it and you get the file. Change one character of `42` or of the signature and open it again: you get `403`. What each side sends in the body:
 
-Crypt: encrypt `secret` in PHP (`php artisan tinker`), paste the result into your Rust or Go lane and decrypt it. You get `secret` back.
+```text
+file 42                              (valid link, any side)
+Invalid                              (Rust sample, 403)
+{"message":"Invalid signature."}     (Go middleware, 403)
+```
+
+An expired link on a lane is `Expired` (Rust) or the same Go message; PHP's `signed` middleware answers its own 403 page.
+
+Crypt: encrypt `secret` in PHP (`php artisan tinker --execute="echo Crypt::encryptString('secret');"`), paste the result into your Rust or Go lane and decrypt it. You get `secret` back, and PHP decrypts what the lane encrypted. Errors (printed with `{:?}` in Rust): text that is not a payload at all gives `Err(Json(Error("expected value", line: 1, column: 1)))` in Rust and `laneshift: could not decrypt payload` in Go. A real payload with a changed MAC, or one made with another key, gives `Err(Crypt("could not decrypt payload (bad key, MAC or tag)"))` in Rust and the same Go message.
+
+Hash: `Hash::make('pw')` in PHP gives `$2y$12$...`; both lanes make the same `$2y$12$...` form, `check("pw", hash)` is `true` for a hash from any side, and `needs_rehash` is `false` for a fresh cost-12 hash.
 
 ::: warning Common mistakes
 - **A valid link is `Invalid` behind the proxy** — a signature over `http://` does not verify against `https://`. Trust `X-Forwarded-Proto` and `-Host`. [Gotchas](#signed-url-gotchas)
@@ -93,7 +145,9 @@ Paste a payload or a hash. The widget parses them rather than computing them, be
 
 ### Sign a link
 
-The signature is the lowercase hex HMAC-SHA256 of the full URL, keyed by `APP_KEY`. Query keys are sorted (what `signedRoute` does with `ksort`) and `expires` is included for temporary links.
+The signature is the lowercase hex HMAC-SHA256 of the full URL, keyed by `APP_KEY`. `expires` is included for temporary links.
+
+A lane builds the URL byte for byte as `signedRoute` does. The path is decoded and encoded again, so `%2F` becomes `/`. The query is read as PHP's `parse_str` reads it and sorted with `ksort`: `a[]=1` becomes `a[0]=1`, the last duplicate wins, `.` in a name becomes `_`, and numeric keys are written as bare values after the signature. Verifying reads the request as sent.
 
 ::: code-group
 ```php [PHP]

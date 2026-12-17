@@ -227,14 +227,14 @@ The scaffolded lanes are hello-world servers with no dependencies. Add the [Rust
 
 ## Status and limitations
 
-Early. The latest release is `v0.5.0`, with the Rust crate on [crates.io](https://crates.io/crates/laneshift). Treat it as something to evaluate, not to put in front of production traffic without your own testing.
+Early. The latest release is `v0.6.0`, with the Rust crates on [crates.io](https://crates.io/crates/laneshift) (`laneshift` and `laneshift-laravel`). Treat it as something to evaluate, not to put in front of production traffic without your own testing. Coming from `v0.5.0`? Read [Upgrading](docs/upgrade.md) first: some behaviour changed. [Laravel Rust and Laravel Go lanes](docs/features/laravel-frameworks.md) are new in this release.
 
 - **Laravel middleware does not run on lane routes.** Auth, throttling, policies and logging must be done in the lane. Helpers exist for some of these.
 - **Sessions:** `redis`, `database`, `file` (needs a filesystem shared with the lanes) and `cookie` stores, PHP or JSON serialization. See [compatibility](docs/compatibility.md).
 - **Shadowing** covers GET and HEAD only.
-- **Generated Caddy, Nginx and Traefik rules** cannot shadow, and approximate non-prefix globs. Canary, response cache and the console are part of `laneshift-proxy`.
+- **Generated Caddy, Nginx, Apache and Traefik rules** cannot shadow. Canary, response cache and the console are part of `laneshift-proxy`.
 - **Livewire** components always run on PHP.
-- **Inertia:** no scroll or live props, `rescue` or SSR; session writes need the Redis driver.
+- **Inertia:** scroll and live props take explicit page numbers and event names; session writes on a lane need the `redis`, `file` or `cookie` driver.
 - **Storage and broadcasting:** S3 is tested against an in-process fake and event signing against `pusher-php-server`; not tried against MinIO or a real Reverb.
 - **Demo and site:** the demo serves PHP with `artisan serve` and has a switch that makes a lane fail on purpose to show rollback. The route animation on the marketing site is simulated.
 - **Benchmarks** in [`docs/bench/results.json`](docs/bench/results.json) come from one machine running PHP's development server. Do not read them as production numbers.
@@ -258,6 +258,7 @@ composer install && vendor/bin/pest
 (cd go && go test ./...)                                  # needs redis-server on PATH
 (cd proxy && go test ./...)
 (cd crates/laneshift && cargo test --features axum)       # set REDIS_URL to a throwaway Redis
+(cd crates/laneshift-laravel && cargo test)               # the Laravel Rust adapter; needs Rust 1.99
 node scripts/check-samples.mjs                            # the code samples in this file and docs/
 ```
 

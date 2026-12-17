@@ -13,6 +13,7 @@
 //!   "maintenance": {"driver": "file", "file": "/abs/storage/framework/down"},
 //!   "flags": {"key": "laneshift:flags"} }
 //! ```
+use std::net::IpAddr;
 use crate::{Error, Result};
 use serde::Deserialize;
 use std::{collections::HashMap, path::Path};
@@ -32,7 +33,16 @@ pub struct SessionCfg {
     /// Written by `export-config` when the app uses `AuthenticateSession`: a logged-in session then counts only
     /// while its `password_hash_web` matches the user's password. No `users`: nobody can be checked.
     pub authenticate_session: bool,
+    /// Written by `export-config` when Sanctum is installed: `config('sanctum.stateful')` with `statefulApi()`,
+    /// else empty. In `authenticate` and the `web_api` group the session cookie then counts for requests from
+    /// these frontends only, as on Laravel's `api` group. Absent (no Sanctum): no such limit.
+    pub sanctum_stateful: Option<Vec<String>>,
+    /// Sanctum runs its password check for those requests.
+    pub sanctum_authenticate_session: bool,
     pub users: Option<UsersTable>,
+    /// Written by `export-config` when the app runs Laravel 13's `PreventRequestForgery`: an unsafe request the
+    /// browser marks `Sec-Fetch-Site: same-origin` then needs no token. None: tokens only.
+    pub origin_check: Option<OriginCheck>,
     /// `session.encrypt`: the stored payload is `Crypt::encrypt(payload)`, in every store.
     pub encrypt: bool,
     /// `file` driver: `session.files`, which must be the same filesystem PHP writes (`LANESHIFT_SESSION_FILES`
@@ -47,6 +57,8 @@ pub struct SessionCfg {
     pub secure: Option<bool>,
     pub same_site: Option<String>,
     pub expire_on_close: bool,
+    /// `session.serialization`, `php` or `json`: how a new session is written.
+    pub serialization: String,
 }
 impl Default for SessionCfg {
     fn default() -> Self {
@@ -56,7 +68,10 @@ impl Default for SessionCfg {
             table: "sessions".into(),
             lifetime: 120,
             authenticate_session: false,
+            sanctum_stateful: None,
+            sanctum_authenticate_session: false,
             users: None,
+            origin_check: None,
             encrypt: false,
             files: "storage/framework/sessions".into(),
             lottery: vec![],
@@ -65,6 +80,7 @@ impl Default for SessionCfg {
             secure: None,
             same_site: Some("lax".into()),
             expire_on_close: false,
+            serialization: "php".into(),
         }
     }
 }
@@ -75,6 +91,20 @@ pub struct UsersTable {
     pub table: String,
     pub id: String,
     pub password: String,
+    /// The soft-delete column, "" when the user model does not soft delete.
+    #[serde(default)]
+    pub deleted_at: String,
+    /// The `remember_token` column, "" for no "remember me".
+    #[serde(default)]
+    pub remember_token: String,
+}
+
+/// `PreventRequestForgery::hasValidOrigin` and its two switches.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(default)]
+pub struct OriginCheck {
+    pub allow_same_site: bool,
+    pub origin_only: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -243,6 +273,37 @@ pub struct Config {
     pub flags: FlagsCfg,
     pub disks: HashMap<String, DiskCfg>,
     pub broadcast: BroadcastCfg,
+    /// Proxies whose `X-Forwarded-For` is read (addresses or CIDRs; `*`: whoever connects, for a lane only a proxy
+    /// can reach). Empty: loopback. `LANESHIFT_TRUSTED_PROXIES` (comma separated) replaces it.
+    pub trusted_proxies: Vec<String>,
+}
+
+/// `10.0.0.0/8` or a bare address.
+fn cidr(s: &str) -> Option<(IpAddr, u32)> {
+    let (ip, len) = s.split_once('/').map_or((s, None), |(i, l)| (i, Some(l)));
+    let ip: IpAddr = ip.parse().ok()?;
+    let max = if ip.is_ipv4() { 32 } else { 128 };
+    let len = match len {
+        Some(l) => l.parse().ok().filter(|l| *l <= max)?,
+        None => max,
+    };
+    Some((ip, len))
+}
+
+/// Is `ip` a proxy whose `X-Forwarded-For` is read? An empty list means loopback. `*` is the caller's business.
+#[cfg_attr(not(feature = "axum"), allow(dead_code))] // only the axum helpers read client addresses
+pub(crate) fn trusted(list: &[String], ip: IpAddr) -> bool {
+    if list.is_empty() {
+        return ip.is_loopback();
+    }
+    let bits = |a: IpAddr| match a {
+        IpAddr::V4(a) => (u128::from(u32::from(a)) << 96, true),
+        IpAddr::V6(a) => (u128::from(a), false),
+    };
+    list.iter().filter_map(|p| cidr(p)).any(|(net, len)| {
+        let ((a, v4), (b, net_v4)) = (bits(ip), bits(net));
+        v4 == net_v4 && (len == 0 || (a ^ b) >> (128 - len) == 0)
+    })
 }
 
 fn env(k: &str) -> Option<String> {
@@ -265,6 +326,11 @@ impl Config {
         let mut c: Config = serde_json::from_str(s)?;
         let given: serde_json::Value = serde_json::from_str(s)?;
         c.apply_env(given["redis"]["prefix"].is_string(), given["cache"]["prefix"].is_string());
+        for p in &c.trusted_proxies {
+            if p != "*" && cidr(p).is_none() {
+                return Err(Error::Config(format!("trusted_proxies: '{p}' is not an address or CIDR")));
+            }
+        }
         Ok(c)
     }
 
@@ -303,6 +369,9 @@ impl Config {
         }
         if self.previous_keys.is_empty() {
             self.previous_keys = env("APP_PREVIOUS_KEYS").map(|v| v.split(',').map(str::to_string).collect()).unwrap_or_default();
+        }
+        if let Some(v) = env("LANESHIFT_TRUSTED_PROXIES") {
+            self.trusted_proxies = v.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect();
         }
         if let Some(f) = env("LANESHIFT_SESSION_FILES") {
             self.session.files = f;

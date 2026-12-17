@@ -11,7 +11,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -34,6 +36,8 @@ type Proxy struct {
 	CachePrefix  *string // overrides rate_limit.prefix and the exported cache.prefix
 	RedisPrefix  *string // overrides the exported redis.prefix
 	ConsoleToken string  // overrides console.token in the config
+	ConsoleLocal bool    // without a token, let local requests into the console (laneshift:dev)
+	DownFile     string  // storage/framework/down: while it exists the response cache is left alone
 
 	metrics  *Metrics
 	canaries sync.Map // route key -> *canaryTracker
@@ -117,6 +121,21 @@ func (p *Proxy) limiter(cfg *Config) *Limiter {
 }
 
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// net/http drops the Content-Length of a chunked request before we see it, so a front that framed by that
+	// length can't be told apart: close after every chunked request (RFC 9112 6.1).
+	// ponytail: honest chunked uploads lose keep-alive too.
+	if len(r.TransferEncoding) > 0 {
+		w.Header().Set("Connection", "close")
+	}
+	if r.Method == http.MethodConnect { // no tunnels
+		w.Header().Set("Allow", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS")
+		http.Error(w, "laneshift: method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if code := oversized(r); code != 0 {
+		http.Error(w, "laneshift: "+strings.ToLower(http.StatusText(code)), code)
+		return
+	}
 	cfg := p.cfg.Load()
 	if r.URL.Path == "/__laneshift/health" && r.Header.Get("X-Laneshift-Lane") == "" {
 		p.health(cfg, w, r)
@@ -124,10 +143,6 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if isConsolePath(r.URL.Path) && r.Header.Get("X-Laneshift-Lane") == "" {
 		p.serveConsole(cfg, w, r)
-		return
-	}
-	if r.URL.Path == "/__laneshift/fallback" {
-		p.fallbackStatus(cfg, w, r)
 		return
 	}
 	start := time.Now()
@@ -231,7 +246,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var cc *cacheCall
-	if matched && route.Cache != nil {
+	if matched && route.Cache != nil && !p.down(r.Context(), cfg) {
 		var hit *cacheEntry
 		cc, hit = p.cacheLookup(cfg, route, r, laneName)
 		if hit != nil {
@@ -291,6 +306,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if cc != nil {
 				p.cacheOnResponse(cc, route.Key, resp, tags)
 			}
+			// after the cache, which must still see that the lane set a cookie and not store the response
+			dropSessionCookies(cfg, laneName, resp.Header)
 			if isEventStream(resp.Header) {
 				sse, ent.Kind = true, "sse"
 				resp.Header.Set("X-Accel-Buffering", "no") // nginx/Caddy in front must not buffer the stream
@@ -368,6 +385,45 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}()
 }
 
+// maxHead is the largest request line plus headers sent on. PHP's built-in server takes 80 KB and drops the
+// connection above that, which would read as a failed lane (502).
+const maxHead = 64 << 10
+
+// oversized is 414 or 431 for a request head no lane should get, else 0.
+func oversized(r *http.Request) int {
+	n := len(r.RequestURI)
+	if n > maxHead {
+		return http.StatusRequestURITooLong
+	}
+	n += len(r.Host)
+	for k, vs := range r.Header {
+		for _, v := range vs {
+			n += len(k) + len(v) + 4
+		}
+	}
+	if n > maxHead {
+		return http.StatusRequestHeaderFieldsTooLarge
+	}
+	return 0
+}
+
+// dropSessionCookies keeps a lane that only reads PHP's sessions from replacing the browser's session: one such
+// cookie would log the user out of PHP. Other cookies pass.
+func dropSessionCookies(cfg *Config, lane string, h http.Header) {
+	if !cfg.ReadOnlySession[lane] {
+		return
+	}
+	kept := slices.DeleteFunc(h.Values("Set-Cookie"), func(v string) bool {
+		name, _, _ := strings.Cut(v, "=")
+		name = strings.TrimSpace(name)
+		return name == cfg.SessionCookie || name == "XSRF-TOKEN"
+	})
+	h.Del("Set-Cookie")
+	for _, v := range kept {
+		h.Add("Set-Cookie", v)
+	}
+}
+
 type laneHealth struct {
 	OK     bool `json:"ok"`
 	Status int  `json:"status,omitempty"`
@@ -385,6 +441,10 @@ func (p *Proxy) health(cfg *Config, w http.ResponseWriter, r *http.Request) {
 			h := laneHealth{}
 			req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, base+"/__laneshift/health", nil)
 			req.Header.Set("X-Laneshift-Lane", name)
+			// Laravel Rust and Go answer 400 to a host they do not trust, which the lane's own address is
+			if req.Host = cfg.PublicHost; req.Host == "" {
+				req.Host = r.Host
+			}
 			resp, err := client.Do(req)
 			if err != nil {
 				p.logf("health: lane %s: %v", name, err)
