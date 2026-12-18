@@ -58,6 +58,8 @@ php artisan laneshift:top --once
 
 It prints one snapshot and exits. Send a few requests first so there is something to count.
 
+The `errors` column counts 5xx answers, plus requests the lane failed and PHP answered instead (a [failover](/features/shadow#failover-in-tests-and-in-the-numbers)): the visitor got a page, but that lane did not deliver it.
+
 You should see something like this (numbers differ, route table trimmed):
 
 ```text

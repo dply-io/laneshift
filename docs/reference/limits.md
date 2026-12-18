@@ -104,6 +104,7 @@ Everything else is below, one section per feature.
 - A rollback counts only requests the canary lane answered. [Shadow](/features/shadow#how-the-canary-works)
 - A route that names a lane always keeps it. The fallback only decides what is left. [Shadow](/features/shadow#how-the-fallback-lane-works)
 - A `404` is not a failover. Only 5xx and connection errors are. Writes are never retried. [Shadow](/features/shadow#how-the-fallback-lane-works)
+- A failover still counts as an error for the lane that failed, in `/__laneshift/stats`, the console and `laneshift:top`, although the visitor gets PHP's page. A forced lane fails over too: assert `X-Laneshift-Failover`. [Shadow](/features/shadow#failover-in-tests-and-in-the-numbers)
 - Opt in to the lane cookie only when every unmatched route is safe to serve from any lane. A visitor can set any cookie. [Shadow](/features/shadow#how-the-fallback-lane-works)
 
 ## Feature flags and maintenance mode

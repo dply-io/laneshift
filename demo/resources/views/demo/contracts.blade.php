@@ -18,7 +18,7 @@
 
 <div class="card">
  <h2>The same cases, three lanes</h2>
- <p class="mut">Every case is sent over HTTP to the proxy once per lane with <code>X-Laneshift-Force-Lane</code> (allowed here because <code>allow_force_lane</code> is on in the demo config). Status, normalized JSON and error shape must match.</p>
+ <p class="mut">Every case is sent over HTTP to the proxy once per lane with <code>X-Laneshift-Force-Lane</code> (allowed here because <code>allow_force_lane</code> is on in the demo config). Status, normalized JSON and error shape must match. A lane the proxy failed over to PHP (<code>X-Laneshift-Failover</code>) fails its cell.</p>
  <button id="run">Run <code>laneshift:contracts:test</code></button> <span id="rs" class="mut"></span>
  <div style="overflow-x:auto"><table id="matrix" class="mx"></table></div>
  <div id="why"></div>

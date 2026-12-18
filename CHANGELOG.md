@@ -15,8 +15,13 @@
 - A forced lane (`X-Laneshift-Force-Lane`) on a route that matched, failing over to PHP, no longer panics the
   proxy.
 
+- `laneshift:contracts:test` marks a cell as failed when the proxy failed that forced lane over to PHP
+  (`X-Laneshift-Failover`). Before, PHP's answer was compared as the lane's own and could pass.
+
 ### Added
 
+- Docs: a test snippet for asserting a forced-lane failover, and the error count, on the Shadow, Contracts, Console and
+  Limits pages and in the proxy README.
 - Tests that a failover (fallback lane or forced lane) answers with `X-Laneshift-Lane: php` and
   `X-Laneshift-Failover: <failed lane>` and raises the failed lane's error count. The docs describe both.
 

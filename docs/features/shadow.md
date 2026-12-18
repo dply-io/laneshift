@@ -328,6 +328,28 @@ The override above is global: it moves everybody. To let one visitor try a lane 
 
 A request carrying that cookie with a configured lane name uses it as its own fallback (cookie, then Redis, then config). Routes that name a lane, pins and canaries still win. Only opt in when every unmatched route is safe to serve from any lane: a visitor can set any cookie they like.
 
+##### Failover in tests and in the numbers
+
+A request that forces its lane (`X-Laneshift-Force-Lane`, local development only, see [Contracts](/features/contracts#contracts-test)) still fails over to PHP when that lane fails with 5xx or cannot be reached, as long as `fallback_failover` is `php` and the method is GET or HEAD. The response is PHP's page, so look for the header to tell it from the lane's own answer:
+
+```php
+$r = Http::withHeaders(['X-Laneshift-Force-Lane' => 'rust'])->get('http://127.0.0.1:8080/widgets');
+
+expect($r->header('X-Laneshift-Lane'))->toBe('php')         // who answered
+    ->and($r->header('X-Laneshift-Failover'))->toBe('rust') // the lane that failed
+    ->and($r->header('X-Laneshift-Forced'))->toBe('rust');  // what the request asked for
+```
+
+The visitor gets a page, but the failed lane is **charged with an error**. After one failed-over request:
+
+```text
+$ php artisan laneshift:top --once
+| lane | rps | p50 | p95 | p99 | errors | inflight |
+| rust | 0.0 | 1.9 ms | 1.9 ms | 1.9 ms | 1 | 0 |
+```
+
+`errors` for `rust` in `GET /__laneshift/stats`, the console card and `laneshift:top` goes up by one for each failover, and the lane's `requests` count includes it. Older releases counted PHP's 200 against the lane, so a lane that only ever failed over showed zero errors.
+
 A page cannot read its own response headers, so the proxy also mirrors them into `Server-Timing` (`lane;desc="rust"`, plus `pin;desc="…"` and `failover;desc="…"`). Add `'pinned' => 'why'` to a `lane: php` route and the reason comes back as `X-Laneshift-Pinned`.
 
 #### What the proxy does

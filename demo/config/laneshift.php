@@ -51,7 +51,7 @@ return [
 
     // Every request no route above matches goes to this lane. Pages the shop table (config/shop-flow.json) does not name stay on PHP.
     'fallback_lane' => env('LANESHIFT_FALLBACK_LANE', 'php'),
-    'fallback_failover' => 'php', // GET/HEAD that the fallback lane fails are retried once on PHP
+    'fallback_failover' => 'php', // GET/HEAD that the fallback (or a forced) lane fails are retried once on PHP: X-Laneshift-Failover names the lane, and it counts as an error for it
 
     // Contracts (§31B): PHP serves the #[Handles] classes of app/Contracts like any other lane; contracts/ is committed.
     'contracts' => [
