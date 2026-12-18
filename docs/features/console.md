@@ -104,7 +104,7 @@ A simulated console: lane speed, route hits, canary and cache.
 
 :::: details How it matches Laravel
 
-The proxy serves `GET /__laneshift/console` (HTML), `GET /__laneshift/stats` (JSON: per lane `rps, p50, p95, p99, errors, inflight`; per route `lane, hits, canary, cache hit rate, shadow diff rate`; uptime) and `GET /__laneshift/stream` (SSE, one snapshot a second). Access is `Authorization: Bearer <token>` when `console.token` is set; without one it is closed, unless `--console-local` lets local requests in. `GET /__laneshift/fallback` follows the same rules.
+The proxy serves `GET /__laneshift/console` (HTML), `GET /__laneshift/stats` (JSON: per lane `rps, p50, p95, p99, errors, inflight`, where `errors` counts 5xx answers and requests that [failed over to PHP](/features/shadow#how-the-fallback-lane-works); per route `lane, hits, canary, cache hit rate, shadow diff rate`; uptime) and `GET /__laneshift/stream` (SSE, one snapshot a second). Access is `Authorization: Bearer <token>` when `console.token` is set; without one it is closed, unless `--console-local` lets local requests in. `GET /__laneshift/fallback` follows the same rules.
 
 `/stats` looks like this (one lane shown; `routes` and `events` are trimmed to empty lists, times are milliseconds):
 

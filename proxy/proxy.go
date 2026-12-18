@@ -177,7 +177,8 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Method: r.Method, Path: r.URL.Path, Query: redactQuery(r.URL.RawQuery), Lane: laneName, Route: route.Pattern,
 		Remote: clientIP(r), UserAgent: r.UserAgent(), Kind: "http"}
 	done, proxied := func(int, time.Duration, bool) {}, false
-	defer func() { // deferred so aborted streams (ErrAbortHandler panics) are logged too
+	failedStatus := 0 // status the lane answered before a failover to PHP (0: it did not answer)
+	defer func() {    // deferred so aborted streams (ErrAbortHandler panics) are logged too
 		ent.TS = nowStamp(start)
 		if ent.Status == 0 {
 			ent.Status = rec.status
@@ -185,7 +186,13 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if matched {
 			p.metrics.hit(route.Key, canary, route.Canary != nil)
 		}
-		done(ent.Status, time.Since(start), ent.Kind == "http")
+		laneStatus := ent.Status
+		if ent.Failover != "" { // PHP answered, but the lane that failed owns the error: its 5xx (or 502 when it was unreachable)
+			if laneStatus = failedStatus; laneStatus < 500 {
+				laneStatus = http.StatusBadGateway
+			}
+		}
+		done(laneStatus, time.Since(start), ent.Kind == "http")
 		// a client abort is not the lane's error; a stream the client closed after a good status still counts
 		if ct != nil && proxied && (r.Context().Err() == nil || ent.Status < 500) {
 			if why := ct.record(canary, ent.Status, route.Canary.Rollback); why != "" {
@@ -296,6 +303,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		BufferPool: copyBuffers,
 		ModifyResponse: func(resp *http.Response) error {
 			if failable && resp.StatusCode >= 500 {
+				failedStatus = resp.StatusCode
 				return errFailover
 			}
 			// the proxy already set these on the client response; a lane that echoes them would make a second value

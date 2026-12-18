@@ -49,7 +49,7 @@ async function send() {
     if (!h) { lfail.value = (st.value.why || 'no answer').replace(/^request failed: /, ''); break }
     const failed = h.headers['x-laneshift-failover']
     const lane = (h.status < 400 && lanes.value.includes(h.lane) ? h.lane : 'x') as Lane | 'x'
-    if (failed) failovers.value++
+    if (failed) { failovers.value++; errors.value++ } // a failover is still an error for the lane that failed
     if (lane === 'x') errors.value++; else served.value[lane] = (served.value[lane] ?? 0) + 1
     n.value++
     log.value = [{ i: n.value, req: { ...req, path }, lane, note: failed ? `${failed} answered 5xx: retried once on php` : req.pinned ? 'pinned: lane php' : `HTTP ${h.status}` }, ...log.value].slice(0, 9)
@@ -66,7 +66,7 @@ function step() {
   let note = req.pinned ? 'pinned: lane php' : lane === 'php' ? 'fallback is php' : 'no route matched: fallback'
   if (!req.pinned && lane !== 'php' && down.value) {
     const idempotent = req.method === 'GET' || req.method === 'HEAD'
-    if (failover.value && idempotent) { lane = 'php'; failovers.value++; note = `${fallback.value} answered 5xx: retried once on php` }
+    if (failover.value && idempotent) { lane = 'php'; failovers.value++; errors.value++; note = `${fallback.value} answered 5xx: retried once on php (counts as an error for ${fallback.value})` }
     else { lane = 'x'; errors.value++; note = idempotent ? `${fallback.value} answered 5xx (fallback_failover off)` : `${fallback.value} 5xx: ${req.method} is never retried` }
   }
   if (lane !== 'x') served.value[lane] = (served.value[lane] ?? 0) + 1

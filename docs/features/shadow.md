@@ -332,7 +332,8 @@ A page cannot read its own response headers, so the proxy also mirrors them into
 
 #### What the proxy does
 
-- `X-Laneshift-Lane` is the lane that **really answered**, also after a failover (`php`, plus `X-Laneshift-Failover: rust`). The access log records the same.
+- `X-Laneshift-Lane` is the lane that **really answered**, also after a failover (`php`, plus `X-Laneshift-Failover: rust`, which names the lane that failed). The access log records the same. A request that forces a lane (`X-Laneshift-Force-Lane`, local development only) fails over the same way and still carries `X-Laneshift-Forced`.
+- A failover is **still an error for the lane that failed**: the visitor gets PHP's page, but that lane's `errors` count in `GET /__laneshift/stats`, the console and `laneshift:top` goes up by one (and its `requests` by one). Canary rollback and ramp read the canary's own counters, and only matched routes are canaried and never fail over, so they are unaffected.
 - [Shadow requests](#shadow-requests) are unchanged: only `shadow: true` routes shadow, and the replay always goes to PHP.
 - `laneshift-proxy` refuses to start when the effective fallback lane is not healthy (it retries for about five seconds), unless you pass `--force`. A config reload that names an unreachable fallback lane is rejected and the old config stays.
 - `GET /__laneshift/fallback` needs the same access as the [console](/features/console#access-rules-in-detail). It shows `{lane, source, cookie, origin, lanes, configured, failover, failovers, served}`. The failover count is the real number of retries since the proxy started.

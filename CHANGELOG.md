@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+### Behaviour change
+
+- A request that failed over to PHP (`fallback_failover: php`) now counts as an error for the lane that failed. Before,
+  the failed lane's stats recorded PHP's 200 and the failure was visible only in the failover count. Now `errors` in
+  `GET /__laneshift/stats`, the console (including its red error flag) and `laneshift:top` go up for that lane, so an
+  alert on lane errors will fire for a lane that only fails over. The visitor still gets the page. Canary rollback and
+  ramp are unchanged: they read the canary's own counters and failover never applies to a canaried route.
+
+### Fixed
+
+- A forced lane (`X-Laneshift-Force-Lane`) on a route that matched, failing over to PHP, no longer panics the
+  proxy.
+
+### Added
+
+- Tests that a failover (fallback lane or forced lane) answers with `X-Laneshift-Lane: php` and
+  `X-Laneshift-Failover: <failed lane>` and raises the failed lane's error count. The docs describe both.
+
 ### Docs
 
 - Benchmarks: the `ping` route re-measured on v0.6.0 (median of 3 runs, load average 23 to 43 on 10 CPUs, so still
