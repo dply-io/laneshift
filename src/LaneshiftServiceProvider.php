@@ -52,7 +52,7 @@ class LaneshiftServiceProvider extends ServiceProvider
         }
         $this->publishes([__DIR__.'/../config/laneshift.php' => config_path('laneshift.php')], 'laneshift-config');
         $this->commands([
-            InstallCommand::class, ExportConfigCommand::class, DevCommand::class, ModelsCommand::class,
+            InstallCommand::class, \Laneshift\Commands\AddCommand::class, ExportConfigCommand::class, DevCommand::class, ModelsCommand::class,
             DoctorCommand::class, ProxyCommand::class, ShadowReportCommand::class,
             MakeLaneCommand::class, SuggestCommand::class, FlagsCommand::class, ComposeCommand::class,
             CanaryCommand::class, CacheForgetCommand::class, TopCommand::class, RoutesCommand::class, MiddlewareCommand::class, ContractsGenerateCommand::class, ContractsDiffCommand::class, ContractsTestCommand::class, \Laneshift\Commands\FallbackCommand::class,

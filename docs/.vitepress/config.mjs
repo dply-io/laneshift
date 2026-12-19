@@ -82,7 +82,7 @@ export default defineConfig({
     search: { provider: 'local' },
     sidebar: [
       { text: 'Start', collapsed: true, items: [
-        page('Introduction', '/'), page('Quick start', '/quick-start'), page('Playground', '/playground'),
+        page('Introduction', '/'), page('Quick start', '/quick-start'), page('Set up a feature', '/features/add'), page('Playground', '/playground'),
         { text: 'Send work', link: '/send-work', items: [
           page('Jobs, events, cache', '/send-jobs'), page('Lane files', '/send-lane-files'),
         ]},

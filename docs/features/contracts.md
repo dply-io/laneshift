@@ -8,6 +8,15 @@ Describe once, in PHP, what an endpoint takes and returns. laneshift writes the 
 - **Start with:** write [the description](#the-description), then `php artisan laneshift:contracts:generate`.
 :::
 
+## Set it up in 5 minutes
+
+The description is yours to write, so `laneshift:add` generates nothing for it. It prints the steps and changes no file.
+
+1. Preview: `php artisan laneshift:add contracts --dry-run`. It prints `Nothing is generated for this feature: the steps below are all it needs.` and the step: write a `#[Contract]` class, then run `php artisan laneshift:contracts:generate`.
+2. Write the class (see [the description](#the-description)) and generate.
+3. Check it: `php artisan laneshift:contracts:test`; [Check it works](#check-it-works) shows the table it prints.
+4. Undo: there is nothing to undo; delete the class and the generated files.
+
 ## Do this
 
 Write the description (see [a full description](#the-description)), run `php artisan laneshift:contracts:generate`, then fill in the handler:

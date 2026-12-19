@@ -11,6 +11,15 @@ You need Rust 1.99 (what `laravel-rust` 0.4 needs) or Go 1.27. A complete lane y
 On their own, these frameworks cannot read a PHP session. One request to such a lane replaces the session cookie and
 logs the user out of PHP.
 
+## Set it up in 5 minutes
+
+The adapter is code in the lane, so `laneshift:add` generates nothing for it. It prints the step and changes no file.
+
+1. Preview: `php artisan laneshift:add laravel-frameworks --dry-run`. It prints `Nothing is generated for this feature: the steps below are all it needs.` and the one step: follow [Set up](#set-up) below.
+2. Do that, then run the complete lane from [Run the example](#run-the-example).
+3. Check it: [Run the example](#run-the-example) shows the answers to expect, and `php artisan laneshift:doctor` checks the session settings.
+4. Undo: there is nothing to undo; remove the adapter from the lane.
+
 ## Set up
 
 1. Give the lane PHP's `APP_KEY`, `SESSION_DRIVER` and `SESSION_COOKIE`, its public `APP_URL`, and

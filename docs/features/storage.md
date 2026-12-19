@@ -8,6 +8,15 @@ A Rust or Go lane can use the same files as Laravel and send the same live event
 - **Start with:** `php artisan laneshift:export-config`
 :::
 
+## Set it up in 5 minutes
+
+The disks are the ones in your own `config/filesystems.php`, so `laneshift:add` generates nothing for it. It prints the steps and changes no file.
+
+1. Preview: `php artisan laneshift:add storage --dry-run`. It prints `Nothing is generated for this feature: the steps below are all it needs.` and the one step: `php artisan laneshift:export-config` (the lanes read your disks from the file it writes).
+2. Run it: `php artisan laneshift:export-config` prints `Wrote .../storage/laneshift/config.json`, with a `disks` section holding your `local`, `public` and any other disk.
+3. Check it: [Check it works](#check-it-works) has what a lane's upload and signed link do.
+4. Undo: there is nothing to undo; delete `storage/laneshift/config.json` if you want it gone.
+
 ## Do this
 
 First, a disk for the files. Laravel's default `local` and `public` disks work as they are. This page uses one named `uploads`, which you add to `config/filesystems.php`:

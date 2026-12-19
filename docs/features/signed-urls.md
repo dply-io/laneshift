@@ -10,6 +10,15 @@ All lanes use the same `APP_KEY` (see [Before you start](/quick-start#before-you
 - **Start with:** `URL::temporarySignedRoute(...)`, see [Signed links](#signed-links).
 :::
 
+## Set it up in 5 minutes
+
+This is code plus a shared `APP_KEY`, so `laneshift:add` generates nothing for it. It prints the steps and changes no file.
+
+1. Preview: `php artisan laneshift:add signed-urls --dry-run`. It prints `Nothing is generated for this feature: the steps below are all it needs.`, then two steps: give every lane the same `APP_KEY`, and copy the lane code from the Rust or Go tab below.
+2. Do those two steps.
+3. Check it: [Check it works](#check-it-works) has what a valid and a changed link answer.
+4. Undo: there is nothing to undo; remove the lane code you added.
+
 ## Do this
 
 ### Signed links

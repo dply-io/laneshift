@@ -8,6 +8,15 @@ Run PHP, your lanes, Redis and the proxy together in Docker, for development.
 - **Start with:** `php artisan laneshift:compose`
 :::
 
+## Set it up in 5 minutes
+
+`laneshift:compose` is already the one command, so `laneshift:add` only prints it. It changes no file.
+
+1. Preview: `php artisan laneshift:add compose --dry-run`. It prints `Nothing is generated for this feature: the steps below are all it needs.` and `php artisan laneshift:compose`.
+2. Run `php artisan laneshift:compose` (or `php artisan laneshift:compose --stdout` to print the files instead of writing them).
+3. Check it: `php artisan laneshift:compose --stdout` prints the files; it starts with `# --- docker/php.Dockerfile` and `FROM php:8.4-cli`. Docker itself checks the written file with `docker compose -f docker-compose.laneshift.yml config -q` (not run here).
+4. Undo: delete `docker-compose.laneshift.yml` and the `docker/` files it wrote.
+
 ## Do this
 
 ::: code-group

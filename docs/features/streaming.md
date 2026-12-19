@@ -8,6 +8,29 @@ Live updates (server-sent events) and WebSockets pass through the proxy. Use it 
 - **Start with:** route the path to a lane, for example `['path' => '/events*', 'lane' => 'rust']`.
 :::
 
+## Set it up in 5 minutes
+
+You need the starter lanes (`php artisan laneshift:install`).
+
+1. Preview, which writes nothing: `php artisan laneshift:add streaming --dry-run`
+2. Apply it: `php artisan laneshift:add streaming`. It adds one rule to `routes` in `config/laneshift.php` and runs `laneshift:export-config`:
+
+   ```text
+   ['path' => '/lane-demo/streaming/*', 'lane' => 'rust']
+   ```
+
+   Use `--route=/events*` for your real path. It generates no lane code: the streaming handler is in the Rust and Go tabs below.
+3. Check it: `php artisan laneshift:routes` prints
+
+   ```text
+   +---+------------------------+---------+------+---------+--------+
+   | # | path                   | methods | lane | options | source |
+   +---+------------------------+---------+------+---------+--------+
+   | 1 | /lane-demo/streaming/* | *       | rust |         | config |
+   +---+------------------------+---------+------+---------+--------+
+   ```
+4. Undo: delete that line from `routes` and run `php artisan laneshift:export-config`.
+
 ## Do this
 
 Route the path like any other:

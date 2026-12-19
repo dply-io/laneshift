@@ -8,6 +8,29 @@ Your API clients keep their Sanctum tokens when you move a route to Rust or Go.
 - **Start with:** add the route to `'routes'`, then `php artisan laneshift:export-config`.
 :::
 
+## Set it up in 5 minutes
+
+You need the starter lanes (`php artisan laneshift:install`) and Sanctum in Laravel (`php artisan install:api`, then the `HasApiTokens` trait on `User`).
+
+1. Preview, which writes nothing: `php artisan laneshift:add sanctum --dry-run`
+2. Apply it: `php artisan laneshift:add sanctum`. It adds one rule to `routes` in `config/laneshift.php` and runs `laneshift:export-config`:
+
+   ```text
+   ['path' => '/lane-demo/sanctum/*', 'lane' => 'rust']
+   ```
+
+   Use `--route=/api/v2/*` for your real API path. It generates no lane code: the token check is in the Rust and Go tabs below.
+3. Check it: `php artisan laneshift:routes` prints
+
+   ```text
+   +---+----------------------+---------+------+---------+--------+
+   | # | path                 | methods | lane | options | source |
+   +---+----------------------+---------+------+---------+--------+
+   | 1 | /lane-demo/sanctum/* | *       | rust |         | config |
+   +---+----------------------+---------+------+---------+--------+
+   ```
+4. Undo: delete that line from `routes` and run `php artisan laneshift:export-config`.
+
 ## Do this
 
 First: [Before you start](/quick-start#before-you-start). The lanes read tokens straight from the `personal_access_tokens` table, so they need `DATABASE_URL` (Rust) or an open database handle (Go).
