@@ -17,8 +17,23 @@ import (
 type Canary struct {
 	Percent  int       `json:"percent"`
 	Lane     string    `json:"lane"`
-	Sticky   string    `json:"sticky"` // session (default) | ip | none
+	Sticky   string    `json:"sticky"` // session (default) | ip | none | header:<Name> | cookie:<name>
 	Rollback *Rollback `json:"rollback"`
+
+	by, byName string // set by validate: "header" or "cookie", and its name
+}
+
+// httpToken is the RFC 9110 token set: what a header or cookie name may be made of.
+func httpToken(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, c := range []byte(s) {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.IndexByte("!#$%&'*+-.^_`|~", c) >= 0) {
+			return false
+		}
+	}
+	return true
 }
 
 // Rollback thresholds. Rates are fractions (0.05 = 5%). A criterion that is absent is not enforced.
@@ -61,7 +76,11 @@ func (c *Canary) validate(lanes map[string]*url.URL, stable string) error {
 		c.Sticky = "session"
 	case "session", "ip", "none":
 	default:
-		return fmt.Errorf(`sticky %q must be "session", "ip" or "none"`, c.Sticky)
+		kind, name, ok := strings.Cut(c.Sticky, ":")
+		if !ok || (kind != "header" && kind != "cookie") || !httpToken(name) {
+			return fmt.Errorf(`sticky %q must be "session", "ip", "none", "header:<Name>" or "cookie:<name>"`, c.Sticky)
+		}
+		c.by, c.byName = kind, name
 	}
 	if r := c.Rollback; r != nil {
 		for name, v := range map[string]*float64{"max_error_rate": r.MaxErrorRate, "max_diff_rate": r.MaxDiffRate} {
@@ -77,7 +96,20 @@ func (c *Canary) validate(lanes map[string]*url.URL, stable string) error {
 func canaryBucket(key string) int { return int(crc32.ChecksumIEEE([]byte(key)) % 100) }
 
 // stickyKey returns the value that pins a client to a side, "" when there is none.
-func stickyKey(r *http.Request, mode string) string {
+func stickyKey(r *http.Request, c *Canary) string {
+	mode := c.Sticky
+	switch c.by {
+	case "header":
+		if v := strings.TrimSpace(r.Header.Get(c.byName)); v != "" {
+			return v
+		}
+		mode = "session" // no value on this request: behave as the default
+	case "cookie":
+		if ck, err := r.Cookie(c.byName); err == nil && ck.Value != "" {
+			return ck.Value
+		}
+		mode = "session"
+	}
 	switch mode {
 	case "session":
 		if c, err := r.Cookie("laravel_session"); err == nil && c.Value != "" {
@@ -393,7 +425,7 @@ func (p *Proxy) pickCanary(cfg *Config, rt Route, r *http.Request) (lane string,
 	case rt.Canary.Sticky == "none":
 		in = p.Rand()*100 < float64(pct)
 	default:
-		in = canaryBucket(stickyKey(r, rt.Canary.Sticky)) < pct
+		in = canaryBucket(stickyKey(r, rt.Canary)) < pct
 	}
 	if in {
 		return rt.Canary.Lane, true, ct

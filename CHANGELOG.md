@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- Canary `sticky` accepts `header:<Name>` and `cookie:<name>` (for example `header:X-Tenant-Id`): the lane is chosen by
+  `crc32(value) % 100`, so `percent` is a share of tenants rather than sessions. A missing or empty value falls back to
+  `session`. Bad values are refused by route-map validation and by the proxy at load. `laneshift:canary list` shows the
+  sticky mode. A `user` mode was left out: the session cookie is encrypted, so the proxy cannot read the user id.
+
 ### Behaviour change
 
 - A request that failed over to PHP (`fallback_failover: php`) now counts as an error for the lane that failed. Before,

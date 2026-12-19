@@ -13,7 +13,7 @@ func TestSessionCookieNames(t *testing.T) {
 		if got := isSessionCookie(name) || strings.HasPrefix(name, "remember_"); got != want {
 			t.Errorf("%s: hasSessionCookie = %v, want %v", name, got, want)
 		}
-		if name != "remember_web_x" && want && stickyKey(r, "session") != "v" {
+		if name != "remember_web_x" && want && stickyKey(r, &Canary{Sticky: "session"}) != "v" {
 			t.Errorf("%s: canary does not stick to it", name)
 		}
 	}

@@ -53,10 +53,10 @@ class CanaryCommand extends Command
         $rows = [];
         foreach ($canary->routes() as $r) {
             $s = $canary->state($r);
-            $rows[] = [$r['path'], $r['lane'].' -> '.$r['canary']['lane'], $r['canary']['percent'].'%', $s['percent'] === null ? '-' : $s['percent'].'%',
+            $rows[] = [$r['path'], $r['lane'].' -> '.$r['canary']['lane'], $r['canary']['percent'].'%', $r['canary']['sticky'] ?? 'session', $s['percent'] === null ? '-' : $s['percent'].'%',
                 $s['rolled_back_at'] ? 'rolled back '.date('H:i:s', $s['rolled_back_at']).' ('.$s['reason'].')' : 'active', substr(Canary::routeKey($r), 0, 8)];
         }
-        $rows ? $this->table(['route', 'lanes', 'config', 'live', 'state', 'key'], $rows) : $this->line('No route has a canary option.');
+        $rows ? $this->table(['route', 'lanes', 'config', 'sticky', 'live', 'state', 'key'], $rows) : $this->line('No route has a canary option.');
 
         return self::SUCCESS;
     }

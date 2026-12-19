@@ -62,7 +62,7 @@ return [
 
         // send 10% to Go, set it back to 0% if Go starts failing
         ['path' => '/reports/*', 'lane' => 'php', 'canary' => [
-            'percent' => 10, 'lane' => 'go', 'sticky' => 'ip',
+            'percent' => 10, 'lane' => 'go', 'sticky' => 'ip', // or 'header:X-Tenant-Id' / 'cookie:tenant' to move whole tenants
             'rollback' => ['max_error_rate' => 0.05, 'min_requests' => 50, 'window_seconds' => 60],
         ]],
 

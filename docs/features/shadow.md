@@ -72,7 +72,7 @@ mux.HandleFunc("GET /reports/products", func(w http.ResponseWriter, r *http.Requ
 ['path' => '/exports/*', 'lane' => 'php', 'methods' => ['GET'], 'canary' => [
     'percent' => 10,                 // 10% of requests go to the canary lane
     'lane' => 'go',                  // the lane being tried; `lane` above is the stable side
-    'sticky' => 'session',           // session | ip | none
+    'sticky' => 'session',           // session | ip | none | header:<Name> | cookie:<name>
     'rollback' => ['max_error_rate' => 0.05, 'min_requests' => 50, 'window_seconds' => 60],
 ]],
 
@@ -256,7 +256,7 @@ The user never sees the shadow response. Because only safe methods are replayed,
 
 ### How the canary works
 
-A request is in the canary when `crc32(<sticky key>) % 100 < percent` (`session` = the raw `laravel_session` cookie, `ip` = client IP). Either side of the route may be `php`; the other is `rust` or `go`. The response carries `X-Laneshift-Canary: canary|stable`.
+A request is in the canary when `crc32(<sticky key>) % 100 < percent` (`session` = the raw `laravel_session` cookie, `ip` = client IP, `header:<Name>` / `cookie:<name>` = that request value, see [Sticky by tenant](#sticky-by-tenant-or-any-request-value)). Either side of the route may be `php`; the other is `rust` or `go`. The response carries `X-Laneshift-Canary: canary|stable`.
 
 `php artisan laneshift:export-config` validates the options and writes them to `config.json`. The live percentage is a Redis hash `<cache_prefix>laneshift:canary:<md5("METHODS|path")>` (fields `percent`, `rolled_back_at`, `reason`, `updated_at`). The proxy reads it at most every 2 s and it wins over config. If the 5xx rate (or shadow diff rate) passes `max_*` after `min_requests` within `window_seconds`, the proxy writes `percent=0`, `rolled_back_at` and `reason`.
 
@@ -282,10 +282,48 @@ $canary->state($route);   // ['percent' => 25, 'rolled_back_at' => null, 'reason
 
 Both sides must answer the route's path, since the canary lane receives the original request unchanged. Demo: `/demo/canary`.
 
+#### Sticky by tenant (or any request value)
+
+Move 15% of **tenants** to Go: every request that carries the same `X-Tenant-Id` gets the same lane, whatever session or IP it comes from.
+
+```php
+// config/laneshift.php
+['path' => '/reports/*', 'lane' => 'php', 'methods' => ['GET'], 'canary' => [
+    'percent' => 15, 'lane' => 'go', 'sticky' => 'header:X-Tenant-Id',   // or 'cookie:tenant'
+]],
+```
+
+<!-- not-checked: needs a running proxy on :8080 with this route exported -->
+```js
+// node 20+, with percent 15: the same tenant never flips lane
+for (const tenant of ['acme', 'globex', 'acme']) {
+  const r = await fetch('http://127.0.0.1:8080/reports/summary', { headers: { 'X-Tenant-Id': tenant } })
+  console.log(tenant, r.headers.get('x-laneshift-lane'), r.headers.get('x-laneshift-canary'))
+}
+// acme go canary      (crc32('acme') % 100 = 14, below 15)
+// globex php stable   (crc32('globex') % 100 = 18)
+// acme go canary
+```
+
+The lane for a value is `crc32(value) % 100 < percent`, so you can predict it in a test:
+
+```php
+it('keeps a tenant on one lane', function () {
+    $inCanary = fn (string $tenant, int $percent) => crc32($tenant) % 100 < $percent;
+
+    expect($inCanary('acme', 10))->toBe($inCanary('acme', 10));  // always the same answer
+    // roughly 10% of 1000 tenants are in the canary
+    $n = count(array_filter(range(1, 1000), fn ($i) => $inCanary("tenant-$i", 10)));
+    expect($n)->toBeBetween(60, 140);
+});
+```
+
 #### How the proxy decides
 
 - **Route key.** `md5("METHODS|path")`: the route's methods upper-case, sorted, joined with `,`, then `|` and the path pattern as written in config (`GET,POST|/products*`). A route without `methods` has an empty method part (`|/products*`), so give canary routes explicit `methods` and every tool computes the same key.
 - **Sticky `session`** uses the raw `laravel_session` cookie, then any `*_session` or `*-session` cookie, then the client IP. `none` picks at random per request.
+- **Sticky `header:<Name>` / `cookie:<name>`** buckets by that request value (header lookup is case-insensitive, cookie names are exact), so `percent` is a share of tenants, not of sessions. A missing or empty value falls back to `session`. Both names must be valid HTTP tokens; anything else is refused by `laneshift:export-config` and by the proxy at load. `user` (the authenticated user id) is not offered: Laravel encrypts the session cookie with `APP_KEY` and keeps the user id in the session store, so the proxy cannot read it without PHP's help. Send the id yourself in a header or a plain cookie.
+- **Forced lane and rollback** do not look at the sticky key: `X-Laneshift-Force-Lane` bypasses the canary, and rollback counts the canary lane's answers whichever key picked them.
 - **Rollback.** Rates are fractions (`0.05` = 5%). Only requests the canary lane answered count; the defaults are `min_requests: 20` and `window_seconds: 60`. A rollback writes `percent=0`, `rolled_back_at`, `reason` and `updated_at`, logs an event (shown in the console) and holds even while an older Redis read is still in flight. To re-arm, write a new percent and delete `rolled_back_at` and `reason` (what `laneshift:canary set` does).
 - Redis unreachable: the proxy keeps the last state it knew and never blocks a request on it.
 

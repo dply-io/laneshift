@@ -72,6 +72,10 @@ func TestCanaryConfigValidation(t *testing.T) {
 		`{"percent":10,"lane":"nope"}`:                                 "unknown lane",
 		`{"percent":10,"lane":"php"}`:                                  "own lane",
 		`{"percent":10,"lane":"rust","sticky":"cookie"}`:               "sticky",
+		`{"percent":10,"lane":"rust","sticky":"header:"}`:              "header:<Name>",
+		`{"percent":10,"lane":"rust","sticky":"header:X Tenant"}`:      "header:<Name>",
+		`{"percent":10,"lane":"rust","sticky":"cookie:a;b"}`:           "cookie:<name>",
+		`{"percent":10,"lane":"rust","sticky":"user"}`:                 "sticky",
 		`{"percent":10,"lane":"rust","rollback":{"max_error_rate":5}}`: "fraction",
 	}
 	for c, want := range bad {
@@ -173,6 +177,63 @@ func TestCanaryStickyIP(t *testing.T) {
 		env := canaryFixture(t, fmt.Sprintf(`{"percent":%d,"lane":"rust","sticky":"ip"}`, pct), "", false, nil)
 		if l, _ := laneOf(t, env); l != want {
 			t.Errorf("percent %d: %s, want %s", pct, l, want)
+		}
+	}
+}
+
+// sticky "header:X-Tenant-Id" / "cookie:tenant": the value picks the lane, so percent is a share of tenants.
+func TestCanaryStickyByRequestValue(t *testing.T) {
+	for _, tc := range []struct{ sticky, by string }{{"header:X-Tenant-Id", "header"}, {"cookie:tenant", "cookie"}} {
+		env := canaryFixture(t, fmt.Sprintf(`{"percent":30,"lane":"rust","sticky":%q}`, tc.sticky), "", false, nil)
+		req := func(v string) []string {
+			if tc.by == "header" {
+				return []string{"X-Tenant-Id", v}
+			}
+			return []string{"Cookie", "laravel_session=other; tenant=" + v}
+		}
+		canaryTenants := 0
+		const n = 1000
+		for i := 0; i < n; i++ {
+			v := fmt.Sprintf("tenant-%d", i)
+			first, _ := laneOf(t, env, req(v)...)
+			if i < 50 { // same value, same lane, every time
+				for j := 0; j < 3; j++ {
+					if again, _ := laneOf(t, env, req(v)...); again != first {
+						t.Fatalf("%s %s flipped %s -> %s", tc.sticky, v, first, again)
+					}
+				}
+			}
+			if want := canaryBucket(v) < 30; (first == "rust") != want {
+				t.Fatalf("%s %s: lane %s, bucket %d", tc.sticky, v, first, canaryBucket(v))
+			}
+			if first == "rust" {
+				canaryTenants++
+			}
+		}
+		if canaryTenants < 240 || canaryTenants > 360 {
+			t.Errorf("%s: %d of %d tenants in the canary, want about 30%%", tc.sticky, canaryTenants, n)
+		}
+	}
+}
+
+// Without the header or cookie the route behaves as sticky "session".
+func TestCanaryStickyByValueFallsBackToSession(t *testing.T) {
+	for _, sticky := range []string{"header:X-Tenant-Id", "cookie:tenant"} {
+		env := canaryFixture(t, fmt.Sprintf(`{"percent":50,"lane":"rust","sticky":%q}`, sticky), "", false, nil)
+		ref := canaryFixture(t, `{"percent":50,"lane":"rust","sticky":"session"}`, "", false, nil)
+		for i := 0; i < 40; i++ {
+			c := fmt.Sprintf("laravel_session=s%d", i)
+			a, _ := laneOf(t, env, "Cookie", c)
+			b, _ := laneOf(t, ref, "Cookie", c)
+			if a != b {
+				t.Fatalf("%s: session %d went %s, plain session sticky says %s", sticky, i, a, b)
+			}
+		}
+		// an empty value counts as missing
+		a, _ := laneOf(t, env, "X-Tenant-Id", "", "Cookie", "laravel_session=s1; tenant=")
+		b, _ := laneOf(t, ref, "Cookie", "laravel_session=s1")
+		if a != b {
+			t.Errorf("%s: empty value did not fall back", sticky)
 		}
 	}
 }
