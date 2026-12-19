@@ -1,1 +1,1 @@
-{ "title": "Fallback lane", "feature": "Fallback lane", "link": "/features/shadow#try-it", "blurb": "Choose which lane answers everything no route claims; watch the split, the pages that always stay on php, and the retry when a lane fails." }
+{ "title": "Fallback lane", "feature": "Fallback lane", "link": "/features/shadow#try-it", "blurb": "Choose which lane answers everything no route claims; watch the split, the pages that always stay on php, and the retry when a lane fails (the visitor gets php's page, the failed lane counts an error)." }

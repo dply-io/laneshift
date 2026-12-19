@@ -171,6 +171,19 @@ it('fails the matrix when the proxy ignores the forced-lane header', function ()
     expect($m['rows'][0]['cells']['php']['reason'])->toContain('did not honour');
 });
 
+it('fails a cell when the proxy failed the forced lane over to PHP', function () {
+    Http::fake(function ($req) {
+        $lane = $req->header('X-Laneshift-Force-Lane')[0];
+        $h = ['X-Laneshift-Forced' => $lane] + ($lane === 'rust' ? ['X-Laneshift-Failover' => 'rust', 'X-Laneshift-Lane' => 'php'] : []);
+
+        return Http::response(['id' => 1], 200, $h);
+    });
+    $m = Tester::run(model(), 'http://proxy.test', ['php', 'rust'], null, 'shop.widget.find');
+    expect($m['rows'][0]['cells']['php']['ok'])->toBeTrue()
+        ->and($m['rows'][0]['cells']['rust']['ok'])->toBeFalse()
+        ->and($m['rows'][0]['cells']['rust']['reason'])->toContain('failed and PHP answered');
+});
+
 it('exports allow_force_lane only when enabled', function () {
     expect(RouteMap::fromConfig()->export())->not->toHaveKey('allow_force_lane');
     config()->set('laneshift.allow_force_lane', true);

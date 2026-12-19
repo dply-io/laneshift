@@ -53,9 +53,9 @@ final class Tester
             $body = json_decode($r->body(), true, 512, JSON_PRESERVE_ZERO_FRACTION);
 
             return ['status' => $r->status(), 'body' => Normalize::body($body ?? $r->body(), $case['ignore'] ?? []), 'ms' => (int) round((microtime(true) - $t0) * 1000),
-                'forced' => $r->header('X-Laneshift-Forced') ?: null, 'error' => null, 'json' => $body !== null];
+                'forced' => $r->header('X-Laneshift-Forced') ?: null, 'failover' => $r->header('X-Laneshift-Failover') ?: null, 'error' => null, 'json' => $body !== null];
         } catch (Throwable $e) {
-            return ['status' => 0, 'body' => null, 'ms' => (int) round((microtime(true) - $t0) * 1000), 'forced' => null, 'error' => $e->getMessage(), 'json' => false];
+            return ['status' => 0, 'body' => null, 'ms' => (int) round((microtime(true) - $t0) * 1000), 'forced' => null, 'failover' => null, 'error' => $e->getMessage(), 'json' => false];
         }
     }
 
@@ -71,6 +71,8 @@ final class Tester
                 $why = 'request failed: '.$r['error'];
             } elseif ($r['forced'] !== $lane) {
                 $why = 'proxy did not honour X-Laneshift-Force-Lane (allow_force_lane off?)';
+            } elseif ($r['failover'] !== null) { // with fallback_failover the proxy answered from PHP after the lane failed
+                $why = "lane {$r['failover']} failed and PHP answered instead (X-Laneshift-Failover)";
             } elseif ($r['status'] !== $ref['status']) {
                 $why = "status {$r['status']}, expected {$ref['status']}";
             } elseif (! $r['json']) {

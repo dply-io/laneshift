@@ -96,7 +96,12 @@ func (p *Proxy) failover(w http.ResponseWriter, r *http.Request, cfg *Config, fr
 	p.logf("fallback lane %s failed (%v); retrying %s %s on php", from, cause, r.Method, r.URL.Path)
 	p.fb.mu.Lock()
 	p.fb.failovers++
-	p.fb.served[from]--
+	if p.fb.served == nil { // a forced lane on a matched route never went through fallbackLane
+		p.fb.served = map[string]int64{}
+	}
+	if p.fb.served[from] > 0 {
+		p.fb.served[from]--
+	}
 	p.fb.served["php"]++
 	p.fb.mu.Unlock()
 	ent.Lane, ent.Failover, ent.Error = "php", from, "failover from "+from+": "+cause.Error()
