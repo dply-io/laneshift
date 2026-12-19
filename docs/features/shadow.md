@@ -18,6 +18,48 @@ Also needed:
 - **Start with:** `'shadow' => true` on a route, see [Shadow requests](#shadow-requests).
 :::
 
+## Set it up in 5 minutes
+
+Three features live on this page, each with its own `laneshift:add` name. You need the starter lanes (`php artisan laneshift:install`). Every command takes `--dry-run` first, then the same line without it.
+
+**Shadow:** `php artisan laneshift:add shadow` adds one rule and runs `laneshift:export-config`:
+
+```text
+['path' => '/lane-demo/shadow/*', 'lane' => 'rust', 'shadow' => true]
+```
+
+Check it with `php artisan laneshift:routes`, which lists `shadow` under options:
+
+```text
++---+---------------------+---------+------+---------+--------+
+| # | path                | methods | lane | options | source |
++---+---------------------+---------+------+---------+--------+
+| 1 | /lane-demo/shadow/* | *       | rust | shadow  | config |
++---+---------------------+---------+------+---------+--------+
+```
+
+Keep your Laravel route for the same path: PHP's answer is the reference. Use `--route=/reports/*` for a real path. Undo: delete the line and run `php artisan laneshift:export-config`.
+
+**Canary:** `php artisan laneshift:add canary` adds a canary rule (PHP stable, 10% to the lane) and sets `CACHE_STORE=redis`:
+
+```text
+['path' => '/lane-demo/canary/*', 'lane' => 'php', 'methods' => ['GET'], 'canary' => ['percent' => 10, 'lane' => 'rust', 'sticky' => 'session']]
+```
+
+A new Laravel app has `CACHE_STORE=database`; the command leaves a value you set alone and says so. Run it with `--force` to switch to Redis (which must be running). Check it with `php artisan laneshift:canary list`:
+
+```text
++---------------------+-------------+--------+---------+------+--------+----------+
+| route               | lanes       | config | sticky  | live | state  | key      |
++---------------------+-------------+--------+---------+------+--------+----------+
+| /lane-demo/canary/* | php -> rust | 10%    | session | -    | active | c52163c9 |
++---------------------+-------------+--------+---------+------+--------+----------+
+```
+
+The `key` is a hash of the rule, so yours will differ. Undo: delete the line, run `php artisan laneshift:export-config`, and set `CACHE_STORE` back.
+
+**Fallback:** `php artisan laneshift:add fallback` sets `CACHE_STORE=redis` the same way and prints the one command that flips every unlisted route, `php artisan laneshift:fallback rust`. It does not run it for you: that changes what the whole app serves. Check with `php artisan laneshift:fallback status` and undo with `php artisan laneshift:fallback --clear`; both need the Redis store and stop with `laneshift canary/response cache need the Redis cache store` on any other.
+
 ## Do this
 
 ### Shadow requests

@@ -10,6 +10,15 @@ Run one command to catch setup mistakes before your users do, and give each lane
 - **Start with:** `php artisan laneshift:doctor`, see [Doctor](#doctor).
 :::
 
+## Set it up in 5 minutes
+
+It is one command, so `laneshift:add` generates nothing. It prints the step and changes no file.
+
+1. Preview: `php artisan laneshift:add doctor --dry-run`. It prints `Nothing is generated for this feature: the steps below are all it needs.` and `php artisan laneshift:doctor`.
+2. Run `php artisan laneshift:doctor`.
+3. Check it: it prints one line per check, such as `config valid`, `APP_KEY present`, `session driver 'database' supported`, `lane rust health (<its url>)`. A line that starts with `!` is a warning and one that starts with a cross failed; the last line says how many failed.
+4. Undo: there is nothing to undo; it reads and changes nothing.
+
 ## Do this
 
 ### Doctor

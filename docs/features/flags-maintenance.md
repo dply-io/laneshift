@@ -8,6 +8,14 @@ Take the app down or turn a feature on from PHP, and your Rust and Go routes fol
 - **Start with:** `php artisan laneshift:flags set new-checkout 25`, see [Feature flags](#feature-flags).
 :::
 
+## Set it up in 5 minutes
+
+1. Preview, which writes nothing: `php artisan laneshift:add flags-maintenance --dry-run`. Flags live in the cache, so it needs `CACHE_STORE=redis`. A new Laravel app has `CACHE_STORE=database`, and the command never changes a value you set, so it says `.env has CACHE_STORE=database; it needs CACHE_STORE=redis. Left as it is (--force changes it).`
+2. Apply it: `php artisan laneshift:add flags-maintenance --force` changes that line to `CACHE_STORE=redis` (Redis must be running). With no `CACHE_STORE` in `.env` it adds the line without `--force`.
+3. Set a flag, as the command prints: `php artisan laneshift:flags set example on`. The starter lanes read the flag `example`.
+4. Check it: `php artisan laneshift:flags list` prints `No flags set.` until you set one. [Check it works](#check-it-works) shows what a flag and `php artisan down` do on a lane.
+5. Undo: set `CACHE_STORE=database` in `.env` again, and `php artisan laneshift:flags forget example`.
+
 ## Do this
 
 ::: code-group

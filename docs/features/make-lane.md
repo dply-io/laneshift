@@ -8,6 +8,13 @@ Get a starter Rust and Go server inside your app, find the routes worth moving f
 - **Start with:** `php artisan laneshift:install`, see [Starter lanes](#starter-lanes).
 :::
 
+## Set it up in 5 minutes
+
+1. Preview, which writes nothing: `php artisan laneshift:add make-lane --dry-run`. It prints ``run `php artisan laneshift:install` (it skips files that already exist)``.
+2. Apply it: `php artisan laneshift:add make-lane`. It runs `laneshift:install`, which writes `config/laneshift.php`, `lanes/rust/Cargo.toml`, `lanes/rust/src/main.rs`, `lanes/go/go.mod` and `lanes/go/main.go`, each printed as `wrote <path>`. If they are already there it says `config/laneshift.php and the starter lanes are already here; nothing to install.`
+3. Check it: `ls lanes config/laneshift.php` lists `go`, `rust` and the config. Then name a lane for a few routes with `php artisan laneshift:make:lane go reports --dry-run`.
+4. Undo: delete `config/laneshift.php` and `lanes/rust`, `lanes/go` (only if you have not edited them).
+
 ## Do this
 
 ### Starter lanes

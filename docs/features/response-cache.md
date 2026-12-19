@@ -8,6 +8,29 @@ The proxy keeps a copy of a page and answers the next visitor without calling yo
 - **Start with:** turn it on for a route, then `php artisan laneshift:export-config`, see [Cache a route](#cache-a-route).
 :::
 
+## Set it up in 5 minutes
+
+1. Preview, which writes nothing: `php artisan laneshift:add response-cache --dry-run`
+2. Apply it: `php artisan laneshift:add response-cache`. It adds one rule to `routes` in `config/laneshift.php`, runs `laneshift:export-config`, and sets `CACHE_STORE=redis` in `.env`:
+
+   ```text
+   ['path' => '/lane-demo/response-cache/*', 'lane' => 'php', 'cache' => ['ttl' => 60, 'tags' => ['demo']]]
+   ```
+
+   A new Laravel app ships with `CACHE_STORE=database`. The command will not change a value you set, so it says so and stops; run it with `--force` to switch to Redis (which must be running). Use `--route=/catalog` for your real page.
+3. Check it: `php artisan laneshift:routes` prints
+
+   ```text
+   +---+-----------------------------+---------+------+----------------------------------+--------+
+   | # | path                        | methods | lane | options                          | source |
+   +---+-----------------------------+---------+------+----------------------------------+--------+
+   | 1 | /lane-demo/response-cache/* | *       | php  | cache={"ttl":60,"tags":["demo"]} | config |
+   +---+-----------------------------+---------+------+----------------------------------+--------+
+   ```
+
+   The page itself must still be public (no cookie, no `private`); see below.
+4. Undo: delete that line from `routes`, run `php artisan laneshift:export-config`, and set `CACHE_STORE` back in `.env`.
+
 ## Do this
 
 First: [Before you start](/quick-start#before-you-start). The cache lives in Redis, so also set `CACHE_STORE=redis` in `.env` and start the proxy with the same `REDIS_URL` as Laravel (`laneshift:dev` does).

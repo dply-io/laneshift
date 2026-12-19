@@ -8,6 +8,15 @@ A live view of what each lane is doing right now: requests per second, speed and
 - **Start with:** `php artisan laneshift:top`
 :::
 
+## Set it up in 5 minutes
+
+Nothing needs setting up under `laneshift:dev`, so `laneshift:add` generates nothing. It prints the steps and changes no file.
+
+1. Preview: `php artisan laneshift:add console --dry-run`. It prints `Nothing is generated for this feature: the steps below are all it needs.` and `php artisan laneshift:dev`.
+2. Run `php artisan laneshift:dev` and send a few requests through `http://127.0.0.1:8080`.
+3. Check it: `php artisan laneshift:top --once` prints one snapshot, or open `http://127.0.0.1:8080/__laneshift/console`. Both are described below.
+4. Undo: there is nothing to undo; Ctrl-C stops the dev server.
+
 ## Do this
 
 Under `php artisan laneshift:dev`, open `http://127.0.0.1:8080/__laneshift/console` in a browser on the same machine. Send a few requests to your app and watch them appear. The page has four parts: **Traffic** (requests per second by lane, last two minutes), **Lanes** (one card each with speed and errors), **Routes** (hits, canary share, cache hits and shadow diffs per route) and **Events** (a canary rollback, a failover). Press `p` to pause it.

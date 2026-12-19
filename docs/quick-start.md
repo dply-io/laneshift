@@ -52,6 +52,8 @@ using [`laneshift:make:lane`](/features/make-lane).
 
 ## 2. Declare routes
 
+Or let `laneshift:add` write a first rule and print how to check it: `php artisan laneshift:add route-map --dry-run`, then without `--dry-run` ([Set up a feature](/features/add)). Every other feature has the same one command.
+
 ```php
 // config/laneshift.php
 'routes' => [

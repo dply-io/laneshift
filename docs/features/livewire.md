@@ -8,6 +8,15 @@ Livewire pages keep running on PHP while your other routes move to Rust or Go. Y
 - **Start with:** add the page to `'pins'` in `config/laneshift.php`, then `php artisan laneshift:export-config`.
 :::
 
+## Set it up in 5 minutes
+
+Only a Blade page that embeds a Livewire component needs this. Name the page:
+
+1. Preview, which writes nothing: `php artisan laneshift:add livewire --route=/dashboard --dry-run`
+2. Apply it: `php artisan laneshift:add livewire --route=/dashboard`. It adds `'pins' => ['/dashboard']` to `config/laneshift.php` and runs `laneshift:export-config`. Without `--route` it changes nothing and says which page it needs.
+3. Check it: `grep -A4 '"pins"' storage/laneshift/config.json` shows the page with `"reason": "livewire"`.
+4. Undo: remove `'/dashboard'` from `pins` and run `php artisan laneshift:export-config`.
+
 ## Do this
 
 If a Blade page embeds a component (`<livewire:stats />`), pin that page to PHP, then run `php artisan laneshift:export-config`:

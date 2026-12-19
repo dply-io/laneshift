@@ -8,6 +8,21 @@ This measures one endpoint in PHP, Rust and Go on your own machine. Use it to se
 - **Start with:** `cd proxy && go build -o laneshift-bench ./cmd/bench`
 :::
 
+## Set it up in 5 minutes
+
+The tool is a program you build, so `laneshift:add` generates nothing for it. It prints the step and changes no file.
+
+1. Preview: `php artisan laneshift:add bench --dry-run`. It prints `Nothing is generated for this feature: the steps below are all it needs.` and the build line `cd vendor/dply-io/laneshift/proxy && go build -o laneshift-bench ./cmd/bench`.
+2. Build it, then add the same endpoint to each lane (see below).
+3. Check it: `./laneshift-bench -h` prints its options, starting with
+
+   ```text
+   Usage of ./laneshift-bench:
+     -base string
+       	laneshift-proxy base URL (default "http://127.0.0.1:8080")
+   ```
+4. Undo: there is nothing to undo; delete the `laneshift-bench` binary.
+
 ## Do this
 
 You need three things: the proxy and lanes running (`php artisan laneshift:dev`), the same endpoint in each lane at `/lane/php/products`, `/lane/rust/products` and `/lane/go/products`, and the tool built.

@@ -10,6 +10,19 @@ First: [Before you start](/quick-start#before-you-start) (shared keys and the ex
 - **Start with:** `Cache::put('report:42', $data, 600)`, see [Cache and locks](#cache-and-locks).
 :::
 
+## Set it up in 5 minutes
+
+1. Preview, which writes nothing: `php artisan laneshift:add cache --dry-run`. A new Laravel app has `CACHE_STORE=database` in `.env`, and the command never changes a value you set, so it prints
+
+   ```text
+   Nothing would change.
+    ! .env has CACHE_STORE=database; it needs CACHE_STORE=redis. Left as it is (--force changes it).
+   ```
+2. Apply it: `php artisan laneshift:add cache --force` changes that line to `CACHE_STORE=redis` (Redis must be running). With no `CACHE_STORE` in `.env` it adds the line without `--force`.
+3. Do the rest by hand, as the command prints: start the proxy and the lanes with the same `REDIS_URL` as Laravel, and copy the lane code from the Rust or Go tab below.
+4. Check it: `php artisan laneshift:doctor` warns `cache store is not Redis` while `CACHE_STORE` is anything else. [Check it works](#check-it-works) shows a lane reading what PHP cached.
+5. Undo: set `CACHE_STORE=database` in `.env` again.
+
 ## Do this
 
 ### Cache and locks

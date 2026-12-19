@@ -10,6 +10,31 @@ Your users log in once in PHP, and your Rust and Go routes know who they are.
 - **Start with:** add the route to `'routes'`, then `php artisan laneshift:export-config`.
 :::
 
+## Set it up in 5 minutes
+
+You need the starter lanes (`php artisan laneshift:install`) and a `redis`, `database`, `file` or `cookie` session driver.
+
+1. Preview, which writes nothing: `php artisan laneshift:add sessions --dry-run`
+2. Apply it: `php artisan laneshift:add sessions`. It adds one rule to `routes` in `config/laneshift.php` and runs `laneshift:export-config`:
+
+   ```text
+   ['path' => '/lane-demo/sessions/*', 'lane' => 'rust']
+   ```
+
+   Use `--route=/account` to send your real page to a lane instead. The command generates no lane code: the code that reads the session is in the Rust and Go tabs below.
+3. Check it: `php artisan laneshift:routes` prints
+
+   ```text
+   +---+-----------------------+---------+------+---------+--------+
+   | # | path                  | methods | lane | options | source |
+   +---+-----------------------+---------+------+---------+--------+
+   | 1 | /lane-demo/sessions/* | *       | rust |         | config |
+   +---+-----------------------+---------+------+---------+--------+
+   ```
+
+   `php artisan laneshift:doctor` prints a line per check (`session driver 'database' supported`) and starts a line with `!` or a cross for anything to fix.
+4. Undo: delete that line from `routes` and run `php artisan laneshift:export-config`.
+
 ## Do this
 
 ::: code-group
