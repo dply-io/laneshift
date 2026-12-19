@@ -33,6 +33,14 @@ it('lists every feature with whether it is set up here', function () {
     }
 });
 
+it('points every feature at a docs page and heading that exist', function () {
+    foreach (Features::all() as $name => $f) {
+        [$slug, $anchor] = array_pad(explode('#', $f['page']), 2, null);
+        $src = file_get_contents(dirname(__DIR__)."/docs/features/$slug.md");
+        $anchor && expect(preg_match('/^#{2,5} '.preg_quote(ucfirst(str_replace('-', ' ', $anchor)), '/').'\b/mi', $src))->toBe(1, "$name: #$anchor");
+    }
+});
+
 it('dry run prints the change and writes nothing', function () {
     addPublish();
     addLane('rust', 'rust');

@@ -69,7 +69,7 @@ final class Features
             'shadow' => ['group' => 'Roll out', 'desc' => 'Compare a lane with PHP on real traffic, without users seeing it.', 'page' => 'shadow#shadow-requests',
                 'route' => ['path' => self::demo('shadow'), 'lane' => '{lane}', 'shadow' => true], 'steps' => ['PHP must still answer the same path: keep your Laravel route next to the lane\'s'],
                 'verify' => [$routes, 'php artisan laneshift:shadow:report']],
-            'canary' => ['group' => 'Roll out', 'desc' => 'Send a small share of one route to a lane; roll back on errors.', 'page' => 'shadow#canary',
+            'canary' => ['group' => 'Roll out', 'desc' => 'Send a small share of one route to a lane; roll back on errors.', 'page' => 'shadow#canary-rollout',
                 'env' => self::REDIS, 'route' => ['path' => self::demo('canary'), 'lane' => 'php', 'methods' => ['GET'], 'canary' => ['percent' => 10, 'lane' => '{lane}', 'sticky' => 'session']],
                 'verify' => [$routes, 'php artisan laneshift:canary list  (needs Redis)']],
             'fallback' => ['group' => 'Roll out', 'desc' => 'Choose which lane answers every route you did not list.', 'page' => 'shadow#fallback-lane',

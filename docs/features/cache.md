@@ -20,7 +20,7 @@ First: [Before you start](/quick-start#before-you-start) (shared keys and the ex
    ```
 2. Apply it: `php artisan laneshift:add cache --force` changes that line to `CACHE_STORE=redis` (Redis must be running). With no `CACHE_STORE` in `.env` it adds the line without `--force`.
 3. Do the rest by hand, as the command prints: start the proxy and the lanes with the same `REDIS_URL` as Laravel, and copy the lane code from the Rust or Go tab below.
-4. Check it: `php artisan laneshift:doctor` stops warning `cache store is not Redis`. [Check it works](#check-it-works) shows a lane reading what PHP cached.
+4. Check it: `php artisan laneshift:doctor` warns `cache store is not Redis` while `CACHE_STORE` is anything else. [Check it works](#check-it-works) shows a lane reading what PHP cached.
 5. Undo: set `CACHE_STORE=database` in `.env` again.
 
 ## Do this
