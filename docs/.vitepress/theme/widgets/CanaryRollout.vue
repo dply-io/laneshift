@@ -40,8 +40,9 @@ const liveTake = computed(() => {
 })
 
 const SESS = ['Qm3xT9aLpV2k', 'hB7ZcN0wEr5u', 'yU4dK8sJf1Gt', 'Xo6vP2iMq9Ae', 'cR1nW7zHb3Ly', 'Ft5jD0gSe8Kx', 'aN9uY4tCm6Vp', 'Ls2qE7hZk1Rb', 'Wd8fG3xOy5Ni', 'pK0mB6vJa4Uc', 'Ie1rT9nHs7Dz', 'Zg5cL2wAu8Qf']
-const clients = SESS.map((s, i) => ({ id: i + 1, session: s, ip: `203.0.113.${10 + i * 7}` }))
-const sticky = ref<'session' | 'ip' | 'none'>('session')
+const TENANTS = ["acme", "globex", "initech", "umbrella"]
+const clients = SESS.map((s, i) => ({ id: i + 1, session: s, ip: `203.0.113.${10 + i * 7}`, tenant: TENANTS[i % TENANTS.length] }))
+const sticky = ref<'session' | 'ip' | 'header' | 'none'>('session')
 const canaryLane = ref<'rust' | 'go'>('rust')
 const percent = ref(20)
 const errRate = ref(0)
@@ -58,7 +59,9 @@ const lastKey = ref<Record<number, 'canary' | 'stable'>>({})
 const seen = reactive<Record<number, { canary: number; stable: number }>>({})
 const ann = ref('')
 
-const keyOf = (c: typeof clients[0]) => (sticky.value === 'session' ? c.session : sticky.value === 'ip' ? c.ip : Math.random().toString(36).slice(2, 10))
+// the key a client sticks by; header = sticky "header:X-Tenant-Id", so every client of one tenant lands on the same side
+const fixedKey = (c: typeof clients[0]) => (sticky.value === 'session' ? c.session : sticky.value === 'ip' ? c.ip : c.tenant)
+const keyOf = (c: typeof clients[0]) => (sticky.value === 'none' ? Math.random().toString(36).slice(2, 10) : fixedKey(c))
 function step() {
   const c = clients[Math.floor(Math.random() * clients.length)]
   const key = keyOf(c)
@@ -71,7 +74,7 @@ function step() {
   counts[isC ? 'canary' : 'stable']++
   if (isC) fireC.value++; else fireS.value++
   if (err) counts.err++
-  log.value = [`c${c.id} ${sticky.value === 'none' ? 'key=' + key : sticky.value + '=' + key.slice(0, 12)} · bucket ${String(b).padStart(2)} ${isC ? '<' : '>='} ${percent.value} → ${isC ? canaryLane.value : 'php'} ${err ? '502' : '200'}  X-Laneshift-Canary: ${isC ? 'canary' : 'stable'}`, ...log.value].slice(0, 6)
+  log.value = [`c${c.id} ${sticky.value === 'none' ? 'key=' + key : (sticky.value === 'header' ? 'X-Tenant-Id' : sticky.value) + '=' + key.slice(0, 12)} · bucket ${String(b).padStart(2)} ${isC ? '<' : '>='} ${percent.value} → ${isC ? canaryLane.value : 'php'} ${err ? '502' : '200'}  X-Laneshift-Canary: ${isC ? 'canary' : 'stable'}`, ...log.value].slice(0, 6)
   if (isC) {
     win.add(now, err, rb.window_seconds); winTick.value++
     if (win.breached(rb)) {
@@ -87,18 +90,19 @@ onMounted(schedule); onBeforeUnmount(() => clearInterval(timer))
 
 const total = computed(() => counts.stable + counts.canary)
 const observed = computed(() => (total.value ? (counts.canary / total.value) * 100 : 0))
-const clientsCanary = computed(() => clients.filter((c) => sticky.value !== 'none' && canaryBucket(sticky.value === 'session' ? c.session : c.ip) < percent.value).length)
+const clientsCanary = computed(() => clients.filter((c) => sticky.value !== 'none' && canaryBucket(fixedKey(c)) < percent.value).length)
 function clearStats() { counts.stable = counts.canary = counts.err = 0; log.value = []; win.clear(); winTick.value++; for (const k of Object.keys(seen)) delete seen[+k] }
 function setPercent(p: number) { percent.value = p; rolled.value = null; ann.value = `canary at ${p}%` }
 function promote() { setPercent(100); ann.value = 'Promoted: canary lane takes 100%' }
 function rollback() { rolled.value = { at: new Date().toISOString().slice(11, 19) + 'Z', reason: 'manual: php artisan laneshift:canary rollback' }; percent.value = 0; ann.value = 'Rolled back manually' }
-const presets = [{ id: 'safe', label: '5% healthy' }, { id: 'half', label: '50% healthy' }, { id: 'bad', label: '30% + broken canary' }, { id: 'ip', label: 'sticky by ip' }, { id: 'none', label: 'no stickiness' }]
+const presets = [{ id: 'safe', label: '5% healthy' }, { id: 'half', label: '50% healthy' }, { id: 'bad', label: '30% + broken canary' }, { id: 'ip', label: 'sticky by ip' }, { id: 'tenant', label: 'sticky by tenant header' }, { id: 'none', label: 'no stickiness' }]
 function preset(id: string) {
   clearStats(); rolled.value = null; errRate.value = 0; sticky.value = 'session'; rb.max_error_rate = 0.2; rb.min_requests = 20
   if (id === 'safe') percent.value = 5
   if (id === 'half') percent.value = 50
   if (id === 'bad') { percent.value = 40; errRate.value = 60; rb.min_requests = 10; rps.value = 8; schedule() }
   if (id === 'ip') { sticky.value = 'ip'; percent.value = 40 }
+  if (id === 'tenant') { sticky.value = 'header'; percent.value = 40 }
   if (id === 'none') { sticky.value = 'none'; percent.value = 40 }
 }
 function reset() { preset('safe'); percent.value = 20; canaryLane.value = 'rust'; rps.value = 4; rb.window_seconds = 30; paused.value = false; schedule() }
@@ -109,7 +113,7 @@ const simTake = computed(() => {
 })
 const routeKey = computed(() => md5('GET|/checkout/*'))
 const code = computed(() => [
-  { id: 'php', label: 'config', lane: 'php', code: `// config/laneshift.php\n['path' => '/checkout/*', 'lane' => 'php', 'methods' => ['GET'], 'canary' => [\n  'percent' => ${percent.value}, 'lane' => '${canaryLane.value}', 'sticky' => '${sticky.value}',\n  'rollback' => ['max_error_rate' => ${rb.max_error_rate}, 'min_requests' => ${rb.min_requests}, 'window_seconds' => ${rb.window_seconds}],\n]],` },
+  { id: 'php', label: 'config', lane: 'php', code: `// config/laneshift.php\n['path' => '/checkout/*', 'lane' => 'php', 'methods' => ['GET'], 'canary' => [\n  'percent' => ${percent.value}, 'lane' => '${canaryLane.value}', 'sticky' => '${sticky.value === 'header' ? 'header:X-Tenant-Id' : sticky.value}',\n  'rollback' => ['max_error_rate' => ${rb.max_error_rate}, 'min_requests' => ${rb.min_requests}, 'window_seconds' => ${rb.window_seconds}],\n]],` },
   { id: 'cli', label: 'artisan', lane: 'php', code: `php artisan laneshift:canary list\nphp artisan laneshift:canary set '/checkout/*' ${percent.value}\nphp artisan laneshift:canary promote '/checkout/*'\nphp artisan laneshift:canary rollback '/checkout/*'` },
   { id: 'redis', label: 'redis', lane: 'redis', code: `# HGETALL <prefix>laneshift:canary:${routeKey.value}   (md5 of "GET|/checkout/*")\npercent        ${percent.value}\nrolled_back_at ${rolled.value ? rolled.value.at : ''}\nreason         ${rolled.value ? rolled.value.reason : ''}\nupdated_at     ${Math.floor(Date.now() / 1000)}` },
 ])
@@ -155,7 +159,7 @@ curl -si localhost:8080/demo/canary-live/hit | grep -iE 'x-laneshift-(lane|canar
     </div>
     <div class="wg-row">
       <label class="wg-label" for="cr-st">sticky</label>
-      <Select id="cr-st" v-model="sticky"><option value="session">session (cookie)</option><option value="ip">ip</option><option value="none">none (random)</option></Select>
+      <Select id="cr-st" v-model="sticky"><option value="session">session (cookie)</option><option value="ip">ip</option><option value="header">header:X-Tenant-Id</option><option value="none">none (random)</option></Select>
       <label class="wg-label" for="cr-ln">canary lane</label>
       <Select id="cr-ln" v-model="canaryLane"><option>rust</option><option>go</option></Select>
       <label class="wg-label" for="cr-rps">req/s</label>
@@ -175,12 +179,12 @@ curl -si localhost:8080/demo/canary-live/hit | grep -iE 'x-laneshift-(lane|canar
       <div>
         <span class="wg-label">clients (stickiness: same key, same side)</span>
         <div class="cr-clients" role="list">
-          <span v-for="c in clients" :key="c.id" role="list-item" class="cr-c" :data-lane="lastKey[c.id] === 'canary' ? canaryLane : lastKey[c.id] === 'stable' ? 'php' : 'none'" :title="`c${c.id}: ${sticky === 'ip' ? c.ip : c.session}`">
-            c{{ c.id }}<small>{{ sticky === 'none' ? '?' : canaryBucket(sticky === 'ip' ? c.ip : c.session) }}</small>
+          <span v-for="c in clients" :key="c.id" role="list-item" class="cr-c" :data-lane="lastKey[c.id] === 'canary' ? canaryLane : lastKey[c.id] === 'stable' ? 'php' : 'none'" :title="`c${c.id}: ${sticky === 'none' ? 'random' : fixedKey(c)}`">
+            c{{ c.id }}<small>{{ sticky === 'none' ? '?' : canaryBucket(fixedKey(c)) }}</small>
             <em v-if="seen[c.id] && seen[c.id].canary && seen[c.id].stable" class="wg-warn" title="seen on both sides">↔</em>
           </span>
         </div>
-        <p class="wg-hint">{{ sticky === 'none' ? 'No sticky key: every request rolls a random bucket, so one client lands on both lanes (↔).' : `Number = crc32(${sticky}) % 100. ${clientsCanary} of ${clients.length} clients are below ${percent}, so they always get the canary.` }}</p>
+        <p class="wg-hint">{{ sticky === 'none' ? 'No sticky key: every request rolls a random bucket, so one client lands on both lanes (↔).' : `Number = crc32(${sticky === 'header' ? 'tenant' : sticky}) % 100. ${clientsCanary} of ${clients.length} clients are below ${percent}, so they always get the canary.` }}</p>
       </div>
       <div>
         <span class="wg-label">rollback guard (canary lane responses)</span>

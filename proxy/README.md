@@ -28,7 +28,7 @@ Route-map reverse proxy with shadow requests (see ARCHITECTURE.md §1, §9).
 
 ## Round 3 (ARCHITECTURE.md §21-23)
 
-- **Canary** (`canary` on a route): `crc32(key) % percent` bucketing, live percent in the Redis hash `<prefix>laneshift:canary:<md5("METHODS|path")>`, automatic rollback on 5xx (or shadow diff) rate. Rates are fractions. Route key: methods upper-case, sorted, joined by `,`; give routes explicit `methods` so PHP computes the same key. Docs: `docs/features/shadow.md`.
+- **Canary** (`canary` on a route): `crc32(key) % 100 < percent` bucketing (`sticky`: `session` default, `ip`, `none`, `header:<Name>` or `cookie:<name>`; a missing value falls back to `session`; a bad value fails config load), live percent in the Redis hash `<prefix>laneshift:canary:<md5("METHODS|path")>`, automatic rollback on 5xx (or shadow diff) rate. Rates are fractions. Route key: methods upper-case, sorted, joined by `,`; give routes explicit `methods` so PHP computes the same key. Docs: `docs/features/shadow.md`.
 - **Response cache** (`cache` on a route, plus optional `stale` seconds): entries and tag sets in Redis, `X-Laneshift-Cache-Tags` from lanes, `ForgetTag` (atomic Lua) exported as `Limiter.ForgetTag`. Bypasses requests with `Authorization` or a session cookie and answers with `Set-Cookie` or an uncovered `Vary`. Docs: `docs/features/response-cache.md`.
 - **Console**: `/__laneshift/console`, `/stats`, `/stream`. Closed without a token, unless `--console-local` lets local requests in (loopback peer and `Host`, no forwarding headers); `/__laneshift/fallback` too. With `console.token` / `--console-token` / `$LANESHIFT_CONSOLE_TOKEN` a bearer token is required from everyone. Docs: `docs/features/console.md`.
 

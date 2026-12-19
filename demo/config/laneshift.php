@@ -15,6 +15,8 @@ return [
         ...array_map(fn ($s) => ['path' => $s['rule'], 'lane' => $s['lane'], 'methods' => in_array('GET', $s['methods']) ? [...$s['methods'], 'HEAD'] : $s['methods']], $shop), // HEAD follows GET: the status bar asks the page's own URL with HEAD
         // Edge rate limit, enforced by the proxy against the same Redis keys Laravel's RateLimiter uses
         // (5 requests per 20 s per client IP). See the "Edge" demo page.
+        // Sticky options: 'none' (random per request, used below so the split is visible), 'session', 'ip', or a request value:
+        // 'sticky' => 'header:X-Tenant-Id' / 'cookie:tenant' moves a share of tenants, every request of one tenant on the same lane.
         // Canary (§21): PHP is stable, Go is the canary (one side of a canary must be php). The percent is changed live from the Canary demo page
         // (Redis wins over this value); the proxy rolls back by itself when Go's error rate crosses the limit.
         ['path' => '/demo/canary-live/hit', 'lane' => 'php', 'methods' => ['GET'], 'canary' => [

@@ -156,8 +156,10 @@ class RouteMap
         } elseif ($lane !== 'php' && ($r['lane'] ?? null) !== 'php') {
             $e[] = "$p.lane: one side of a canary must be php";
         }
-        if (! in_array($c['sticky'] ?? 'session', ['session', 'ip', 'none'], true)) {
-            $e[] = "$p.sticky: session|ip|none";
+        $sticky = $c['sticky'] ?? 'session';
+        if (! is_string($sticky) || ! (in_array($sticky, ['session', 'ip', 'none'], true)
+            || preg_match('/^(header|cookie):[A-Za-z0-9!#$%&\'*+.^_`|~-]+$/D', $sticky))) {
+            $e[] = "$p.sticky: session|ip|none|header:<Name>|cookie:<name>";
         }
         foreach (['max_error_rate', 'max_diff_rate'] as $k) {
             if (isset($c['rollback'][$k]) && (! is_numeric($c['rollback'][$k]) || $c['rollback'][$k] < 0 || $c['rollback'][$k] > 1)) {
