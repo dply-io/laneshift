@@ -12,9 +12,10 @@ Take the app down or turn a feature on from PHP, and your Rust and Go routes fol
 
 1. Preview, which writes nothing: `php artisan laneshift:add flags-maintenance --dry-run`. Flags live in the cache, so it needs `CACHE_STORE=redis`. A new Laravel app has `CACHE_STORE=database`, and the command never changes a value you set, so it says `.env has CACHE_STORE=database; it needs CACHE_STORE=redis. Left as it is (--force changes it).`
 2. Apply it: `php artisan laneshift:add flags-maintenance --force` changes that line to `CACHE_STORE=redis` (Redis must be running). With no `CACHE_STORE` in `.env` it adds the line without `--force`.
-3. Set a flag, as the command prints: `php artisan laneshift:flags set example on`. The starter lanes read the flag `example`.
-4. Check it: `php artisan laneshift:flags list` prints `No flags set.` until you set one. [Check it works](#check-it-works) shows what a flag and `php artisan down` do on a lane.
-5. Undo: set `CACHE_STORE=database` in `.env` again, and `php artisan laneshift:flags forget example`.
+3. The same run adds the route `/lane-demo/flags-maintenance/*` and writes `lanes/<lane>/feature_flags_maintenance.go` or `lanes/<lane>/src/feature_flags_maintenance.rs`, registered at the lane's `// laneshift:features` marker (see [`laneshift:add`](/features/add#lane-code)). It adds no dependency: it calls the flag reader already in a `laneshift:make:lane` lane (`laneshift.go` / `src/laneshift.rs`). The lanes `laneshift:install` writes have no flag reader, so there the command writes nothing and says to use `make:lane`. The route answers `?flag=<name>&user=<id>`.
+4. Set a flag: `php artisan laneshift:flags set new-checkout on`. The starter lanes read the flag `example` by default.
+5. Check it: `php artisan laneshift:flags list` prints `No flags set.` until you set one. `curl -s "http://127.0.0.1:8080/lane-demo/flags-maintenance/x?flag=new-checkout&user=42"` answered `"enabled":false` on a generated Go and a generated Rust lane while the flag was unset, and `"enabled":true` on both once the flag's cache entry existed (a bare `true`, which is what `flags set new-checkout on` stores, was written directly into Redis for that run). `php artisan down` on those lanes was not tried here. [Check it works](#check-it-works) shows what a flag and `php artisan down` do on a lane.
+6. Undo: set `CACHE_STORE=database` in `.env` again, `php artisan laneshift:flags forget example`, delete the lane file, the registration line and the route line the command printed.
 
 ## Do this
 

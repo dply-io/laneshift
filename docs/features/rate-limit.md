@@ -19,7 +19,7 @@ You need the starter lanes (`php artisan laneshift:install`).
    ['path' => '/lane-demo/rate-limit/*', 'lane' => 'rust']
    ```
 
-   Use `--route=/api/v2/*` for the route that has your `throttle:` limit. It generates no lane code: the counting is in the Rust and Go tabs below.
+   It also writes the lane code: `lanes/<lane>/feature_rate_limit.go` (Go) or `lanes/<lane>/src/feature_rate_limit.rs` (Rust), five requests a minute per client address on that demo route, counted in Laravel's keys. It registers the file at the `// laneshift:features` marker of the lane's `main.go` / `main.rs`, and adds the `laneshift` module (Go: a `require` line, then `go mod tidy`) or crate (Rust: `laneshift_lib`, `tokio`, `http` in `Cargo.toml`) at the installed version. The lane must be one `laneshift:install` or `laneshift:make:lane` wrote after this feature existed; for an older lane the command prints the exact line to add. Rate limiting needs `CACHE_STORE=redis` (the command sets it only if `.env` has no value; `--force` changes one). Use `--route=/api/v2/*` for the route that has your `throttle:` limit; the generated 5-a-minute limit is a starting point, edit it in the file.
 3. Check it: `php artisan laneshift:routes` prints
 
    ```text
@@ -29,7 +29,8 @@ You need the starter lanes (`php artisan laneshift:install`).
    | 1 | /lane-demo/rate-limit/* | *       | rust |         | config |
    +---+-------------------------+---------+------+---------+--------+
    ```
-4. Undo: delete that line from `routes` and run `php artisan laneshift:export-config`.
+4. See it working, with Redis running, `REDIS_URL` and `APP_KEY` in the lane's environment (`php artisan laneshift:dev` does that): `for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/lane-demo/rate-limit/x; done`. A generated Go lane and a generated Rust lane, run on their own ports against one Redis, each answered five `200`s then `429` (the Go lane's sixth answer was `Too Many Attempts.` with `Retry-After: 60`). The two lanes share the counter: with the Go lane's bucket used up, the Rust lane's first request was already `429`; after the key was cleared it counted `200 200 200 200 200 429`. Without Redis or `APP_KEY` the lane answers `503` with the reason, not a crash.
+5. Undo: delete the lane file and the one registration line it added (`handler = featureRateLimit(mux, handler)` in `main.go`; `mod feature_rate_limit;` and the `if feature_rate_limit::serve(...)` line in `main.rs`), delete that line from `routes` and run `php artisan laneshift:export-config`. The command prints each one.
 
 ## Do this
 

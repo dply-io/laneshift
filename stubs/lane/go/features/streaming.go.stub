@@ -1,0 +1,33 @@
+// Written by `php artisan laneshift:add streaming`. Yours to edit.
+// To remove it: delete this file and the featureStreaming line in main.go.
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"time"
+)
+
+// featureStreaming answers __PREFIX__ with five server-sent events, one every 200 ms. Standard library only.
+func featureStreaming(mux *http.ServeMux, next http.Handler) http.Handler {
+	mux.HandleFunc("__PREFIX__", func(w http.ResponseWriter, r *http.Request) {
+		flusher, ok := w.(http.Flusher)
+		if !ok {
+			http.Error(w, "streaming not supported", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("X-Served-By", "go")
+		for i := 1; i <= 5; i++ {
+			fmt.Fprintf(w, "data: event %d\n\n", i)
+			flusher.Flush() // send it now, do not wait for the response to end
+			select {
+			case <-r.Context().Done(): // the client left
+				return
+			case <-time.After(200 * time.Millisecond):
+			}
+		}
+	})
+	return next
+}

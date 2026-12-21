@@ -1,0 +1,47 @@
+// Written by `php artisan laneshift:add signed-urls`. Yours to edit.
+// To remove it: delete this file and the featureSignedUrls line in main.go.
+package main
+
+import (
+	"net/http"
+	"time"
+
+	laneshift "github.com/dply-io/laneshift/go"
+)
+
+// featureSignedUrls answers __PREFIX__: a plain request gets a link signed for ten minutes,
+// and opening that link checks the signature (403 if it was changed or expired).
+// Needs the same APP_KEY as Laravel in this lane's environment.
+func featureSignedUrls(mux *http.ServeMux, next http.Handler) http.Handler {
+	mux.Handle("__PREFIX__", signedUrlsDemo())
+	return next
+}
+
+func signedUrlsDemo() http.Handler {
+	fail := func(err error) http.Handler { // a clear 503, not a crash, when the export or APP_KEY is missing
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			laneshift.WriteJSON(w, 503, map[string]any{"lane": "go", "error": err.Error(), "hint": "php artisan laneshift:export-config, and APP_KEY in this lane's environment"})
+		})
+	}
+	cfg, err := laneshift.LoadConfig("") // $LANESHIFT_CONFIG, else storage/laneshift/config.json
+	if err != nil {
+		return fail(err)
+	}
+	signed, err := laneshift.NewSignedFromConfig(cfg) // APP_KEY and APP_PREVIOUS_KEYS
+	if err != nil {
+		return fail(err)
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("signature") == "" {
+			// Make signs a full URL: use the address people open (the Host the proxy passes through).
+			link := signed.Make(laneshift.RequestURL(r), time.Now().Add(10*time.Minute))
+			laneshift.WriteJSON(w, 200, map[string]any{"lane": "go", "signed_url": link})
+			return
+		}
+		if err := signed.VerifyRequest(r, nil); err != nil {
+			laneshift.WriteJSON(w, 403, map[string]any{"lane": "go", "valid": false, "error": err.Error()})
+			return
+		}
+		laneshift.WriteJSON(w, 200, map[string]any{"lane": "go", "valid": true})
+	})
+}

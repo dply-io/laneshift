@@ -4,14 +4,17 @@ namespace Laneshift\Commands;
 
 use Illuminate\Console\Command;
 use Laneshift\Features;
+use Laneshift\LaneFeature;
 use Laneshift\RouteMap;
+use Symfony\Component\Console\Output\OutputInterface;
 
 class AddCommand extends Command
 {
     protected $signature = 'laneshift:add {feature? : a feature name; leave out to list them}
         {--lane= : Lane project under lanes/ (default: lanes/rust, else lanes/go)}
         {--route= : Path for the feature\'s route or pin, e.g. /reports/* (default: a demo path under /lane-demo/)}
-        {--force : Also change a .env key that is already set to another value (route entries you edited are never replaced)}
+        {--force : Also change a .env key that is already set to another value, and overwrite a lane file you changed (route entries you edited are never replaced)}
+        {--no-tidy : Write the Go dependency line but do not run `go mod tidy` (it needs network)}
         {--dry-run : Print exactly what would change and write nothing}';
 
     protected $description = 'Set up one feature: config, .env, a starter route, and what to run to see it work';
@@ -103,6 +106,18 @@ class AddCommand extends Command
             }
         }
 
+        // ---- lane code: the feature's starter file, its registration line, the laneshift dependency ----
+        $code = null;
+        if (isset($f['code']) && $kind && $path !== null) {
+            $code = LaneFeature::plan($name, $f['code'], $lane, $kind, $path, (bool) $this->option('force'), ! $this->option('no-tidy'));
+            $changes = [...$changes, ...$code['changes']];
+            $notes = [...$notes, ...$code['notes']];
+            $undo = [...$undo, ...$code['undo']];
+            if ($code['ready'] && ! empty($f['code']['needs'])) {
+                $notes[] = 'The lane answers 503 until storage/laneshift/config.json exists (php artisan laneshift:export-config) and '.implode(' and ', $f['code']['needs']).' are in its environment; laneshift:dev provides all of them.';
+            }
+        }
+
         // ---- .env ----
         $envFile = base_path('.env');
         $env = is_file($envFile) ? file_get_contents($envFile) : null;
@@ -146,7 +161,18 @@ class AddCommand extends Command
         }
 
         // ---- write ----
-        if (! $dry) {
+        if ($dry) {
+            foreach ($code['show'] ?? [] as $rel => $text) {
+                $this->output->writeln("# --- lanes/$lane/$rel\n$text", OutputInterface::OUTPUT_RAW);
+            }
+        } else {
+            foreach ($code['writes'] ?? [] as $rel => $text) {
+                @mkdir(dirname(base_path("lanes/$lane/$rel")), 0775, true);
+                file_put_contents(base_path("lanes/$lane/$rel"), $text);
+            }
+            if (! empty($code['tidy'])) {
+                $this->tidy($lane, $notes);
+            }
             $dirty && file_put_contents($configPath, $src);
             $envNew !== $env && file_put_contents($envFile, $envNew);
             foreach ($runs as $cmd) {
@@ -156,10 +182,23 @@ class AddCommand extends Command
             }
         }
 
-        return $this->report($name, $f, $dry, $changes, $notes, $undo, $path, $kind);
+        return $this->report($name, $f, $dry, $changes, $notes, $undo, $path, $kind, (bool) ($code['ready'] ?? false));
     }
 
-    private function report(string $name, array $f, bool $dry, array $changes, array $notes, array $undo, ?string $path, ?string $kind): int
+    /** `go mod tidy` in the lane: it fetches the module and writes go.sum. A failure is a note with the command, not an error. */
+    private function tidy(string $lane, array &$notes): void
+    {
+        $cmd = 'cd '.escapeshellarg(base_path("lanes/$lane")).' && go mod tidy 2>&1';
+        if (! trim((string) shell_exec('command -v go'))) {
+            $notes[] = "Go is not on PATH, so go.sum was not written. In lanes/$lane run: go mod tidy";
+
+            return;
+        }
+        exec($cmd, $out, $status);
+        $status === 0 ? $this->line("go mod tidy: done in lanes/$lane") : $notes[] = "`go mod tidy` failed in lanes/$lane (offline?). Run it there when you are online: ".trim(implode(' ', array_slice($out, -2)));
+    }
+
+    private function report(string $name, array $f, bool $dry, array $changes, array $notes, array $undo, ?string $path, ?string $kind, bool $ready = false): int
     {
         $this->newLine();
         $this->line("<options=bold>laneshift:add $name</>".($dry ? '  (dry run: nothing written)' : ''));
@@ -167,10 +206,11 @@ class AddCommand extends Command
             $this->line($dry ? 'Would change:' : 'Changed:');
             array_map(fn ($c) => $this->line("  + $c"), $changes);
         } else {
-            $this->line(array_intersect_key($f, ['route' => 1, 'env' => 1, 'run' => 1, 'pin' => 1]) ? ($dry ? 'Nothing would change.' : 'Nothing changed.') : 'Nothing is generated for this feature: the steps below are all it needs.');
+            $this->line(array_intersect_key($f, ['route' => 1, 'env' => 1, 'run' => 1, 'pin' => 1, 'code' => 1]) ? ($dry ? 'Nothing would change.' : 'Nothing changed.') : 'Nothing is generated for this feature: the steps below are all it needs.');
         }
         array_map(fn ($n) => $this->line("  ! $n"), $notes);
-        if (($steps = $f['steps'] ?? []) && ! (isset($f['pin']) && $path !== null)) {
+        $steps = array_values(array_filter($f['steps'] ?? [], fn ($s) => ! ($ready && $s === Features::LANE_STEP)));
+        if ($steps && ! (isset($f['pin']) && $path !== null)) {
             $this->line('Do by hand:');
             foreach ($steps as $i => $s) {
                 $this->line('  '.($i + 1).'. '.$s);
@@ -178,7 +218,8 @@ class AddCommand extends Command
         }
         $this->line('See it working:');
         $url = 'http://'.config('laneshift.proxy.listen', '127.0.0.1:8080').str_replace('*', 'x', $path ?? ($f['route']['path'] ?? '/'));
-        foreach ($f['verify'] ?? [] as $v) {
+        $lines = $ready && ! empty($f['try']) ? ['php artisan laneshift:dev', ...$f['try']] : ($f['verify'] ?? []);
+        foreach ($lines as $v) {
             $hello = 'Hello from '.($kind === 'go' ? 'Go' : 'Rust').'! path='.substr($url, strpos($url, '/', 8));
             $this->line('  $ '.str_replace(['{url}', '{hello}'], [$url, $hello], $v));
         }
@@ -202,6 +243,8 @@ class AddCommand extends Command
             foreach ($f['env'] ?? [] as $k => $v) {
                 $checks[] = (bool) preg_match('/^'.preg_quote($k, '/')."=[\"']?".preg_quote($v, '/').'/m', $env);
             }
+            $snake = str_replace('-', '_', $name);
+            isset($f['code']) && $checks[] = (bool) [...glob(base_path("lanes/*/feature_$snake.go")), ...glob(base_path("lanes/*/src/feature_$snake.rs"))];
             ! empty($f['pin']) && $checks[] = (bool) $pins;
             isset($f['run']) && $checks[] = $src !== '' && self::kind('rust') && self::kind('go');
             $state = ! $checks ? 'steps only' : (in_array(false, array_map('boolval', $checks), true) ? 'not yet' : 'set up');

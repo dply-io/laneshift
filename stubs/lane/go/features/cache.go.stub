@@ -1,0 +1,47 @@
+// Written by `php artisan laneshift:add cache`. Yours to edit.
+// To remove it: delete this file and the featureCache line in main.go.
+package main
+
+import (
+	"net/http"
+	"time"
+
+	laneshift "github.com/dply-io/laneshift/go"
+)
+
+// featureCache answers __PREFIX__ with a hit counter and a remembered value kept in Laravel's cache (CACHE_STORE=redis).
+// PHP sees the same keys: Cache::get('laneshift-demo:hits').
+func featureCache(mux *http.ServeMux, next http.Handler) http.Handler {
+	mux.Handle("__PREFIX__", cacheDemo())
+	return next
+}
+
+func cacheDemo() http.Handler {
+	fail := func(err error) http.Handler { // a clear 503, not a crash, when the export is missing
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			laneshift.WriteJSON(w, 503, map[string]any{"lane": "go", "error": err.Error(), "hint": "php artisan laneshift:export-config"})
+		})
+	}
+	cfg, err := laneshift.LoadConfig("") // $LANESHIFT_CONFIG, else storage/laneshift/config.json
+	if err != nil {
+		return fail(err)
+	}
+	rdb, err := cfg.NewRedis()
+	if err != nil {
+		return fail(err)
+	}
+	cache := laneshift.NewCacheFromConfig(rdb, cfg) // prefix from cache.prefix or CACHE_PREFIX
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		hits, err := cache.Increment(ctx, "laneshift-demo:hits", 1)
+		if err == nil {
+			var at any
+			at, err = cache.Remember(ctx, "laneshift-demo:first-seen", time.Minute, func() (any, error) { return time.Now().UTC().Format(time.RFC3339), nil })
+			if err == nil {
+				laneshift.WriteJSON(w, 200, map[string]any{"lane": "go", "hits": hits, "remembered_for_a_minute": at})
+				return
+			}
+		}
+		laneshift.WriteJSON(w, 500, map[string]any{"lane": "go", "error": err.Error()})
+	})
+}

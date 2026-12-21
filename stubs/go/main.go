@@ -33,6 +33,9 @@ func main() {
 		}
 		fmt.Fprintf(w, "Hello from Go! path=%s\n", r.URL.Path)
 	})
+	mux := http.DefaultServeMux
+	var handler http.Handler = mux
+	// laneshift:features (`php artisan laneshift:add <feature>` inserts one line above this one per feature)
 	log.Printf("go lane listening on %s:%s", host, port)
-	log.Fatal(http.ListenAndServe(host+":"+port, nil))
+	log.Fatal(http.ListenAndServe(host+":"+port, handler))
 }

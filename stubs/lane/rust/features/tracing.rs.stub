@@ -1,0 +1,35 @@
+//! Written by `php artisan laneshift:add tracing`. Yours to edit.
+//! To remove it: delete this file and its two lines in main.rs (`mod feature_tracing;` and the `if feature_tracing::serve` line).
+//!
+//! Answers __PREFIX__ with the request id the proxy made (X-Laneshift-Request-Id) and writes one JSON log line that
+//! carries it. This lane has no middleware layer, so call `trace::TraceContext::from_headers` wherever you want the id.
+use laneshift_lib::trace::{self, TraceContext};
+use serde_json::json;
+use std::io::Write;
+use std::net::TcpStream;
+
+/// Called by main.rs for every request; true means this file answered it.
+pub fn serve(stream: &mut TcpStream, req: &str, path: &str) -> bool {
+    if !path.starts_with("__PREFIX__") {
+        return false;
+    }
+    // Adopts the caller's request id and traceparent, or starts new ones.
+    let ctx = TraceContext::from_headers(&headers(req));
+    trace::log("info", &ctx, "hello from the rust lane", json!({"path": path})); // one JSON line on stdout
+    let body = json!({"lane": "rust", "request_id": ctx.request_id, "trace_id": ctx.trace_id, "traceparent": ctx.traceparent()}).to_string();
+    let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Served-By: rust\r\nX-Laneshift-Request-Id: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", ctx.request_id, body.len());
+    true
+}
+
+/// The request's header lines as the `http::HeaderMap` the crate reads ids from.
+fn headers(req: &str) -> http::HeaderMap {
+    let mut h = http::HeaderMap::new();
+    for line in req.lines().skip(1).take_while(|l| !l.is_empty()) {
+        if let Some((k, v)) = line.split_once(':') {
+            if let (Ok(k), Ok(v)) = (http::HeaderName::from_bytes(k.trim().as_bytes()), http::HeaderValue::from_str(v.trim())) {
+                h.append(k, v);
+            }
+        }
+    }
+    h
+}

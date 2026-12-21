@@ -19,9 +19,9 @@ First: [Before you start](/quick-start#before-you-start) (shared keys and the ex
     ! .env has CACHE_STORE=database; it needs CACHE_STORE=redis. Left as it is (--force changes it).
    ```
 2. Apply it: `php artisan laneshift:add cache --force` changes that line to `CACHE_STORE=redis` (Redis must be running). With no `CACHE_STORE` in `.env` it adds the line without `--force`.
-3. Do the rest by hand, as the command prints: start the proxy and the lanes with the same `REDIS_URL` as Laravel, and copy the lane code from the Rust or Go tab below.
-4. Check it: `php artisan laneshift:doctor` warns `cache store is not Redis` while `CACHE_STORE` is anything else. [Check it works](#check-it-works) shows a lane reading what PHP cached.
-5. Undo: set `CACHE_STORE=database` in `.env` again.
+3. The same run adds the route `/lane-demo/cache/*` and writes the lane code: `lanes/<lane>/feature_cache.go` or `lanes/<lane>/src/feature_cache.rs`, registered at the lane's `// laneshift:features` marker, plus the `laneshift` module or crate in `go.mod` / `Cargo.toml` (see [`laneshift:add`](/features/add#lane-code)). It counts hits and remembers one value in Laravel's cache. Start the proxy and the lanes with the same `REDIS_URL` as Laravel (`php artisan laneshift:dev` does).
+4. Check it: `php artisan laneshift:doctor` warns `cache store is not Redis` while `CACHE_STORE` is anything else. `curl -s http://127.0.0.1:8080/lane-demo/cache/x` twice: on a generated Go lane and a generated Rust lane sharing one Redis, four calls in a row answered `"hits":1`, `2`, `3`, `4` (the Go lane, the Go lane, the Rust lane, the Rust lane), and `remembered_for_a_minute` stayed the same on all four. [Check it works](#check-it-works) shows a lane reading what PHP cached.
+5. Undo: set `CACHE_STORE=database` in `.env` again, delete the lane file and the registration line the command printed, and delete the route line from `routes`.
 
 ## Do this
 

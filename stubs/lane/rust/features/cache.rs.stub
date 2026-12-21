@@ -1,0 +1,56 @@
+//! Written by `php artisan laneshift:add cache`. Yours to edit.
+//! To remove it: delete this file and its two lines in main.rs (`mod feature_cache;` and the `if feature_cache::serve` line).
+//!
+//! Answers __PREFIX__ with a hit counter and a remembered value kept in Laravel's cache (CACHE_STORE=redis).
+//! PHP sees the same keys: Cache::get('laneshift-demo:hits').
+use laneshift_lib::{Config, Laneshift, Value as PhpValue};
+use serde_json::{json, Value};
+use std::io::Write;
+use std::net::TcpStream;
+use std::sync::OnceLock;
+use std::time::Duration;
+
+/// Called by main.rs for every request; true means this file answered it.
+pub fn serve(stream: &mut TcpStream, _req: &str, path: &str) -> bool {
+    if !path.starts_with("__PREFIX__") {
+        return false;
+    }
+    let (rt, ls) = lane();
+    let ls = match ls {
+        Ok(ls) => ls,
+        Err(e) => return reply(stream, 503, json!({"lane": "rust", "error": e, "hint": "php artisan laneshift:export-config, and APP_KEY and REDIS_URL in this lane's environment"})),
+    };
+    let out = rt.block_on(async {
+        let cache = ls.cache()?; // prefix = redis.prefix + cache.prefix from the config
+        let hits = cache.increment("laneshift-demo:hits", 1).await?;
+        let first_seen = cache.remember("laneshift-demo:first-seen", Duration::from_secs(60), || async { PhpValue::str(&epoch_seconds()) }).await?;
+        Ok::<_, laneshift_lib::Error>((hits, first_seen))
+    });
+    match out {
+        Ok((hits, first_seen)) => reply(stream, 200, json!({"lane": "rust", "hits": hits, "remembered_for_a_minute": first_seen.as_str()})),
+        Err(e) => reply(stream, 500, json!({"lane": "rust", "error": e.to_string()})),
+    }
+}
+
+/// Seconds since the epoch, as text (format a date here if you want one).
+fn epoch_seconds() -> String {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0).to_string()
+}
+
+/// One runtime and one connection set for the whole lane, made on the first request.
+/// ponytail: a failed connect is kept until the lane restarts; retry here if Redis may start later than the lane.
+fn lane() -> &'static (tokio::runtime::Runtime, Result<Laneshift, String>) {
+    static LANE: OnceLock<(tokio::runtime::Runtime, Result<Laneshift, String>)> = OnceLock::new();
+    LANE.get_or_init(|| {
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().expect("tokio runtime");
+        let path = std::env::var("LANESHIFT_CONFIG").unwrap_or_else(|_| "storage/laneshift/config.json".into());
+        let ls = Config::load(path).and_then(|c| rt.block_on(Laneshift::connect(c))).map_err(|e| e.to_string());
+        (rt, ls)
+    })
+}
+
+fn reply(stream: &mut TcpStream, status: u16, body: Value) -> bool {
+    let body = body.to_string();
+    let _ = write!(stream, "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nX-Served-By: rust\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    true
+}

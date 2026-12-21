@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added
+
+- `laneshift:add` now writes the lane code, in Rust and Go, for `rate-limit`, `sessions`, `cache`, `signed-urls`,
+  `validation`, `streaming`, `tracing` and `flags-maintenance`: a small commented file in the lane
+  (`feature_<name>.go` or `src/feature_<name>.rs`), one registration line at a marker comment, and the laneshift
+  dependency in `go.mod` / `Cargo.toml` at the installed version (`go mod tidy` runs unless `--no-tidy`). It never
+  overwrites a file you changed (`--force` does), a second run changes nothing, and `--dry-run` prints every file and
+  edit. Lanes from `make:lane` and `laneshift:install` now carry the markers (`// laneshift:features` in Go,
+  `// laneshift:features:mods` and `:calls` in Rust); an older lane gets the exact line printed. `sanctum`, `inertia`,
+  `resources`, `laravel-frameworks`, `contracts`, `models` and `storage` still print steps. Each feature was built
+  (`go vet`/`go build`, `cargo check`) and run on a Go and a Rust lane.
+
 ## 0.7.0 - 2026-12-21
 
 ### Added

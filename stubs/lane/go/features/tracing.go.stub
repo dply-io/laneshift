@@ -1,0 +1,31 @@
+// Written by `php artisan laneshift:add tracing`. Yours to edit.
+// To remove it: delete this file and the featureTracing line in main.go.
+package main
+
+import (
+	"log"
+	"net/http"
+	"os"
+
+	laneshift "github.com/dply-io/laneshift/go"
+)
+
+// featureTracing wraps every route of this lane: each request gets the id the proxy made (X-Laneshift-Request-Id)
+// and a JSON log line that carries it. __PREFIX__ shows the id back. Exporting spans needs OTEL_EXPORTER_OTLP_ENDPOINT.
+func featureTracing(mux *http.ServeMux, next http.Handler) http.Handler {
+	cfg, err := laneshift.LoadConfig("") // $LANESHIFT_CONFIG, else storage/laneshift/config.json
+	if err != nil {
+		log.Printf("tracing is off: %v (run php artisan laneshift:export-config)", err)
+		return next
+	}
+	tr, _, err := laneshift.NewTracingFromConfig(cfg, "go", os.Stdout) // the shutdown func is for a graceful exit; this lane has none
+	if err != nil {
+		log.Printf("tracing is off: %v", err)
+		return next
+	}
+	mux.HandleFunc("__PREFIX__", func(w http.ResponseWriter, r *http.Request) {
+		laneshift.LoggerFromContext(r.Context()).Info("hello from the go lane", "path", r.URL.Path)
+		laneshift.WriteJSON(w, 200, map[string]any{"lane": "go", "request_id": laneshift.RequestIDFromContext(r.Context()), "trace_id": laneshift.TraceFromContext(r.Context()).TraceID})
+	})
+	return tr.Middleware(next)
+}

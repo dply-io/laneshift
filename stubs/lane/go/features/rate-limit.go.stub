@@ -1,0 +1,39 @@
+// Written by `php artisan laneshift:add rate-limit`. Yours to edit.
+// To remove it: delete this file and the featureRateLimit line in main.go.
+package main
+
+import (
+	"net/http"
+
+	laneshift "github.com/dply-io/laneshift/go"
+)
+
+// featureRateLimit answers __PREFIX__ at 5 requests a minute per client address.
+// The counter is Laravel's: `RateLimiter::for('demo', ...)` + `throttle:demo` in PHP share it (needs CACHE_STORE=redis).
+func featureRateLimit(mux *http.ServeMux, next http.Handler) http.Handler {
+	mux.Handle("__PREFIX__", rateLimitDemo())
+	return next
+}
+
+func rateLimitDemo() http.Handler {
+	fail := func(err error) http.Handler { // a clear 503, not a crash, when the export or Redis is missing
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			laneshift.WriteJSON(w, 503, map[string]any{"lane": "go", "error": err.Error(), "hint": "php artisan laneshift:export-config"})
+		})
+	}
+	cfg, err := laneshift.LoadConfig("") // $LANESHIFT_CONFIG, else storage/laneshift/config.json
+	if err != nil {
+		return fail(err)
+	}
+	rdb, err := cfg.NewRedis()
+	if err != nil {
+		return fail(err)
+	}
+	limiter := laneshift.NewRateLimiter(laneshift.NewCacheFromConfig(rdb, cfg))
+	throttle := limiter.Throttle("demo", func(r *http.Request) []laneshift.Limit {
+		return []laneshift.Limit{laneshift.PerMinute(5).By(laneshift.ClientIP(r))}
+	})
+	return throttle(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		laneshift.WriteJSON(w, 200, map[string]any{"lane": "go", "limit": "5 a minute", "remaining": w.Header().Get("X-RateLimit-Remaining")})
+	}))
+}

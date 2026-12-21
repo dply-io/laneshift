@@ -1,0 +1,47 @@
+//! Written by `php artisan laneshift:add validation`. Yours to edit.
+//! To remove it: delete this file and its two lines in main.rs (`mod feature_validation;` and the `if feature_validation::serve` line).
+//!
+//! Answers __PREFIX__ by checking a JSON body with Laravel's own rule strings. A bad body gets Laravel's
+//! 422 {"message","errors"}. It needs no session, cache or Redis. For `exists` and `unique` rules,
+//! connect a `laneshift_lib::Laneshift` and call `.with_db(&ls)` on the validator.
+use laneshift_lib::Validator;
+use serde_json::{json, Value};
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::time::Duration;
+
+/// Called by main.rs for every request; true means this file answered it.
+pub fn serve(stream: &mut TcpStream, req: &str, path: &str) -> bool {
+    if !path.starts_with("__PREFIX__") {
+        return false;
+    }
+    let input = body(stream, req);
+    let rules = [("name", "required|string|min:3"), ("email", "required|email")];
+    // validate() is async; a throwaway current-thread runtime is enough for a rule check.
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
+    match rt.block_on(Validator::make(input, rules).validate()) {
+        Ok(validated) => reply(stream, 200, json!({"lane": "rust", "valid": true, "data": validated.0})),
+        Err(e) => reply(stream, 422, e.to_json()),
+    }
+}
+
+/// The JSON body. main.rs read the headers in one go; the rest of the body may still be on the wire.
+fn body(stream: &mut TcpStream, req: &str) -> Value {
+    let (head, mut body) = req.split_once("\r\n\r\n").map(|(h, b)| (h, b.to_string())).unwrap_or((req, String::new()));
+    let want = head.lines().find_map(|l| l.to_ascii_lowercase().starts_with("content-length:").then(|| l[15..].trim().parse::<usize>().unwrap_or(0))).unwrap_or(0).min(1 << 20);
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let mut buf = [0u8; 4096];
+    while body.len() < want {
+        match stream.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => body.push_str(&String::from_utf8_lossy(&buf[..n])),
+        }
+    }
+    serde_json::from_str(&body).unwrap_or_else(|_| json!({})) // no or bad JSON: validate an empty object
+}
+
+fn reply(stream: &mut TcpStream, status: u16, body: Value) -> bool {
+    let body = body.to_string();
+    let _ = write!(stream, "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nX-Served-By: rust\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    true
+}

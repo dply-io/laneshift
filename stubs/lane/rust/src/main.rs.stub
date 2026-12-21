@@ -1,6 +1,7 @@
 //! __NAME__: a laneshift Rust lane. Serves __ROUTE__ behind the proxy; PHP serves everything else.
 mod laneshift;
 __MODELS_MOD__
+// laneshift:features:mods (`php artisan laneshift:add <feature>` inserts one `mod feature_x;` line above this one per feature)
 use serde_json::json;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -22,17 +23,25 @@ fn handle(mut stream: TcpStream, cfg: &laneshift::Config) {
     let req = String::from_utf8_lossy(&buf[..n]);
     let path = req.split_whitespace().nth(1).unwrap_or("/").split('?').next().unwrap_or("/").to_string();
     let accept_json = req.to_ascii_lowercase().contains("accept: application/json");
-    let (status, ctype, extra, body) = match laneshift::maintenance(cfg, &path, accept_json) {
-        Some(r) => r,
-        None if path == "/__laneshift/health" => (200, "application/json".into(), vec![], json!({"ok": true, "lane": "rust", "maintenance": laneshift::is_down(cfg)}).to_string()),
+    // `php artisan down`: a 503 for everything except the health check
+    if let Some((status, ctype, extra, body)) = laneshift::maintenance(cfg, &path, accept_json) {
+        return reply(&mut stream, status, &ctype, extra, &body);
+    }
+    // laneshift:features:calls (`php artisan laneshift:add <feature>` inserts one `if feature_x::serve(..) { return; }` line above this one per feature)
+    let (status, ctype, extra, body): (u16, String, Vec<(String, String)>, String) = match path.as_str() {
+        "/__laneshift/health" => (200, "application/json".into(), vec![], json!({"ok": true, "lane": "rust", "maintenance": laneshift::is_down(cfg)}).to_string()),
         // Example route: replace with your handler. Flags are shared with PHP (`php artisan laneshift:flags set example on`).
-        None if path.starts_with("__PREFIX__") => {
+        p if p.starts_with("__PREFIX__") => {
             let flag = laneshift::flag_enabled(cfg, "example", query_user(&req));
             let body = json!({"lane": "rust", "path": path, "flag_example": flag.as_ref().copied().unwrap_or(false), "flag_error": flag.err()});
             (200, "application/json".into(), vec![], body.to_string())
         }
-        None => (404, "text/plain".into(), vec![], format!("Not found: {path}\n")),
+        _ => (404, "text/plain".into(), vec![], format!("Not found: {path}\n")),
     };
+    reply(&mut stream, status, &ctype, extra, &body);
+}
+
+fn reply(stream: &mut TcpStream, status: u16, ctype: &str, extra: Vec<(String, String)>, body: &str) {
     let mut head = format!("HTTP/1.1 {status} X\r\nContent-Type: {ctype}\r\nX-Served-By: rust\r\nContent-Length: {}\r\nConnection: close\r\n", body.len());
     for (k, v) in extra {
         head += &format!("{k}: {v}\r\n");

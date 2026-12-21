@@ -12,12 +12,10 @@ All lanes use the same `APP_KEY` (see [Before you start](/quick-start#before-you
 
 ## Set it up in 5 minutes
 
-This is code plus a shared `APP_KEY`, so `laneshift:add` generates nothing for it. It prints the steps and changes no file.
-
-1. Preview: `php artisan laneshift:add signed-urls --dry-run`. It prints `Nothing is generated for this feature: the steps below are all it needs.`, then two steps: give every lane the same `APP_KEY`, and copy the lane code from the Rust or Go tab below.
-2. Do those two steps.
-3. Check it: [Check it works](#check-it-works) has what a valid and a changed link answer.
-4. Undo: there is nothing to undo; remove the lane code you added.
+1. Preview: `php artisan laneshift:add signed-urls --dry-run` prints the lane file it would write and every edit.
+2. Apply it: `php artisan laneshift:add signed-urls`. It adds the route `/lane-demo/signed-urls/*`, writes `lanes/<lane>/feature_signed_urls.go` or `lanes/<lane>/src/feature_signed_urls.rs`, registers it at the lane's `// laneshift:features` marker and adds the `laneshift` module or crate (see [`laneshift:add`](/features/add#lane-code)). The only step left is the shared `APP_KEY`: give every lane the same one (`php artisan laneshift:dev` does).
+3. Check it: `curl -s http://127.0.0.1:8080/lane-demo/signed-urls/x` answers a `signed_url` good for ten minutes; opening it answers `{"lane":"go","valid":true}`. On a generated Go and a generated Rust lane, a link opened as issued answered `200` with `"valid":true`, and the same link with its path changed answered `403` (`{"error":"laneshift: invalid signed URL",...}` in Go, `{"error":"Invalid",...}` in Rust). [Check it works](#check-it-works) has more.
+4. Undo: delete the lane file, the registration line and the route line the command printed.
 
 ## Do this
 
