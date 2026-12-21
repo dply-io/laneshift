@@ -229,7 +229,7 @@ Every feature has a one-command setup: `php artisan laneshift:add` lists them, `
 
 ## Status and limitations
 
-Early. The latest release is `v0.6.0`, with the Rust crates on [crates.io](https://crates.io/crates/laneshift) (`laneshift` and `laneshift-laravel`). Treat it as something to evaluate, not to put in front of production traffic without your own testing. Coming from `v0.5.0`? Read [Upgrading](docs/upgrade.md) first: some behaviour changed. [Laravel Rust and Laravel Go lanes](docs/features/laravel-frameworks.md) are new in this release.
+Early. The latest release is `v0.7.0`, with the Rust crates on [crates.io](https://crates.io/crates/laneshift) (`laneshift` and `laneshift-laravel`). Treat it as something to evaluate, not to put in front of production traffic without your own testing. Coming from `v0.6.0`? Read [Upgrading](docs/upgrade.md) first: some behaviour changed. [Laravel Rust and Laravel Go lanes](docs/features/laravel-frameworks.md) are new in this release.
 
 - **Laravel middleware does not run on lane routes.** Auth, throttling, policies and logging must be done in the lane. Helpers exist for some of these.
 - **Sessions:** `redis`, `database`, `file` (needs a filesystem shared with the lanes) and `cookie` stores, PHP or JSON serialization. See [compatibility](docs/compatibility.md).

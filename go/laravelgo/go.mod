@@ -3,7 +3,7 @@ module github.com/dply-io/laneshift/go/laravelgo
 go 1.27
 
 require (
-	github.com/dply-io/laneshift/go v0.6.0
+	github.com/dply-io/laneshift/go v0.7.0
 	github.com/go-sql-driver/mysql v1.10.1
 	github.com/jackc/pgx/v5 v5.12.0
 	github.com/redis/go-redis/v9 v9.24.1

@@ -1,6 +1,16 @@
 # Upgrading
 
-Version 0.6.0 changes some behaviour. Do these in order. The full list of changes is in [CHANGELOG.md](https://github.com/dply-io/laneshift/blob/main/CHANGELOG.md).
+Versions 0.6.0 and 0.7.0 change some behaviour. Do these in order. The full list of changes is in [CHANGELOG.md](https://github.com/dply-io/laneshift/blob/main/CHANGELOG.md).
+
+## From 0.6.0 to 0.7.0 {#from-0-6}
+
+Upgrade the package, the proxy and the lanes together, then check these:
+
+1. **Lane error counts go up after a failover.** A request that failed over to PHP (`fallback_failover: php`) now counts as an error for the lane that failed, in `GET /__laneshift/stats`, the console and `laneshift:top`. Visitors still get the page. If an alert or a dashboard reads lane errors, expect a lane that only fails over to start showing errors. Canary rollback is unchanged.
+2. **Forced-lane tests.** A test that forces a lane (`X-Laneshift-Force-Lane`) can be answered by PHP after a failover. The response then carries `X-Laneshift-Failover: <lane>`; assert that it is absent. `laneshift:contracts:test` now fails a cell that PHP answered after a failover. See [Failover in tests and in the numbers](/features/shadow#failover-in-tests-and-in-the-numbers).
+3. Nothing else is required. Sticky canaries by `header:<Name>` or `cookie:<name>` and `laneshift:add` are new and optional.
+
+## From 0.5.0 to 0.6.0 {#from-0-5}
 
 ## Do this
 
