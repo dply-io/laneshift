@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-21
+
 ### Added
 
 - `php artisan laneshift:add <feature>` sets up one feature in one command: it adds the route (or pin) to
