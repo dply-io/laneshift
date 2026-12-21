@@ -4,6 +4,15 @@
 
 ### Added
 
+- `php artisan laneshift:add <feature>` sets up one feature in one command: it adds the route (or pin) to
+  `config/laneshift.php` and the `CACHE_STORE=redis` line to `.env` where the feature needs them, runs
+  `laneshift:export-config`, and ends by printing what changed, how to see it working and how to undo it. With no
+  argument it lists the features and whether each is set up. `--dry-run` prints the change and writes nothing;
+  `--lane=` and `--route=` pick the lane project and the path; `--force` also changes an `.env` key set to another
+  value. It never replaces a route entry or value you set, and a second run changes nothing. The table of features is
+  `Laneshift\Features`. It writes no lane code: for features that are lane code it prints the steps. Every page under
+  `docs/features` now starts with a "Set it up in 5 minutes" section, and `docs/features/add.md` describes the command.
+
 - Canary `sticky` accepts `header:<Name>` and `cookie:<name>` (for example `header:X-Tenant-Id`): the lane is chosen by
   `crc32(value) % 100`, so `percent` is a share of tenants rather than sessions. A missing or empty value falls back to
   `session`. Bad values are refused by route-map validation and by the proxy at load. `laneshift:canary list` shows the

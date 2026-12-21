@@ -225,6 +225,8 @@ php artisan laneshift:doctor         # in a second terminal
 
 The scaffolded lanes are hello-world servers with no dependencies. Add the [Rust crate](docs/reference/rust.md) or [Go module](docs/reference/go.md) when a handler needs sessions, cache or queues. [`laneshift:make:lane`](docs/features/make-lane.md) creates a fuller one.
 
+Every feature has a one-command setup: `php artisan laneshift:add` lists them, `php artisan laneshift:add <feature> --dry-run` shows what would change, and each run ends with how to see it working and how to undo it. See [`laneshift:add`](docs/features/add.md).
+
 ## Status and limitations
 
 Early. The latest release is `v0.6.0`, with the Rust crates on [crates.io](https://crates.io/crates/laneshift) (`laneshift` and `laneshift-laravel`). Treat it as something to evaluate, not to put in front of production traffic without your own testing. Coming from `v0.5.0`? Read [Upgrading](docs/upgrade.md) first: some behaviour changed. [Laravel Rust and Laravel Go lanes](docs/features/laravel-frameworks.md) are new in this release.

@@ -8,6 +8,15 @@ Every request gets one id that shows up in the proxy's log and in each lane's lo
 - **Start with:** add the tracing middleware to each lane, such as `LaneshiftContext` in PHP.
 :::
 
+## Set it up in 5 minutes
+
+This is middleware you add yourself, so `laneshift:add` generates nothing for it. It prints the steps and changes no file.
+
+1. Preview: `php artisan laneshift:add tracing --dry-run`. It prints `Nothing is generated for this feature: the steps below are all it needs.`, the one step (add the `LaneshiftContext` middleware in PHP and the tracing middleware in each lane) and the check.
+2. Add the middleware as shown below.
+3. Check it: [Check it works](#check-it-works) has the exact `curl` and the headers to expect.
+4. Undo: there is nothing to undo; remove the middleware you added.
+
 ## Do this
 
 The proxy does its part by itself: it gives every request an id and writes one JSON line per request to its access log (stdout under `laneshift:dev`). Add this to each lane so the lane's own log lines carry the same id:

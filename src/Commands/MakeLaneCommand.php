@@ -110,19 +110,16 @@ class MakeLaneCommand extends Command
         $src = is_file($file) ? file_get_contents($file) : null;
         $entry = "['path' => '$route', 'lane' => '$kind']";
         // a commented-out example of the same route does not count
-        $routed = $src !== null && preg_match('#^(?![ \t]*(?://|\#|\*)).*'.preg_quote("'path' => '$route'", '#').'#m', $src, $m, PREG_OFFSET_CAPTURE);
-        if ($routed) {
-            $line = substr_count($src, "\n", 0, $m[0][1]) + 1;
+        if ($src !== null && ($line = \Laneshift\Features::routeLine($src, $route))) {
             $this->info("Route $route is already in config/laneshift.php (line $line), so nothing was added to routes. Make sure dev.lanes.$kind.cwd is base_path('lanes/$name') so laneshift:dev runs this project.");
 
             return;
         }
-        if ($src === null || ! preg_match('/^\s*\'routes\' => \[\s*\n/m', $src)) {
+        if ($src === null || ($src = \Laneshift\Features::addRoute($src, $entry)) === null) {
             $this->warn("Wire it by hand in config/laneshift.php: routes[] = $entry; dev.lanes.$kind.cwd = base_path('lanes/$name')");
 
             return;
         }
-        $src = preg_replace('/^(\s*\'routes\' => \[\s*\n)/m', "\$1        $entry,\n", $src, 1);
         $src = str_replace("base_path('lanes/$kind')", "base_path('lanes/$name')", $src);
         file_put_contents($file, $src);
         $this->info("wired config/laneshift.php: $entry, dev.lanes.$kind.cwd -> lanes/$name");

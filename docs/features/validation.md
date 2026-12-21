@@ -8,6 +8,15 @@ Check input in a Rust or Go lane with the same rules you write in Laravel, and g
 - **Start with:** `Validator::make(input, rules)` in Rust, see [Validate a request](#validate-a-request).
 :::
 
+## Set it up in 5 minutes
+
+This is lane code, so `laneshift:add` generates nothing for it. It prints the steps and changes no file.
+
+1. Preview: `php artisan laneshift:add validation --dry-run`. It prints `Nothing is generated for this feature: the steps below are all it needs.`, the one step (copy the lane code from the Rust or Go tab below) and the check.
+2. Send a path to a lane first with `php artisan laneshift:add route-map --route=/rust/validate`, then follow the steps below.
+3. Check it: [Check it works](#check-it-works) has the exact command and the answer to expect.
+4. Undo: there is nothing to undo; remove the lane code you added.
+
 ## Do this
 
 ::: code-group

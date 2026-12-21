@@ -9,6 +9,7 @@ Verified against `php artisan list laneshift` and each command's `--help`.
 | Command | Purpose | Page |
 |---|---|---|
 | `laneshift:install` | Publish `config/laneshift.php` and scaffold `lanes/rust` and `lanes/go`. | [Scaffolding](/features/make-lane) |
+| `laneshift:add` | Set up one feature: its config, `.env` line and starter route, then how to check it and undo it. No argument lists the features. | [Set up a feature](/features/add) |
 | `laneshift:export-config` | Write `storage/laneshift/config.json`: the route map, plus the session settings and Redis database numbers the lanes need. | [Route map](/features/route-map) |
 | `laneshift:dev` | Run `artisan serve`, the lane services and the proxy with one multiplexed log. | [below](#laneshift-dev) |
 | `laneshift:routes` | Show the merged route map and where each rule comes from. | [Route map](/features/route-map) |
@@ -34,6 +35,7 @@ Arguments and options:
 | Command | Arguments | Options |
 |---|---|---|
 | `laneshift:install` | | `--force` overwrite existing files |
+| `laneshift:add` | `feature` (omit to list them) | `--lane=` project under `lanes/`; `--route=` path for the route or pin; `--force` change an `.env` key set to another value; `--dry-run` print the change, write nothing |
 | `laneshift:export-config` | | `--path=` output file (default `storage/laneshift/config.json`) |
 | `laneshift:dev` | | `--no-serve` skip `artisan serve`; `--no-proxy` skip the proxy |
 | `laneshift:routes` | | `--json` |

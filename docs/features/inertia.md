@@ -8,6 +8,15 @@ A Rust or Go lane can serve Inertia pages, using the same frontend as your Larav
 - **Start with:** route the page to a lane, then render it there (see the code below).
 :::
 
+## Set it up in 5 minutes
+
+This is lane code, so `laneshift:add` generates nothing for it. It prints the steps and changes no file.
+
+1. Preview: `php artisan laneshift:add inertia --dry-run`. It prints `Nothing is generated for this feature: the steps below are all it needs.`, the one step (copy the lane code from the Rust or Go tab below) and the check.
+2. Send the page to a lane first with `php artisan laneshift:add route-map --route=/users*`, then follow the steps below.
+3. Check it: [Check it works](#check-it-works) has the exact command and the answer to expect.
+4. Undo: there is nothing to undo; remove the lane code you added.
+
 ## Do this
 
 Render the page from the lane you route it to:

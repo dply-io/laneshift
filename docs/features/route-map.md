@@ -8,6 +8,31 @@ List the routes you want Rust or Go to serve; PHP keeps the rest.
 - **Start with:** list the routes in `config/laneshift.php`, then `php artisan laneshift:export-config`.
 :::
 
+## Set it up in 5 minutes
+
+You need the starter lanes (`php artisan laneshift:install`, see [New lanes](/features/make-lane)).
+
+1. Preview, which writes nothing: `php artisan laneshift:add route-map --dry-run`
+2. Apply it: `php artisan laneshift:add route-map`. It adds one rule to `routes` in `config/laneshift.php` and runs `laneshift:export-config`:
+
+   ```text
+   ['path' => '/lane-demo/route-map/*', 'lane' => 'rust']
+   ```
+
+   The path is a demo one, so none of your pages moves. Use `--route=/search*` for a real path and `--lane=go` (a folder under `lanes/`) for another lane.
+3. Check it: `php artisan laneshift:routes` prints
+
+   ```text
+   +---+------------------------+---------+------+---------+--------+
+   | # | path                   | methods | lane | options | source |
+   +---+------------------------+---------+------+---------+--------+
+   | 1 | /lane-demo/route-map/* | *       | rust |         | config |
+   +---+------------------------+---------+------+---------+--------+
+   ```
+
+   Then run `php artisan laneshift:dev` and open `http://127.0.0.1:8080/lane-demo/route-map/x`. The starter lane answers `Hello from Rust! path=/lane-demo/route-map/x`.
+4. Undo: delete that line from `routes` and run `php artisan laneshift:export-config`.
+
 ## Do this
 
 ::: code-group

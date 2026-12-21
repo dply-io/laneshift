@@ -8,6 +8,29 @@ Count requests in one place, so a client cannot get a fresh limit by hitting a R
 - **Start with:** add the route to `'routes'`, then `php artisan laneshift:export-config`.
 :::
 
+## Set it up in 5 minutes
+
+You need the starter lanes (`php artisan laneshift:install`).
+
+1. Preview, which writes nothing: `php artisan laneshift:add rate-limit --dry-run`
+2. Apply it: `php artisan laneshift:add rate-limit`. It adds one rule to `routes` in `config/laneshift.php` and runs `laneshift:export-config`:
+
+   ```text
+   ['path' => '/lane-demo/rate-limit/*', 'lane' => 'rust']
+   ```
+
+   Use `--route=/api/v2/*` for the route that has your `throttle:` limit. It generates no lane code: the counting is in the Rust and Go tabs below.
+3. Check it: `php artisan laneshift:routes` prints
+
+   ```text
+   +---+-------------------------+---------+------+---------+--------+
+   | # | path                    | methods | lane | options | source |
+   +---+-------------------------+---------+------+---------+--------+
+   | 1 | /lane-demo/rate-limit/* | *       | rust |         | config |
+   +---+-------------------------+---------+------+---------+--------+
+   ```
+4. Undo: delete that line from `routes` and run `php artisan laneshift:export-config`.
+
 ## Do this
 
 ::: code-group

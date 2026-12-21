@@ -8,6 +8,15 @@ One command starts PHP, your lanes and the proxy, with all their output in one p
 - **Start with:** `php artisan laneshift:dev`
 :::
 
+## Set it up in 5 minutes
+
+It is one command, so `laneshift:add` generates nothing. It prints the step and changes no file.
+
+1. Preview: `php artisan laneshift:add dev --dry-run`. It prints `Nothing is generated for this feature: the steps below are all it needs.` and `php artisan laneshift:dev`.
+2. Run `php artisan laneshift:dev` (you need `laneshift-proxy` on your `PATH`, see [Proxy rules](/features/proxy), and a route that points at a lane, see [Route map](/features/route-map)).
+3. Check it: [Check it works](#check-it-works) shows the log lines to expect; then open `http://127.0.0.1:8080/__laneshift/health`.
+4. Undo: there is nothing to undo; Ctrl-C stops everything it started.
+
 ## Do this
 
 See [Before you start](/quick-start#before-you-start) (the proxy has to be built and on your `PATH`), then:

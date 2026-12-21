@@ -8,6 +8,15 @@ Return lists and pages of results from a Rust or Go lane in the same JSON shape 
 - **Start with:** `Resource::collection(rows)` in Rust or `laneshift.ResourceCollection(rows)` in Go, see [Wrap and paginate](#wrap-and-paginate).
 :::
 
+## Set it up in 5 minutes
+
+This is lane code, so `laneshift:add` generates nothing for it. It prints the steps and changes no file.
+
+1. Preview: `php artisan laneshift:add resources --dry-run`. It prints `Nothing is generated for this feature: the steps below are all it needs.`, the one step (copy the lane code from the Rust or Go tab below) and the check.
+2. Send the list endpoint to a lane first with `php artisan laneshift:add route-map --route=/products*`, then follow the steps below.
+3. Check it: [Check it works](#check-it-works) has the exact command and the answer to expect.
+4. Undo: there is nothing to undo; remove the lane code you added.
+
 ## Do this
 
 ::: code-group
