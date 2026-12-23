@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-23
+
+### Security
+
+- Test and development dependencies: `league/commonmark` 2.10.12 to 2.11.1 in the two lockfiles (advisory
+  PKSA-pfdn-kcbw-n4m7, published 2026-12-22). It is not a dependency of the package itself.
+
 ### Added
 
 - `laneshift:add` now writes the lane code, in Rust and Go, for `rate-limit`, `sessions`, `cache`, `signed-urls`,
