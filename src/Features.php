@@ -11,11 +11,16 @@ namespace Laneshift;
  *   pin     the page given with --route is added to 'pins' (no default: it is the user's own page)
  *   env     .env keys to set when absent
  *   run     artisan commands to run
+ *   code    the lane code `laneshift:add` writes (stubs/lane/<kind>/features/<page>.*): `lib` = it needs the laneshift
+ *           crate / Go module, `starter` = it needs the starter's own helpers (laneshift.rs / laneshift.go, make:lane lanes only)
+ *   try     how to see it working once the code is there; {url} as in verify
  *   steps   what to do by hand when the command cannot do it (lane code, app-specific config)
  *   verify  how to see it working; {url} is the proxy address plus the route (a `*` becomes `x`)
  */
 final class Features
 {
+    public const LANE_STEP = 'Lane code: copy it from the Rust or Go tab of the docs page (add the laneshift crate or Go module first: Rust API, Go API)';
+
     public const REDIS = ['CACHE_STORE' => 'redis'];
 
     /** A demo path no real page uses, so a starter route never takes over something of yours. Pass --route=/your/page for the real one. */
@@ -28,7 +33,7 @@ final class Features
     {
         $routes = 'php artisan laneshift:routes';
         $urlStep = 'php artisan laneshift:dev, then open {url}  (the starter lane answers "{hello}")';
-        $lane = 'Lane code: copy it from the Rust or Go tab of the docs page (add the laneshift crate or Go module first: Rust API, Go API)';
+        $lane = self::LANE_STEP;
 
         return [
             'route-map' => ['group' => 'Move a route', 'desc' => 'Send chosen paths to a Rust or Go lane; PHP keeps the rest.', 'page' => 'route-map',
@@ -40,7 +45,10 @@ final class Features
             'proxy' => ['group' => 'Move a route', 'desc' => 'One address in front of PHP, Rust and Go.', 'page' => 'proxy',
                 'steps' => ['cd vendor/dply-io/laneshift/proxy && go build -o ~/.local/bin/laneshift-proxy .', 'php artisan laneshift:export-config'],
                 'verify' => ['command -v laneshift-proxy', 'php artisan laneshift:proxy caddy']],
-            'validation' => ['group' => 'Move a route', 'desc' => 'Run Laravel-style validation rules in a lane.', 'page' => 'validation', 'steps' => [$lane], 'verify' => ['php artisan laneshift:doctor']],
+            'validation' => ['group' => 'Move a route', 'desc' => 'Run Laravel-style validation rules in a lane.', 'page' => 'validation',
+                'route' => ['path' => self::demo('validation'), 'lane' => '{lane}'], 'code' => ['lib' => true], 'steps' => [$lane], 'verify' => [$routes, $urlStep],
+                'try' => ['curl -s -X POST -H \'Content-Type: application/json\' -d \'{"name":"ab"}\' {url}   (422 with errors for name and email)',
+                    'curl -s -X POST -H \'Content-Type: application/json\' -d \'{"name":"Ada","email":"ada@example.com"}\' {url}   (valid)']],
             'resources' => ['group' => 'Move a route', 'desc' => 'Laravel-shaped JSON lists and pages from a lane.', 'page' => 'resources', 'steps' => [$lane], 'verify' => ['php artisan laneshift:doctor']],
             'inertia' => ['group' => 'Move a route', 'desc' => 'Serve Inertia pages from a lane.', 'page' => 'inertia', 'steps' => [$lane], 'verify' => ['php artisan laneshift:doctor']],
             'livewire' => ['group' => 'Move a route', 'desc' => 'Keep a Blade page with a Livewire component on PHP.', 'page' => 'livewire',
@@ -48,23 +56,30 @@ final class Features
             'contracts' => ['group' => 'Move a route', 'desc' => 'Describe an endpoint once in PHP; get Rust and Go code and parity tests.', 'page' => 'contracts',
                 'steps' => ['write a #[Contract] class (see the page), then php artisan laneshift:contracts:generate'], 'verify' => ['php artisan laneshift:contracts:test']],
             'streaming' => ['group' => 'Move a route', 'desc' => 'Stream exports and events from a lane.', 'page' => 'streaming',
-                'route' => ['path' => self::demo('streaming'), 'lane' => '{lane}'], 'verify' => [$routes, $urlStep]],
+                'route' => ['path' => self::demo('streaming'), 'lane' => '{lane}'], 'code' => [], 'verify' => [$routes, $urlStep],
+                'try' => ['curl -N {url}   (five "data: event N" lines, 200 ms apart)']],
 
             'sessions' => ['group' => 'Share data', 'desc' => 'Lanes read the login and CSRF token PHP created.', 'page' => 'sessions',
-                'route' => ['path' => self::demo('sessions'), 'lane' => '{lane}'], 'steps' => [$lane], 'verify' => [$routes, 'php artisan laneshift:doctor', $urlStep]],
+                'route' => ['path' => self::demo('sessions'), 'lane' => '{lane}'], 'code' => ['lib' => true, 'needs' => ['APP_KEY', 'REDIS_URL']], 'steps' => [$lane], 'verify' => [$routes, 'php artisan laneshift:doctor', $urlStep],
+                'try' => ['curl -s {url}   (a guest: "authenticated":false; send a browser\'s session cookie with -H \'Cookie: ...\' to see its user)']],
             'sanctum' => ['group' => 'Share data', 'desc' => 'Lanes accept the Sanctum tokens your API clients already hold.', 'page' => 'sanctum',
                 'route' => ['path' => self::demo('sanctum'), 'lane' => '{lane}'], 'steps' => ['Sanctum itself: php artisan install:api, then the HasApiTokens trait on User', $lane], 'verify' => [$routes, $urlStep]],
             'cache' => ['group' => 'Share data', 'desc' => 'Share cached values, locks and queues between PHP and the lanes.', 'page' => 'cache',
-                'env' => self::REDIS, 'steps' => ['Start the proxy and the lanes with the same REDIS_URL as Laravel', $lane], 'verify' => ['php artisan laneshift:doctor']],
+                'env' => self::REDIS, 'route' => ['path' => self::demo('cache'), 'lane' => '{lane}'], 'code' => ['lib' => true, 'needs' => ['APP_KEY', 'REDIS_URL']],
+                'steps' => ['Start the proxy and the lanes with the same REDIS_URL as Laravel', $lane], 'verify' => [$routes, 'php artisan laneshift:doctor', $urlStep],
+                'try' => ['curl -s {url}   (twice: "hits" goes up by one, "remembered_for_a_minute" stays the same)']],
             'models' => ['group' => 'Share data', 'desc' => 'Rust and Go structs from your Eloquent models.', 'page' => 'models',
                 'steps' => ['php artisan migrate', 'php artisan laneshift:models'], 'verify' => ['php artisan laneshift:models --stdout']],
             'storage' => ['group' => 'Share data', 'desc' => 'Lanes use Laravel disks and send the same live events.', 'page' => 'storage',
                 'steps' => ['php artisan laneshift:export-config  (disks and broadcasting come from your own config/filesystems.php)'], 'verify' => ['php artisan laneshift:doctor']],
-            'signed-urls' => ['group' => 'Share data', 'desc' => 'Signed links, Crypt and Hash that every lane can check.', 'page' => 'signed-urls', 'steps' => ['Give every lane the same APP_KEY', $lane], 'verify' => ['php artisan laneshift:doctor']],
+            'signed-urls' => ['group' => 'Share data', 'desc' => 'Signed links, Crypt and Hash that every lane can check.', 'page' => 'signed-urls',
+                'route' => ['path' => self::demo('signed-urls'), 'lane' => '{lane}'], 'code' => ['lib' => true, 'needs' => ['APP_KEY']], 'steps' => ['Give every lane the same APP_KEY', $lane], 'verify' => [$routes, 'php artisan laneshift:doctor', $urlStep],
+                'try' => ['curl -s {url}   (answers a "signed_url" good for ten minutes)', 'curl -s "<that signed_url>"   ("valid":true; change one character and it answers 403)']],
             'laravel-frameworks' => ['group' => 'Share data', 'desc' => 'A Laravel Rust or Laravel Go app as a lane, with PHP sessions.', 'page' => 'laravel-frameworks',
                 'steps' => ['Follow "Set up" on the page: the adapter needs your APP_KEY, session settings and one password-hash function'], 'verify' => ['php artisan laneshift:doctor']],
             'rate-limit' => ['group' => 'Share data', 'desc' => 'One shared rate limit for PHP and the lanes.', 'page' => 'rate-limit',
-                'route' => ['path' => self::demo('rate-limit'), 'lane' => '{lane}'], 'steps' => [$lane], 'verify' => [$routes, $urlStep]],
+                'env' => self::REDIS, 'route' => ['path' => self::demo('rate-limit'), 'lane' => '{lane}'], 'code' => ['lib' => true, 'needs' => ['APP_KEY', 'REDIS_URL']], 'steps' => [$lane], 'verify' => [$routes, $urlStep],
+                'try' => ['for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w "%{http_code}\n" {url}; done   (five 200, then 429)']],
 
             'shadow' => ['group' => 'Roll out', 'desc' => 'Compare a lane with PHP on real traffic, without users seeing it.', 'page' => 'shadow#shadow-requests',
                 'route' => ['path' => self::demo('shadow'), 'lane' => '{lane}', 'shadow' => true], 'steps' => ['PHP must still answer the same path: keep your Laravel route next to the lane\'s'],
@@ -75,10 +90,15 @@ final class Features
             'fallback' => ['group' => 'Roll out', 'desc' => 'Choose which lane answers every route you did not list.', 'page' => 'shadow#fallback-lane',
                 'env' => self::REDIS, 'steps' => ['php artisan laneshift:fallback rust  (flips the whole app live: not done for you)'], 'verify' => ['php artisan laneshift:fallback status']],
             'flags-maintenance' => ['group' => 'Roll out', 'desc' => 'php artisan down and feature flags apply to the lanes too.', 'page' => 'flags-maintenance',
-                'env' => self::REDIS, 'steps' => ['php artisan laneshift:flags set example on  (the starter lanes read the flag "example")'], 'verify' => ['php artisan laneshift:flags list']],
+                'env' => self::REDIS, 'route' => ['path' => self::demo('flags-maintenance'), 'lane' => '{lane}'], 'code' => ['starter' => true],
+                'steps' => ['php artisan laneshift:flags set example on  (the starter lanes read the flag "example")'], 'verify' => [$routes, 'php artisan laneshift:flags list'],
+                'try' => ['php artisan laneshift:flags set new-checkout on', 'curl -s "{url}?flag=new-checkout"   ("enabled":true, and "enabled":false until the flag is on)']],
 
             'doctor' => ['group' => 'Operate', 'desc' => 'Check config, tables, lane health and proxy sync.', 'page' => 'doctor', 'steps' => ['php artisan laneshift:doctor'], 'verify' => ['php artisan laneshift:doctor']],
-            'tracing' => ['group' => 'Operate', 'desc' => 'One request id through PHP, the proxy and the lanes.', 'page' => 'tracing', 'steps' => ['Add the LaneshiftContext middleware in PHP and the tracing middleware in each lane (see the page)'], 'verify' => ['php artisan laneshift:doctor']],
+            'tracing' => ['group' => 'Operate', 'desc' => 'One request id through PHP, the proxy and the lanes.', 'page' => 'tracing',
+                'route' => ['path' => self::demo('tracing'), 'lane' => '{lane}'], 'code' => ['lib' => true],
+                'steps' => ['Add the LaneshiftContext middleware in PHP (see the page); the lane side is generated'], 'verify' => [$routes, 'php artisan laneshift:doctor', $urlStep],
+                'try' => ['curl -si -H \'X-Laneshift-Request-Id: demo-1\' {url}   (the body and the lane\'s JSON log line carry "demo-1")']],
             'console' => ['group' => 'Operate', 'desc' => 'A live view of each lane\'s traffic, speed and errors.', 'page' => 'console', 'steps' => ['php artisan laneshift:dev'], 'verify' => ['php artisan laneshift:top --once', 'open http://127.0.0.1:8080/__laneshift/console']],
             'compose' => ['group' => 'Operate', 'desc' => 'Run PHP, the lanes, Redis and the proxy in Docker.', 'page' => 'compose', 'steps' => ['php artisan laneshift:compose'], 'verify' => ['docker compose -f docker-compose.laneshift.yml config -q']],
             'bench' => ['group' => 'Operate', 'desc' => 'Time one endpoint in PHP, Rust and Go on your machine.', 'page' => 'bench', 'steps' => ['cd vendor/dply-io/laneshift/proxy && go build -o laneshift-bench ./cmd/bench'], 'verify' => ['./laneshift-bench -h']],

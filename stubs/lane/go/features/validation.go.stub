@@ -1,0 +1,26 @@
+// Written by `php artisan laneshift:add validation`. Yours to edit.
+// To remove it: delete this file and the featureValidation line in main.go.
+package main
+
+import (
+	"net/http"
+
+	laneshift "github.com/dply-io/laneshift/go"
+)
+
+// featureValidation answers __PREFIX__ by checking the JSON or form body with Laravel's own rule strings.
+// A bad body gets Laravel's 422 {"message","errors"}. It needs no session, cache or Redis.
+// For `exists` and `unique` rules pass &laneshift.SQLPresence{DB: db} instead of nil.
+func featureValidation(mux *http.ServeMux, next http.Handler) http.Handler {
+	mux.HandleFunc("__PREFIX__", func(w http.ResponseWriter, r *http.Request) {
+		data, ok := laneshift.ValidateRequest(w, r, map[string]string{
+			"name":  "required|string|min:3",
+			"email": "required|email",
+		}, nil)
+		if !ok {
+			return // ValidateRequest already answered 422
+		}
+		laneshift.WriteJSON(w, 200, map[string]any{"lane": "go", "valid": true, "data": data})
+	})
+	return next
+}

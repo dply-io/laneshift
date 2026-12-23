@@ -10,12 +10,10 @@ Check input in a Rust or Go lane with the same rules you write in Laravel, and g
 
 ## Set it up in 5 minutes
 
-This is lane code, so `laneshift:add` generates nothing for it. It prints the steps and changes no file.
-
-1. Preview: `php artisan laneshift:add validation --dry-run`. It prints `Nothing is generated for this feature: the steps below are all it needs.`, the one step (copy the lane code from the Rust or Go tab below) and the check.
-2. Send a path to a lane first with `php artisan laneshift:add route-map --route=/rust/validate`, then follow the steps below.
-3. Check it: [Check it works](#check-it-works) has the exact command and the answer to expect.
-4. Undo: there is nothing to undo; remove the lane code you added.
+1. Preview: `php artisan laneshift:add validation --dry-run` prints the lane file it would write and every edit.
+2. Apply it: `php artisan laneshift:add validation`. It adds the route `/lane-demo/validation/*`, writes `lanes/<lane>/feature_validation.go` or `lanes/<lane>/src/feature_validation.rs` (rules `name: required|string|min:3`, `email: required|email`), registers it at the lane's `// laneshift:features` marker and adds the `laneshift` module or crate (see [`laneshift:add`](/features/add#lane-code)). Edit the rules in the file. Pass `--route=` for your real path.
+3. Check it: `curl -s -X POST -H 'Content-Type: application/json' -d '{"name":"ab"}' http://127.0.0.1:8080/lane-demo/validation/x`. A generated Go lane and a generated Rust lane both answered `422` with `{"message":"The email field is required. (and 1 more error)","errors":{...}}` (name too short, email missing; the order of the keys differs), and `{"name":"Ada","email":"ada@example.com"}` answered `200` with `"valid":true`. [Check it works](#check-it-works) has the full command.
+4. Undo: delete the lane file, the registration line and the route line the command printed.
 
 ## Do this
 

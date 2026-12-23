@@ -10,12 +10,12 @@ Every request gets one id that shows up in the proxy's log and in each lane's lo
 
 ## Set it up in 5 minutes
 
-This is middleware you add yourself, so `laneshift:add` generates nothing for it. It prints the steps and changes no file.
+The lane side is generated; the PHP `LaneshiftContext` middleware is yours to add (below).
 
-1. Preview: `php artisan laneshift:add tracing --dry-run`. It prints `Nothing is generated for this feature: the steps below are all it needs.`, the one step (add the `LaneshiftContext` middleware in PHP and the tracing middleware in each lane) and the check.
-2. Add the middleware as shown below.
-3. Check it: [Check it works](#check-it-works) has the exact `curl` and the headers to expect.
-4. Undo: there is nothing to undo; remove the middleware you added.
+1. Preview: `php artisan laneshift:add tracing --dry-run` prints the lane file it would write and every edit.
+2. Apply it: `php artisan laneshift:add tracing`. It adds the route `/lane-demo/tracing/*` and writes `lanes/<lane>/feature_tracing.go` or `lanes/<lane>/src/feature_tracing.rs`, registers it at the lane's `// laneshift:features` marker and adds the `laneshift` module or crate (see [`laneshift:add`](/features/add#lane-code)). In a Go lane it wraps every route of the lane in the tracing middleware, so each request gets the proxy's request id and a JSON log line. A Rust starter lane has no middleware layer: the file logs and answers the id on the demo route, and shows the two calls (`TraceContext::from_headers`, `trace::log`) to copy into your own handlers.
+3. Check it: `curl -si -H 'X-Laneshift-Request-Id: demo-1' http://127.0.0.1:8080/lane-demo/tracing/x`. On a generated Go and a generated Rust lane the body carried `"request_id":"demo-1"` and a `trace_id`, both lanes echoed `X-Laneshift-Request-Id: demo-1` as a header, and the Rust lane printed a JSON log line holding the same `request_id` (the Go lane prints a `request` log line with a `request_id` for every request). [Check it works](#check-it-works) has the proxy side.
+4. Undo: delete the lane file, the registration line and the route line the command printed. The PHP middleware, if you added it, is yours to remove.
 
 ## Do this
 

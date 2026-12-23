@@ -21,7 +21,7 @@ You need the starter lanes (`php artisan laneshift:install`) and a `redis`, `dat
    ['path' => '/lane-demo/sessions/*', 'lane' => 'rust']
    ```
 
-   Use `--route=/account` to send your real page to a lane instead. The command generates no lane code: the code that reads the session is in the Rust and Go tabs below.
+   Use `--route=/account` to send your real page to a lane instead. It also writes `lanes/<lane>/feature_sessions.go` or `lanes/<lane>/src/feature_sessions.rs`, registers it at the lane's `// laneshift:features` marker and adds the `laneshift` module or crate (see [`laneshift:add`](/features/add#lane-code)). The generated route answers who is logged in; it reads `redis`, `file` and `cookie` stores in Go, and `database` too in Rust (a Go lane needs a `*sql.DB` passed instead of `nil` in the file for `database`).
 3. Check it: `php artisan laneshift:routes` prints
 
    ```text
@@ -33,7 +33,8 @@ You need the starter lanes (`php artisan laneshift:install`) and a `redis`, `dat
    ```
 
    `php artisan laneshift:doctor` prints a line per check (`session driver 'database' supported`) and starts a line with `!` or a cross for anything to fix.
-4. Undo: delete that line from `routes` and run `php artisan laneshift:export-config`.
+4. See it working: `curl -s http://127.0.0.1:8080/lane-demo/sessions/x`. Run as a guest on a generated Go and a generated Rust lane, the answers were `{"authenticated":false,"lane":"go"}` and `{"lane":"rust","authenticated":false,"user_id":null,"has_csrf_token":false}`. A logged-in answer (`user_id` filled) was not tried: send your browser's session cookie to see yours.
+5. Undo: delete the lane file and the registration line it added (the command prints them), delete the route line and run `php artisan laneshift:export-config`.
 
 ## Do this
 

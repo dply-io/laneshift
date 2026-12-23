@@ -227,6 +227,8 @@ name must be lowercase letters, digits, - or _
 
 Rules the command enforces: `kind` is `rust` or `go`; `name` is lowercase letters, digits, `-` or `_`; `--route` is a prefix ending in `/*` (default `/<name>/*`), without quotes, spaces, backslashes, `$` or braces. The command edits `config/laneshift.php` (adds the route, points `dev.lanes.<kind>.cwd` at the new project) only while the file still has the published `'routes' => [` shape and no uncommented line already has the route. If the route is already there, it says so and where (nothing to do except check `dev.lanes.<kind>.cwd`). If the file was reshaped, it prints the line to add by hand.
 
+**Markers for `laneshift:add`.** The lanes from `laneshift:make:lane` and `laneshift:install` contain one comment line `laneshift:add` writes registrations above: `// laneshift:features` in `main.go`; `// laneshift:features:mods` and `// laneshift:features:calls` in `src/main.rs`. They change nothing until a feature is added (`php artisan laneshift:add rate-limit --lane=<name>`, see [Lane code](/features/add#lane-code)). Go lanes keep the handler in a `handler` variable that `ListenAndServe` serves, so a feature can wrap it. A lane made before the markers existed is still supported: the command writes the feature file and prints the line to add.
+
 ### `laneshift:suggest`
 
 ```bash

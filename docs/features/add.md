@@ -1,6 +1,6 @@
 # Set up a feature with `laneshift:add`
 
-One command sets up one feature: it writes the config, adds the starter route, tells you what to run to see it work, and tells you how to undo it.
+One command sets up one feature: it writes the config, adds the starter route, writes the lane code for the features that have it (see [Lane code](#lane-code)), tells you what to run to see it work, and tells you how to undo it.
 
 ::: info At a glance
 - **Does:** writes the `config/laneshift.php` rule and the `.env` line a feature needs, then prints how to check it and how to undo it.
@@ -29,15 +29,44 @@ Running it twice changes nothing the second time. It never replaces a route entr
 | `--dry-run` | Print what would change and write nothing. |
 | `--lane=<name>` | The lane project under `lanes/` that gets the route. Default: `lanes/rust`, else `lanes/go`. |
 | `--route=<path>` | The path for the feature's route (or the page for a Livewire pin). Default: a demo path under `/lane-demo/`, so none of your pages moves. |
-| `--force` | Also change an `.env` key that is set to another value, such as `CACHE_STORE=database`. Route entries you edited are never replaced. |
+| `--force` | Also change an `.env` key that is set to another value, such as `CACHE_STORE=database`, and overwrite a lane file you changed. Route entries you edited are never replaced. |
+| `--no-tidy` | Write the Go `require` line but do not run `go mod tidy` (it needs network). |
 
 A bad feature name, a bad `--lane` (lowercase letters, digits, `-`, `_`, and a project that exists under `lanes/`) or a bad `--route` stops with a message and changes nothing.
 
 ### What it does and does not do
 
-It changes only `config/laneshift.php` (a `routes` or `pins` entry), `.env` (`CACHE_STORE=redis` where a feature needs it) and, for `make-lane`, the files `laneshift:install` writes. After a config change it runs `laneshift:export-config`.
+It changes `config/laneshift.php` (a `routes` or `pins` entry), `.env` (`CACHE_STORE=redis` where a feature needs it), for `make-lane` the files `laneshift:install` writes, and, for the features below, the lane project. After a config change it runs `laneshift:export-config`. If there is no lane yet, it skips the route and points you to `php artisan laneshift:install`.
 
-It does not write lane code. The Rust and Go code for a feature is in the tabs of its page, and needs the [Rust crate or Go module](/reference/rust) the starter lanes do not include. For those features the command prints the step and says so. If there is no lane yet, it skips the route and points you to `php artisan laneshift:install`.
+### Lane code
+
+For these features it writes working starter code into the lane (`--lane=`, default `lanes/rust`, else `lanes/go`), in Rust and in Go:
+
+| Feature | The lane answers | Needs the laneshift crate / module |
+|---|---|---|
+| `rate-limit` | 5 requests a minute per client address, in Laravel's keys | yes |
+| `sessions` | who is logged in, from the session cookie PHP set | yes |
+| `cache` | a hit counter and a remembered value in Laravel's cache | yes |
+| `signed-urls` | a link signed for ten minutes, and the check of one | yes |
+| `validation` | Laravel validation rules on a JSON body, `422` on failure | yes |
+| `tracing` | the request id the proxy made, and a JSON log line | yes |
+| `streaming` | five server-sent events, 200 ms apart | no (standard library) |
+| `flags-maintenance` | whether a flag is on for a user | no (needs a `make:lane` lane: it calls the flag reader there) |
+
+Per feature and lane it does four things, each a file or a line you can see and delete:
+
+- **A feature file**, `lanes/<lane>/feature_<name>.go` or `lanes/<lane>/src/feature_<name>.rs`, small, commented, using only calls from the [Go](/reference/go) or [Rust](/reference/rust) API. It answers the feature's route (`/lane-demo/<name>/*`, or your `--route`). It is yours to edit. It never overwrites a file that is not byte-for-byte what it would write (you changed it, or it came from another `--route`): it says so and leaves it; `--force` overwrites.
+- **A registration line** at a marker comment that lanes from `laneshift:make:lane` and `laneshift:install` now contain. Go: `handler = featureRateLimit(mux, handler)` above `// laneshift:features` in `main.go`. Rust: `mod feature_rate_limit;` above `// laneshift:features:mods` and `if feature_rate_limit::serve(&mut stream, &req, &path) { return; }` above `// laneshift:features:calls` in `src/main.rs`. A lane made before this change has no marker: the command still writes the file and prints the exact line to add instead of guessing where it goes.
+- **The dependency**, for the features marked "yes", at the installed laneshift version (Composer's release, else the crate version shipped with the package), never a `path` or `replace`. Go: `require github.com/dply-io/laneshift/go v<version>` in `go.mod`, then `go mod tidy` in the lane (needs network; `--no-tidy` skips it). Rust: `laneshift_lib = { package = "laneshift", version = "<version>" }`, `tokio` and `http` under `[dependencies]` (the crate is renamed because the starter has its own `mod laneshift;`). A dependency the lane already has is left alone. An empty `go.mod` or `Cargo.toml` is not edited: the command prints what to run.
+- **The route** in `config/laneshift.php`, as for any feature.
+
+It skips the lane code, with a note, when the route is a path the lane's own file already answers (a Go mux would crash at start on a second handler for the same pattern), or when the route is a prefix that does not end in `/*`.
+
+`--dry-run` prints every file it would write in full and every edit, and writes nothing. To undo, delete the feature file and the one or two registration lines; the command prints each, plus the dependency lines.
+
+The generated routes answer `503` with the reason, not a crash, until `storage/laneshift/config.json` exists and the lane's environment has `APP_KEY` and (for Redis features) `REDIS_URL`; `php artisan laneshift:dev` provides them. Features that call the Laravel Rust or Go apps or need their own app code are not generated: `sanctum`, `inertia`, `resources`, `laravel-frameworks`, `contracts`, `models`, `storage`. They still print the steps. `sanctum` needs `php artisan install:api` and a users table, `inertia` and `resources` need your own pages and models, `laravel-frameworks` is a whole app, and the rest are generated by their own commands, so a canned starter file would not be correct for your app.
+
+In a `laneshift:install` lane (`lanes/rust`, `lanes/go`) a feature route answers even during `php artisan down` (those starters check the down file only on their catch-all route); lanes from `laneshift:make:lane` honour it.
 
 ## Which feature do I want?
 
@@ -45,18 +74,21 @@ It does not write lane code. The Rust and Go code for a feature is in the tabs o
 |---|---|---|
 | Start from nothing: config and starter lanes | `laneshift:add make-lane` | config, `lanes/` |
 | Send a path to a Rust or Go lane | `laneshift:add route-map` | one route |
-| Keep a login working on a moved route | `laneshift:add sessions` | one route |
+| Keep a login working on a moved route | `laneshift:add sessions` | one route, lane code |
 | Accept Sanctum API tokens in a lane | `laneshift:add sanctum` | one route |
-| Share one rate limit with the lanes | `laneshift:add rate-limit` | one route |
-| Stream events or exports from a lane | `laneshift:add streaming` | one route |
+| Share one rate limit with the lanes | `laneshift:add rate-limit` | one route, lane code, `.env` |
+| Stream events or exports from a lane | `laneshift:add streaming` | one route, lane code |
 | Compare a lane with PHP on real traffic | `laneshift:add shadow` | one route |
 | Send 10% of a route to a lane first | `laneshift:add canary` | one route, `.env` |
 | Let the proxy cache a public page | `laneshift:add response-cache` | one route, `.env` |
-| Share cache, locks and queues | `laneshift:add cache` | `.env` |
+| Share cache, locks and queues | `laneshift:add cache` | one route, lane code, `.env` |
+| Check a request with Laravel rules | `laneshift:add validation` | one route, lane code |
+| Make and check signed links | `laneshift:add signed-urls` | one route, lane code |
+| Follow one request id through the lanes | `laneshift:add tracing` | one route, lane code |
 | Flip every unlisted route to a lane | `laneshift:add fallback` | `.env` (and prints the flip) |
-| Make `artisan down` and flags reach the lanes | `laneshift:add flags-maintenance` | `.env` |
+| Make `artisan down` and flags reach the lanes | `laneshift:add flags-maintenance` | one route, lane code, `.env` |
 | Keep a Livewire page on PHP | `laneshift:add livewire --route=/dashboard` | one pin |
-| Everything else (models, contracts, validation, resources, inertia, signed URLs, storage, tracing, Laravel Rust and Go, dev, proxy, doctor, console, compose, bench) | `laneshift:add <feature>` | nothing: prints the steps |
+| Everything else (models, contracts, resources, inertia, storage, Laravel Rust and Go, dev, proxy, doctor, console, compose, bench) | `laneshift:add <feature>` | nothing: prints the steps |
 
 ## Check it works
 
@@ -65,21 +97,34 @@ php artisan laneshift:add rate-limit --dry-run
 ```
 
 ```text
-laneshift:add rate-limit (dry run: nothing written)
+# --- lanes/reports/src/feature_rate_limit.rs
+//! Written by `php artisan laneshift:add rate-limit`. Yours to edit.
+... (the whole file, 61 lines)
+
+laneshift:add rate-limit  (dry run: nothing written)
 Would change:
- + config/laneshift.php: add to routes: ['path' => '/lane-demo/rate-limit/*', 'lane' => 'rust'] (lane: lanes/rust)
- + run `php artisan laneshift:export-config` (writes storage/laneshift/config.json)
-Do by hand:
- 1. Lane code: copy it from the Rust or Go tab of the docs page (add the laneshift crate or Go module first: Rust API, Go API)
+  + lanes/reports/src/feature_rate_limit.rs: new file (61 lines)
+  + lanes/reports/src/main.rs: add `mod feature_rate_limit;` above the `// laneshift:features:mods` line
+  + lanes/reports/src/main.rs: add `if feature_rate_limit::serve(&mut stream, &req, &path) { return; }` above the `// laneshift:features:calls` line
+  + lanes/reports/Cargo.toml: add under [dependencies]: laneshift_lib; tokio; http
+  ! The lane answers 503 until storage/laneshift/config.json exists (php artisan laneshift:export-config) and APP_KEY and REDIS_URL are in its environment; laneshift:dev provides all of them.
+  ! .env has CACHE_STORE=database; it needs CACHE_STORE=redis. Left as it is (--force changes it).
 See it working:
- $ php artisan laneshift:routes
- $ php artisan laneshift:dev, then open http://127.0.0.1:8080/lane-demo/rate-limit/x  (the starter lane answers "Hello from Rust! path=/lane-demo/rate-limit/x")
+  $ php artisan laneshift:dev
+  $ for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/lane-demo/rate-limit/x; done   (five 200, then 429)
 Docs: /docs/features/rate-limit
 Undo:
- delete that line from routes in config/laneshift.php, then `php artisan laneshift:export-config`
+  delete lanes/reports/src/feature_rate_limit.rs
+  delete the `mod feature_rate_limit;` line from lanes/reports/src/main.rs
+  delete the `if feature_rate_limit::serve(&mut stream, &req, &path) { return; }` line from lanes/reports/src/main.rs
+  delete laneshift_lib, tokio, http from [dependencies] in lanes/reports/Cargo.toml (keep any your other files use)
 ```
 
-Run it again without `--dry-run`, then `php artisan laneshift:routes`:
+(Shown for a Rust lane made with `laneshift:make:lane rust reports`, the route already in `config/laneshift.php`; the file's full text is elided, and the route and `.env` lines depend on your project.) Run it again without `--dry-run`, and a third time: the third run prints `Nothing changed.`
+
+The lane files have been built (`cargo check`, `go vet`, `go build`) and run for every feature in the Lane code table; see each feature's page for what the lane answered.
+
+After the real run, `php artisan laneshift:routes` lists the route:
 
 ```text
 +---+-------------------------+---------+------+---------+--------+
@@ -89,7 +134,7 @@ Run it again without `--dry-run`, then `php artisan laneshift:routes`:
 +---+-------------------------+---------+------+---------+--------+
 ```
 
-The starter lane answers every path it is sent: `Hello from Rust! path=/lane-demo/rate-limit/x` (`Hello from Go! ...` for a Go lane).
+For a feature without lane code, the starter lane answers every path it is sent: `Hello from Rust! path=/lane-demo/rate-limit/x` (`Hello from Go! ...` for a Go lane).
 
 ## Troubleshooting
 

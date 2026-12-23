@@ -1,0 +1,22 @@
+// Written by `php artisan laneshift:add flags-maintenance`. Yours to edit.
+// To remove it: delete this file and the featureFlagsMaintenance line in main.go.
+package main
+
+import "net/http"
+
+// featureFlagsMaintenance answers __PREFIX__?flag=new-checkout&user=42 with whether the flag PHP set
+// (`php artisan laneshift:flags set new-checkout 25`) is on for that user. "" is a guest.
+// It uses flagEnabled from laneshift.go, so it needs no library. `php artisan down` already reaches
+// every route of this lane through maintenance() in main.go.
+func featureFlagsMaintenance(mux *http.ServeMux, next http.Handler) http.Handler {
+	cfg := loadConfig()
+	mux.HandleFunc("__PREFIX__", func(w http.ResponseWriter, r *http.Request) {
+		name := r.URL.Query().Get("flag")
+		if name == "" {
+			name = "example"
+		}
+		on, err := flagEnabled(cfg, name, r.URL.Query().Get("user"))
+		writeJSON(w, 200, map[string]any{"lane": "go", "flag": name, "enabled": on, "flag_error": errString(err), "maintenance": isDown(cfg)})
+	})
+	return next
+}

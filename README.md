@@ -225,7 +225,7 @@ php artisan laneshift:doctor         # in a second terminal
 
 The scaffolded lanes are hello-world servers with no dependencies. Add the [Rust crate](docs/reference/rust.md) or [Go module](docs/reference/go.md) when a handler needs sessions, cache or queues. [`laneshift:make:lane`](docs/features/make-lane.md) creates a fuller one.
 
-Every feature has a one-command setup: `php artisan laneshift:add` lists them, `php artisan laneshift:add <feature> --dry-run` shows what would change, and each run ends with how to see it working and how to undo it. See [`laneshift:add`](docs/features/add.md).
+Every feature has a one-command setup: `php artisan laneshift:add` lists them, `php artisan laneshift:add <feature> --dry-run` shows what would change, and each run ends with how to see it working and how to undo it. For rate-limit, sessions, cache, signed-urls, validation, streaming, tracing and flags-maintenance it also writes the starter lane code (Rust and Go) and registers it. See [`laneshift:add`](docs/features/add.md).
 
 ## Status and limitations
 

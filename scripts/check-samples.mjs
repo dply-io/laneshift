@@ -61,7 +61,7 @@ const commands = new Map(fs.readdirSync(`${root}/src/Commands`).flatMap((f) => {
   const sig = read(`${root}/src/Commands/${f}`).match(/\$signature = '((?:\\.|[^'\\])*)'/s)?.[1]
   return sig ? [[sig.split(/\s/)[0], new Set([...sig.matchAll(/\{--(?:\w\|)?([\w-]+)/g)].map((m) => m[1]))]] : []
 }))
-const redisKeys = /^laneshift:(feature|feature-index|rcache|rctag)$/
+const redisKeys = /^laneshift:(feature|feature-index|rcache|rctag|features|features:mods|features:calls)$/ // the last three are the marker comments in lane code
 const config = JSON.parse(execFileSync('php', [`${harness}/config.php`, root], { encoding: 'utf8' }))
 const hasKey = (key) => key.split('.').reduce((o, k) => (o && typeof o === 'object' && k in o ? o[k] : undefined), config) !== undefined
 for (const file of files) {

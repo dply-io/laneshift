@@ -1,0 +1,26 @@
+//! Written by `php artisan laneshift:add streaming`. Yours to edit.
+//! To remove it: delete this file and its two lines in main.rs (`mod feature_streaming;` and the `if feature_streaming::serve` line).
+//!
+//! Answers __PREFIX__ with five server-sent events, one every 200 ms. Standard library only.
+//! The response has no Content-Length: it ends when the connection closes, and each event is flushed as it is written.
+use std::io::Write;
+use std::net::TcpStream;
+use std::time::Duration;
+
+/// Called by main.rs for every request; true means this file answered it.
+pub fn serve(stream: &mut TcpStream, _req: &str, path: &str) -> bool {
+    if !path.starts_with("__PREFIX__") {
+        return false;
+    }
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nX-Served-By: rust\r\nConnection: close\r\n\r\n";
+    if stream.write_all(head.as_bytes()).is_err() {
+        return true;
+    }
+    for i in 1..=5 {
+        if stream.write_all(format!("data: event {i}\n\n").as_bytes()).and_then(|_| stream.flush()).is_err() {
+            return true; // the client left
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    true
+}

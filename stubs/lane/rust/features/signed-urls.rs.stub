@@ -1,0 +1,52 @@
+//! Written by `php artisan laneshift:add signed-urls`. Yours to edit.
+//! To remove it: delete this file and its two lines in main.rs (`mod feature_signed_urls;` and the `if feature_signed_urls::serve` line).
+//!
+//! Answers __PREFIX__: a plain request gets a link signed for ten minutes, and opening that link
+//! checks the signature (403 if it was changed or expired). Needs the same APP_KEY as Laravel in this lane's environment.
+use laneshift_lib::{Config, Signed};
+use serde_json::{json, Value};
+use std::io::Write;
+use std::net::TcpStream;
+use std::sync::OnceLock;
+
+/// Called by main.rs for every request; true means this file answered it.
+pub fn serve(stream: &mut TcpStream, req: &str, path: &str) -> bool {
+    if !path.starts_with("__PREFIX__") {
+        return false;
+    }
+    let signed = match signer() {
+        Ok(s) => s,
+        Err(e) => return reply(stream, 503, json!({"lane": "rust", "error": e, "hint": "php artisan laneshift:export-config, and APP_KEY in this lane's environment"})),
+    };
+    // The proxy passes the visitor's Host through, so this is the address that was signed. Behind TLS use https.
+    let host = req.lines().find_map(|l| l.to_ascii_lowercase().starts_with("host:").then(|| l[5..].trim().to_string())).unwrap_or_default();
+    let target = req.split_whitespace().nth(1).unwrap_or("/");
+    let url = format!("http://{host}{target}");
+    if !target.contains("signature=") {
+        let expires = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0) + 600; // unix seconds
+        return reply(stream, 200, json!({"lane": "rust", "signed_url": signed.make(&format!("http://{host}{path}"), Some(expires))}));
+    }
+    match signed.verify(&url, &[]) {
+        Ok(()) => reply(stream, 200, json!({"lane": "rust", "valid": true})),
+        Err(e) => reply(stream, 403, json!({"lane": "rust", "valid": false, "error": format!("{e:?}")})), // Invalid or Expired
+    }
+}
+
+/// The signer for this app's key, made once.
+fn signer() -> &'static Result<Signed, String> {
+    static SIGNED: OnceLock<Result<Signed, String>> = OnceLock::new();
+    SIGNED.get_or_init(|| {
+        let path = std::env::var("LANESHIFT_CONFIG").unwrap_or_else(|_| "storage/laneshift/config.json".into());
+        let cfg = Config::load(path).map_err(|e| e.to_string())?;
+        if cfg.app_key.is_empty() {
+            return Err("APP_KEY is empty".into());
+        }
+        Ok(Signed::new(&cfg.app_key, &cfg.previous_keys))
+    })
+}
+
+fn reply(stream: &mut TcpStream, status: u16, body: Value) -> bool {
+    let body = body.to_string();
+    let _ = write!(stream, "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nX-Served-By: rust\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    true
+}

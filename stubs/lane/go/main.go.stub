@@ -20,9 +20,11 @@ func main() {
 		on, err := flagEnabled(cfg, "example", r.URL.Query().Get("user")) // ?user= stands in for your session user id
 		writeJSON(w, 200, map[string]any{"lane": "go", "path": r.URL.Path, "flag_example": on, "flag_error": errString(err)})
 	})
+	var handler http.Handler = mux
+	// laneshift:features (`php artisan laneshift:add <feature>` inserts one line above this one per feature)
 	addr := listenAddr(cfg)
 	log.Printf("go lane __NAME__ listening on %s", addr)
-	log.Fatal(http.ListenAndServe(addr, maintenance(cfg, mux)))
+	log.Fatal(http.ListenAndServe(addr, maintenance(cfg, handler)))
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

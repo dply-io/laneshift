@@ -1,0 +1,31 @@
+//! Written by `php artisan laneshift:add flags-maintenance`. Yours to edit.
+//! To remove it: delete this file and its two lines in main.rs (`mod feature_flags_maintenance;` and the `if feature_flags_maintenance::serve` line).
+//!
+//! Answers __PREFIX__?flag=new-checkout&user=42 with whether the flag PHP set
+//! (`php artisan laneshift:flags set new-checkout 25`) is on for that user. No user is a guest.
+//! It uses flag_enabled from laneshift.rs, so it needs no library. `php artisan down` already reaches
+//! every route of this lane through laneshift::maintenance in main.rs.
+use serde_json::json;
+use std::io::Write;
+use std::net::TcpStream;
+use std::sync::OnceLock;
+
+/// Called by main.rs for every request; true means this file answered it.
+pub fn serve(stream: &mut TcpStream, req: &str, path: &str) -> bool {
+    if !path.starts_with("__PREFIX__") {
+        return false;
+    }
+    static CFG: OnceLock<crate::laneshift::Config> = OnceLock::new();
+    let cfg = CFG.get_or_init(crate::laneshift::Config::load);
+    let name = param(req, "flag").filter(|f| !f.is_empty()).unwrap_or("example");
+    let on = crate::laneshift::flag_enabled(cfg, name, param(req, "user").unwrap_or(""));
+    let body = json!({"lane": "rust", "flag": name, "enabled": on.as_ref().copied().unwrap_or(false), "flag_error": on.err(), "maintenance": crate::laneshift::is_down(cfg)}).to_string();
+    let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Served-By: rust\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    true
+}
+
+/// One query parameter of the request line, not percent-decoded.
+fn param<'a>(req: &'a str, name: &str) -> Option<&'a str> {
+    let query = req.split_whitespace().nth(1)?.split_once('?')?.1;
+    query.split('&').find_map(|kv| kv.split_once('=').filter(|(k, _)| *k == name).map(|(_, v)| v))
+}

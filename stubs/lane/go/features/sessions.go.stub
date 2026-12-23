@@ -1,0 +1,46 @@
+// Written by `php artisan laneshift:add sessions`. Yours to edit.
+// To remove it: delete this file and the featureSessions line in main.go.
+package main
+
+import (
+	"net/http"
+
+	laneshift "github.com/dply-io/laneshift/go"
+)
+
+// featureSessions answers __PREFIX__ with who is logged in, read from the session cookie PHP set.
+// Needs the same APP_KEY and session store as Laravel (SESSION_DRIVER=redis here; pass a *sql.DB instead of nil for `database`).
+func featureSessions(mux *http.ServeMux, next http.Handler) http.Handler {
+	mux.Handle("__PREFIX__", sessionsDemo())
+	return next
+}
+
+func sessionsDemo() http.Handler {
+	fail := func(err error) http.Handler { // a clear 503, not a crash, when the export or APP_KEY is missing
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			laneshift.WriteJSON(w, 503, map[string]any{"lane": "go", "error": err.Error(), "hint": "php artisan laneshift:export-config, and APP_KEY in this lane's environment"})
+		})
+	}
+	cfg, err := laneshift.LoadConfig("") // $LANESHIFT_CONFIG, else storage/laneshift/config.json
+	if err != nil {
+		return fail(err)
+	}
+	rdb, err := cfg.NewRedis()
+	if err != nil {
+		return fail(err)
+	}
+	sessions, err := laneshift.NewSessionManager(cfg, rdb, nil)
+	if err != nil {
+		return fail(err)
+	}
+	// Middleware loads the session into the request context; a guest has none.
+	return sessions.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s := laneshift.FromContext(r.Context())
+		out := map[string]any{"lane": "go", "authenticated": s != nil && s.Authenticated()}
+		if s != nil {
+			out["user_id"] = s.UserID
+			out["has_csrf_token"] = s.CSRFToken != ""
+		}
+		laneshift.WriteJSON(w, 200, out)
+	}))
+}

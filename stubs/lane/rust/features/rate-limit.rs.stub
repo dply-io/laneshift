@@ -1,0 +1,61 @@
+//! Written by `php artisan laneshift:add rate-limit`. Yours to edit.
+//! To remove it: delete this file and its two lines in main.rs (`mod feature_rate_limit;` and the `if feature_rate_limit::serve` line).
+//!
+//! Answers __PREFIX__ at 5 requests a minute per client address. The counter is Laravel's:
+//! `RateLimiter::for('demo', ...)` + `throttle:demo` in PHP share it (needs CACHE_STORE=redis).
+use laneshift_lib::{ratelimit::named_key, Config, Laneshift};
+use serde_json::{json, Value};
+use std::io::Write;
+use std::net::TcpStream;
+use std::sync::OnceLock;
+use std::time::Duration;
+
+/// Called by main.rs for every request; true means this file answered it.
+pub fn serve(stream: &mut TcpStream, req: &str, path: &str) -> bool {
+    if !path.starts_with("__PREFIX__") {
+        return false;
+    }
+    let (rt, ls) = lane();
+    let ls = match ls {
+        Ok(ls) => ls,
+        Err(e) => return reply(stream, 503, "", json!({"lane": "rust", "error": e, "hint": "php artisan laneshift:export-config, and APP_KEY and REDIS_URL in this lane's environment"})),
+    };
+    let key = named_key("demo", &client_ip(stream, req));
+    match rt.block_on(async { ls.rate_limiter()?.throttle(&key, 5, Duration::from_secs(60)).await }) {
+        Ok(t) => {
+            let extra: String = t.headers().iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect();
+            reply(stream, if t.allowed { 200 } else { 429 }, &extra, json!({"lane": "rust", "allowed": t.allowed, "remaining": t.remaining}))
+        }
+        Err(e) => reply(stream, 500, "", json!({"lane": "rust", "error": e.to_string()})),
+    }
+}
+
+/// The proxy runs on this machine and appends the visitor's address to X-Forwarded-For: take the last hop.
+/// Anyone who can reach this port directly can send that header, so keep the lane behind the proxy.
+fn client_ip(stream: &TcpStream, req: &str) -> String {
+    let peer = stream.peer_addr().map(|a| a.ip());
+    let forwarded = req.lines().find_map(|l| l.to_ascii_lowercase().starts_with("x-forwarded-for:").then(|| l[16..].rsplit(',').next().unwrap_or("").trim().to_string()));
+    match (peer, forwarded) {
+        (Ok(p), Some(f)) if p.is_loopback() && !f.is_empty() => f,
+        (Ok(p), _) => p.to_string(),
+        _ => "unknown".into(),
+    }
+}
+
+/// One runtime and one connection set for the whole lane, made on the first request.
+/// ponytail: a failed connect is kept until the lane restarts; retry here if Redis may start later than the lane.
+fn lane() -> &'static (tokio::runtime::Runtime, Result<Laneshift, String>) {
+    static LANE: OnceLock<(tokio::runtime::Runtime, Result<Laneshift, String>)> = OnceLock::new();
+    LANE.get_or_init(|| {
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().expect("tokio runtime");
+        let path = std::env::var("LANESHIFT_CONFIG").unwrap_or_else(|_| "storage/laneshift/config.json".into());
+        let ls = Config::load(path).and_then(|c| rt.block_on(Laneshift::connect(c))).map_err(|e| e.to_string());
+        (rt, ls)
+    })
+}
+
+fn reply(stream: &mut TcpStream, status: u16, extra: &str, body: Value) -> bool {
+    let body = body.to_string();
+    let _ = write!(stream, "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nX-Served-By: rust\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    true
+}

@@ -1,0 +1,58 @@
+//! Written by `php artisan laneshift:add sessions`. Yours to edit.
+//! To remove it: delete this file and its two lines in main.rs (`mod feature_sessions;` and the `if feature_sessions::serve` line).
+//!
+//! Answers __PREFIX__ with who is logged in, read from the session cookie PHP set.
+//! Needs the same APP_KEY and session store as Laravel (SESSION_DRIVER=redis, database, file or cookie).
+use laneshift_lib::{Config, Laneshift, Session};
+use serde_json::{json, Value};
+use std::io::Write;
+use std::net::TcpStream;
+use std::sync::OnceLock;
+
+/// Called by main.rs for every request; true means this file answered it.
+pub fn serve(stream: &mut TcpStream, req: &str, path: &str) -> bool {
+    if !path.starts_with("__PREFIX__") {
+        return false;
+    }
+    let (rt, ls) = lane();
+    let ls = match ls {
+        Ok(ls) => ls,
+        Err(e) => return reply(stream, 503, json!({"lane": "rust", "error": e, "hint": "php artisan laneshift:export-config, and APP_KEY and REDIS_URL in this lane's environment"})),
+    };
+    // A missing or invalid cookie is a guest, not an error.
+    match rt.block_on(Session::load(ls, &headers(req))) {
+        Ok(s) => reply(stream, 200, json!({"lane": "rust", "authenticated": s.user_id.is_some(), "user_id": s.user_id, "has_csrf_token": s.csrf_token.is_some()})),
+        Err(e) => reply(stream, 500, json!({"lane": "rust", "error": e.to_string()})),
+    }
+}
+
+/// The request's header lines as the `http::HeaderMap` the crate reads cookies from.
+fn headers(req: &str) -> http::HeaderMap {
+    let mut h = http::HeaderMap::new();
+    for line in req.lines().skip(1).take_while(|l| !l.is_empty()) {
+        if let Some((k, v)) = line.split_once(':') {
+            if let (Ok(k), Ok(v)) = (http::HeaderName::from_bytes(k.trim().as_bytes()), http::HeaderValue::from_str(v.trim())) {
+                h.append(k, v);
+            }
+        }
+    }
+    h
+}
+
+/// One runtime and one connection set for the whole lane, made on the first request.
+/// ponytail: a failed connect is kept until the lane restarts; retry here if Redis may start later than the lane.
+fn lane() -> &'static (tokio::runtime::Runtime, Result<Laneshift, String>) {
+    static LANE: OnceLock<(tokio::runtime::Runtime, Result<Laneshift, String>)> = OnceLock::new();
+    LANE.get_or_init(|| {
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().expect("tokio runtime");
+        let path = std::env::var("LANESHIFT_CONFIG").unwrap_or_else(|_| "storage/laneshift/config.json".into());
+        let ls = Config::load(path).and_then(|c| rt.block_on(Laneshift::connect(c))).map_err(|e| e.to_string());
+        (rt, ls)
+    })
+}
+
+fn reply(stream: &mut TcpStream, status: u16, body: Value) -> bool {
+    let body = body.to_string();
+    let _ = write!(stream, "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nX-Served-By: rust\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    true
+}

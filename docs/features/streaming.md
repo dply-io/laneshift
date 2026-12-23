@@ -19,7 +19,7 @@ You need the starter lanes (`php artisan laneshift:install`).
    ['path' => '/lane-demo/streaming/*', 'lane' => 'rust']
    ```
 
-   Use `--route=/events*` for your real path. It generates no lane code: the streaming handler is in the Rust and Go tabs below.
+   Use `--route=/events/*` for your real path. It also writes `lanes/<lane>/feature_streaming.go` or `lanes/<lane>/src/feature_streaming.rs` (five server-sent events, 200 ms apart, standard library only, so no dependency is added) and registers it at the lane's `// laneshift:features` marker (see [`laneshift:add`](/features/add#lane-code)).
 3. Check it: `php artisan laneshift:routes` prints
 
    ```text
@@ -29,7 +29,8 @@ You need the starter lanes (`php artisan laneshift:install`).
    | 1 | /lane-demo/streaming/* | *       | rust |         | config |
    +---+------------------------+---------+------+---------+--------+
    ```
-4. Undo: delete that line from `routes` and run `php artisan laneshift:export-config`.
+4. See it working: `curl -N http://127.0.0.1:8080/lane-demo/streaming/x`. Read with `fetch` from a generated Go lane and a generated Rust lane, the answer was `200 text/event-stream` and five chunks arrived about 200 ms apart (Go: 0, 202, 403, 604, 809 ms; Rust: 1, 203, 408, 610, 811 ms), `data: event 1` to `data: event 5`.
+5. Undo: delete the lane file and the registration line the command printed, delete the route line from `routes` and run `php artisan laneshift:export-config`.
 
 ## Do this
 
