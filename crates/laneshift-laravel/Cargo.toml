@@ -1,6 +1,6 @@
 [package]
 name = "laneshift-laravel"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2024"
 description = "Read a PHP Laravel app's sessions from a Laravel Rust (laravel/rust) lane"
 license = "MIT"
@@ -11,7 +11,7 @@ keywords = ["laravel", "laravel-rust", "redis", "session"]
 # A crate of its own, so laneshift's users and lockfile never carry the framework.
 
 [dependencies]
-laneshift = { version = "0.7", path = "../laneshift" }
+laneshift = { version = "0.8", path = "../laneshift" }
 laravel-rust = { version = "0.4", default-features = false }
 axum = { version = "0.8", default-features = false }
 base64 = "0.22"

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-23
+
 ### Added
 
 - `laneshift:add` now writes the lane code, in Rust and Go, for `rate-limit`, `sessions`, `cache`, `signed-urls`,
