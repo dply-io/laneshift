@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- `php artisan laneshift:retire`: a read-only report of the PHP code that routes moved to a lane no longer
+  need. Each lane-served route is SAFE TO REMOVE, KEEP or UNKNOWN with the reason, the file and lines, and a
+  best-effort list of controllers, classes, form requests, middleware and views that would be unused.
+  `--json`, `--lane=`, `--only=`, `--no-live`, `--min-requests=`, `--accept-failover`. See
+  [Retire PHP code](https://github.com/dply-io/laneshift/blob/main/docs/features/retire.md).
+
 ## 0.8.0 - 2026-12-23
 
 ### Security

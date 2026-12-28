@@ -85,6 +85,7 @@ In a `laneshift:install` lane (`lanes/rust`, `lanes/go`) a feature route answers
 | Check a request with Laravel rules | `laneshift:add validation` | one route, lane code |
 | Make and check signed links | `laneshift:add signed-urls` | one route, lane code |
 | Follow one request id through the lanes | `laneshift:add tracing` | one route, lane code |
+| Find the PHP code a moved route [no longer needs](/features/retire) | `laneshift:add retire` | nothing: prints the steps |
 | Flip every unlisted route to a lane | `laneshift:add fallback` | `.env` (and prints the flip) |
 | Make `artisan down` and flags reach the lanes | `laneshift:add flags-maintenance` | one route, lane code, `.env` |
 | Keep a Livewire page on PHP | `laneshift:add livewire --route=/dashboard` | one pin |

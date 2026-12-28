@@ -96,7 +96,7 @@ export default defineConfig({
         page('Signed URLs, Crypt, Hash', '/features/signed-urls'), feat('rate-limit'),
       ]),
       job('shadow', 'Roll out', [
-        page('Shadow, canary, fallback', '/features/shadow'), feat('flags-maintenance'),
+        page('Shadow, canary, fallback', '/features/shadow'), page('Retire PHP code', '/features/retire'), feat('flags-maintenance'),
       ]),
       job('compose', 'Operate', [
         page('Doctor and troubleshooting', '/features/doctor'), feat('tracing'), feat('console'), feat('compose'), feat('bench'), feat('response-cache'),

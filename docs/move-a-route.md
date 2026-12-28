@@ -128,6 +128,8 @@ Typical causes: key ordering in non-JSON output, timestamps, float vs decimal st
 ### 6. Cut over
 When status and body matches are near 100% and latency is better, remove `'shadow' => true`. Measure the gain with [`laneshift-bench`](/features/bench) rather than guessing. If a problem appears, delete the rule: PHP serves the route again with no deploy of the lane.
 
+Keep the PHP route until you no longer want that way back. [`laneshift:retire`](/features/retire) then lists the PHP code that is safe to delete.
+
 ### 7. Repeat
 Writes (POST/PUT/DELETE) are never shadowed. Port them last, behind a [feature flag](/features/flags-maintenance) rollout (`laneshift:flags set reports 10`), and verify CSRF with `verify_csrf` / `VerifyCSRF`.
 

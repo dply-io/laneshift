@@ -136,6 +136,8 @@ return [
 | `shadow` | Optional. See [Shadow requests](/features/shadow#shadow-requests). |
 | `rate_limit` | Optional `['max' => 60, 'window' => 60, 'name' => 'api']`, enforced by the proxy. A top-level `rate_limit` (`redis`, `prefix`, `default`) sets the Redis connection and a default. See [Shared rate limiting](/features/rate-limit#at-the-edge-in-the-proxy). |
 
+To see which Laravel code the moved routes no longer need, run [`laneshift:retire`](/features/retire).
+
 First match wins, PHP is the fallback. Put narrow rules above broad ones. Any other key, or Laravel's `{id}` syntax in a path, is refused by `export-config`.
 
 ### Export for the lanes

@@ -160,6 +160,8 @@ The proxy's health endpoint aggregates every lane and returns 503 if any is down
 | doctor: `✘ lane rust health … unreachable: cURL error 7` | Nothing is listening there. Start `laneshift:dev` first; doctor does not start lanes. |
 | doctor: `✘ exported config.json in sync — stale or missing` | Run `php artisan laneshift:export-config`. |
 
+When a route has moved for good, [`laneshift:retire`](/features/retire) lists the PHP code that is safe to delete and what is not.
+
 ## Production proxy
 
 If you would rather keep Caddy, Nginx, Apache or Traefik, generate rules instead of running the binary:
