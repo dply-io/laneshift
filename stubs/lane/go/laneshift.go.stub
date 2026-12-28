@@ -292,7 +292,7 @@ func phpval(s string) (any, string, error) {
 // ponytail: no TLS (rediss://) and one connection per call; swap in go-redis or github.com/dply-io/laneshift/go.
 func redisGet(redisURL, key string) (string, bool, error) {
 	if redisURL == "" {
-		return "", false, fmt.Errorf("no redis url (REDIS_URL or redis.url in the exported config)")
+		return "", false, fmt.Errorf("no redis url: laneshift:dev sets REDIS_URL; a lane started by hand needs it (or redis.url in the exported config)")
 	}
 	u, err := url.Parse(redisURL)
 	if err != nil {

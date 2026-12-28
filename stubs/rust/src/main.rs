@@ -21,11 +21,14 @@ fn handle(mut stream: TcpStream, down: &str) {
     let n = stream.read(&mut buf).unwrap_or(0);
     let req = String::from_utf8_lossy(&buf[..n]);
     let path = req.split_whitespace().nth(1).unwrap_or("/").split('?').next().unwrap_or("/").to_string();
+    // `php artisan down`: a 503 for everything except the health check
+    if path != "/__laneshift/health" && std::path::Path::new(down).exists() {
+        let _ = stream.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\nContent-Length: 20\r\nConnection: close\r\n\r\nService Unavailable\n");
+        return;
+    }
     // laneshift:features:calls (`php artisan laneshift:add <feature>` inserts one `if feature_x::serve(..) { return; }` line above this one per feature)
     let (status, ctype, body) = if path == "/__laneshift/health" {
         ("200 OK", "application/json", r#"{"ok":true,"lane":"rust"}"#.to_string())
-    } else if std::path::Path::new(down).exists() {
-        ("503 Service Unavailable", "text/plain", "Service Unavailable\n".to_string())
     } else {
         ("200 OK", "text/plain", format!("Hello from Rust! path={path}\n"))
     };

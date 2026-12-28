@@ -1,0 +1,38 @@
+// reports: a laneshift Go lane. Serves /reports/* behind the proxy; PHP serves everything else.
+package main
+
+import (
+	"encoding/json"
+	"log"
+	"net/http"
+)
+
+func main() {
+	cfg := loadConfig()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/__laneshift/health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]any{"ok": true, "lane": "go", "maintenance": isDown(cfg)})
+	})
+	// Example route: replace with your handler. Flags are shared with PHP (`php artisan laneshift:flags set example on`).
+	mux.HandleFunc("/reports/", func(w http.ResponseWriter, r *http.Request) {
+		on, err := flagEnabled(cfg, "example", r.URL.Query().Get("user")) // ?user= stands in for your session user id
+		writeJSON(w, 200, map[string]any{"lane": "go", "path": r.URL.Path, "flag_example": on, "flag_error": errString(err)})
+	})
+	addr := listenAddr(cfg)
+	log.Printf("go lane reports listening on %s", addr)
+	log.Fatal(http.ListenAndServe(addr, maintenance(cfg, mux)))
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Served-By", "go")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+func errString(err error) any {
+	if err == nil {
+		return nil
+	}
+	return err.Error()
+}

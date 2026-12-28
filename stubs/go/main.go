@@ -27,15 +27,22 @@ func main() {
 		down = "../../storage/framework/down"
 	}
 	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if _, err := os.Stat(down); err == nil {
-			http.Error(w, "Service Unavailable", http.StatusServiceUnavailable)
-			return
-		}
 		fmt.Fprintf(w, "Hello from Go! path=%s\n", r.URL.Path)
 	})
 	mux := http.DefaultServeMux
 	var handler http.Handler = mux
 	// laneshift:features (`php artisan laneshift:add <feature>` inserts one line above this one per feature)
 	log.Printf("go lane listening on %s:%s", host, port)
-	log.Fatal(http.ListenAndServe(host+":"+port, handler))
+	log.Fatal(http.ListenAndServe(host+":"+port, maintenance(down, handler)))
+}
+
+// maintenance answers 503 for everything except the health check while the `php artisan down` file is there.
+func maintenance(down string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := os.Stat(down); err == nil && r.URL.Path != "/__laneshift/health" {
+			http.Error(w, "Service Unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

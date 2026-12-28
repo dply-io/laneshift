@@ -27,8 +27,12 @@ pub fn serve(stream: &mut TcpStream, _req: &str, path: &str) -> bool {
         Ok::<_, laneshift_lib::Error>((hits, first_seen))
     });
     match out {
-        Ok((hits, first_seen)) => reply(stream, 200, json!({"lane": "rust", "hits": hits, "remembered_for_a_minute": first_seen.as_str()})),
-        Err(e) => reply(stream, 500, json!({"lane": "rust", "error": e.to_string()})),
+        Ok((hits, first_seen)) => {
+            // a digits-only string is read back as an integer on a hit, so take either (the Go lane stores text)
+            let seen = first_seen.as_str().map(str::to_string).or_else(|| first_seen.as_i64().map(|n| n.to_string()));
+            reply(stream, 200, json!({"lane": "rust", "hits": hits, "remembered_for_a_minute": seen}))
+        }
+        Err(e) => reply(stream, 500, json!({"lane": "rust", "error": e.to_string(), "hint": "laneshift:dev sets REDIS_URL; a lane started by hand needs it in its environment"})),
     }
 }
 

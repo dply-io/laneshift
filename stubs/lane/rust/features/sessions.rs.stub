@@ -22,7 +22,7 @@ pub fn serve(stream: &mut TcpStream, req: &str, path: &str) -> bool {
     // A missing or invalid cookie is a guest, not an error.
     match rt.block_on(Session::load(ls, &headers(req))) {
         Ok(s) => reply(stream, 200, json!({"lane": "rust", "authenticated": s.user_id.is_some(), "user_id": s.user_id, "has_csrf_token": s.csrf_token.is_some()})),
-        Err(e) => reply(stream, 500, json!({"lane": "rust", "error": e.to_string()})),
+        Err(e) => reply(stream, 500, json!({"lane": "rust", "error": e.to_string(), "hint": "SESSION_DRIVER=database needs DATABASE_URL (mysql://, postgres:// or sqlite://) in this lane's environment; redis needs REDIS_URL"})),
     }
 }
 

@@ -26,7 +26,7 @@ pub fn serve(stream: &mut TcpStream, req: &str, path: &str) -> bool {
             let extra: String = t.headers().iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect();
             reply(stream, if t.allowed { 200 } else { 429 }, &extra, json!({"lane": "rust", "allowed": t.allowed, "remaining": t.remaining}))
         }
-        Err(e) => reply(stream, 500, "", json!({"lane": "rust", "error": e.to_string()})),
+        Err(e) => reply(stream, 500, "", json!({"lane": "rust", "error": e.to_string(), "hint": "laneshift:dev sets REDIS_URL; a lane started by hand needs it in its environment"})),
     }
 }
 

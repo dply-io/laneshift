@@ -3,22 +3,24 @@
 package main
 
 import (
+	"database/sql"
+	"errors"
 	"net/http"
 
 	laneshift "github.com/dply-io/laneshift/go"
 )
 
 // featureSessions answers __PREFIX__ with who is logged in, read from the session cookie PHP set.
-// Needs the same APP_KEY and session store as Laravel (SESSION_DRIVER=redis here; pass a *sql.DB instead of nil for `database`).
+// Needs the same APP_KEY and session store as Laravel. SESSION_DRIVER=database also needs `db` below.
 func featureSessions(mux *http.ServeMux, next http.Handler) http.Handler {
 	mux.Handle("__PREFIX__", sessionsDemo())
 	return next
 }
 
 func sessionsDemo() http.Handler {
-	fail := func(err error) http.Handler { // a clear 503, not a crash, when the export or APP_KEY is missing
+	fail := func(err error) http.Handler { // a clear 503, not a crash, when the session cannot be read
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			laneshift.WriteJSON(w, 503, map[string]any{"lane": "go", "error": err.Error(), "hint": "php artisan laneshift:export-config, and APP_KEY in this lane's environment"})
+			laneshift.WriteJSON(w, 503, map[string]any{"lane": "go", "error": err.Error(), "hint": "check the session store, APP_KEY in this lane's environment and `php artisan laneshift:export-config`"})
 		})
 	}
 	cfg, err := laneshift.LoadConfig("") // $LANESHIFT_CONFIG, else storage/laneshift/config.json
@@ -29,7 +31,13 @@ func sessionsDemo() http.Handler {
 	if err != nil {
 		return fail(err)
 	}
-	sessions, err := laneshift.NewSessionManager(cfg, rdb, nil)
+	// SESSION_DRIVER=database: open yours here with sql.Open and your driver (import "database/sql" and, for example,
+	// github.com/go-sql-driver/mysql). For PostgreSQL also set sessions.Placeholder = laneshift.PgPlaceholder.
+	var db *sql.DB
+	if cfg.Session.Driver == "database" && db == nil {
+		return fail(errors.New("SESSION_DRIVER=database: open a *sql.DB in feature_sessions.go (`var db *sql.DB`), or use SESSION_DRIVER=redis"))
+	}
+	sessions, err := laneshift.NewSessionManager(cfg, rdb, db)
 	if err != nil {
 		return fail(err)
 	}

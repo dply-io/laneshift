@@ -212,6 +212,31 @@ class ExportExtras
         ], fn ($v) => $v !== null);
     }
 
+    /**
+     * REDIS_URL for a lane, built from the app's default Redis connection (REDIS_URL, or REDIS_HOST, PORT, PASSWORD,
+     * USERNAME and DB) so `laneshift:dev` can hand it to lanes. Null with no TCP server to name. Contains the password:
+     * only for a child process's environment, never the exported config.
+     */
+    public static function redisUrl(): ?string
+    {
+        $c = config('database.redis.default');
+        if (! is_array($c)) {
+            return null;
+        }
+        $c = (new ConfigurationUrlParser)->parseConfiguration($c);
+        $host = (string) ($c['host'] ?? '');
+        if ($host === '' || str_starts_with($host, '/')) {
+            return null; // nothing set, or a unix socket: the lanes only speak TCP
+        }
+        $scheme = ($c['scheme'] ?? $c['driver'] ?? null) === 'tls' || str_starts_with($host, 'tls://') ? 'rediss' : 'redis';
+        $host = preg_replace('#^(tls|tcp)://#', '', $host);
+        $user = (string) ($c['username'] ?? '');
+        $password = (string) ($c['password'] ?? '');
+        $auth = $user.$password === '' ? '' : rawurlencode($user).':'.rawurlencode($password).'@';
+
+        return sprintf('%s://%s%s:%d/%d', $scheme, $auth, str_contains($host, ':') ? "[$host]" : $host, $c['port'] ?? 6379, $c['database'] ?? 0);
+    }
+
     /** The exact file laneshift:export-config writes (route map + extras); doctor compares against it. */
     public static function json(RouteMap $map): string
     {

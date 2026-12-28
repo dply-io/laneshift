@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"time"
 
@@ -38,7 +39,8 @@ func cacheDemo() http.Handler {
 			var at any
 			at, err = cache.Remember(ctx, "laneshift-demo:first-seen", time.Minute, func() (any, error) { return time.Now().UTC().Format(time.RFC3339), nil })
 			if err == nil {
-				laneshift.WriteJSON(w, 200, map[string]any{"lane": "go", "hits": hits, "remembered_for_a_minute": at})
+				// the Rust lane stores digits, which read back as a number: answer text either way
+				laneshift.WriteJSON(w, 200, map[string]any{"lane": "go", "hits": hits, "remembered_for_a_minute": fmt.Sprint(at)})
 				return
 			}
 		}
