@@ -7,7 +7,7 @@ cache, locks and queues with Laravel by reading and writing the same formats in 
 
 ```toml
 [dependencies]
-laneshift = { version = "0.8", features = ["axum"] }
+laneshift = { version = "0.9", features = ["axum"] }
 ```
 
 ```rust

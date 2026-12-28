@@ -1,6 +1,17 @@
 # Upgrading
 
-Versions 0.6.0 and 0.7.0 change some behaviour. 0.8.0 needs nothing from you. Do these in order. The full list of changes is in [CHANGELOG.md](https://github.com/dply-io/laneshift/blob/main/CHANGELOG.md).
+Versions 0.6.0, 0.7.0 and 0.9.0 change some behaviour. 0.8.0 needs nothing from you. Do these in order. The full list of changes is in [CHANGELOG.md](https://github.com/dply-io/laneshift/blob/main/CHANGELOG.md).
+
+## From 0.8.0 to 0.9.0 {#from-0-8}
+
+0.9.0 fixes `laneshift:add` and adds `laneshift:retire`. Upgrade the package, then check these:
+
+1. **Rust lanes from `laneshift:install`:** if you ran `laneshift:add` on one with 0.8.0 and it stopped compiling (`unresolved import serde_json`), run `php artisan laneshift:add <feature>` again: it now adds the missing crate. Or add `serde_json = "1"` to the lane's `Cargo.toml`.
+2. **`laneshift:add` without `--lane`** now picks the lane `laneshift:dev` runs and prints it. If you have several lanes of one kind it asks you to pass `--lane=`.
+3. **`laneshift:dev` now sets `REDIS_URL` for the lanes** from `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` and `REDIS_DB` when you have not set it.
+4. **Lanes from `laneshift:install` now answer 503 while `artisan down` is on**, like `make:lane` lanes. Before, their feature routes kept answering.
+5. `add flags-maintenance` is refused on an `install` lane and writes nothing; use a `make:lane` lane.
+6. New and optional: [`laneshift:retire`](/features/retire), a read-only report of the PHP code that moved routes no longer need.
 
 ## From 0.7.0 to 0.8.0 {#from-0-7}
 
