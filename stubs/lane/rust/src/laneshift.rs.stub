@@ -216,10 +216,22 @@ fn php_val(s: &str) -> Result<(Value, &str), String> {
     }
 }
 
+/// `p%40ss` in a URL is the password `p@ss`.
+fn percent_decode(s: &str) -> String {
+    let (b, mut out, mut i) = (s.as_bytes(), Vec::new(), 0);
+    while i < b.len() {
+        match s.get(i + 1..i + 3).filter(|_| b[i] == b'%').and_then(|h| u8::from_str_radix(h, 16).ok()) {
+            Some(c) => (out.push(c), i += 3),
+            None => (out.push(b[i]), i += 1),
+        };
+    }
+    String::from_utf8_lossy(&out).into()
+}
+
 // A tiny RESP client (AUTH + SELECT + GET) so the scaffold needs no redis crate.
 // ponytail: no TLS (rediss://) and one connection per call; swap in the `redis` crate or `laneshift`.
 fn redis_get(url: &str, key: &str) -> Result<Option<String>, String> {
-    let rest = url.strip_prefix("redis://").ok_or("no redis url (REDIS_URL or redis.url in the exported config)")?;
+    let rest = url.strip_prefix("redis://").ok_or("no redis url: laneshift:dev sets REDIS_URL; a lane started by hand needs it (or redis.url in the exported config)")?;
     let (auth, rest) = rest.rsplit_once('@').unwrap_or(("", rest));
     let (host, db) = rest.split_once('/').unwrap_or((rest, ""));
     let host = if host.contains(':') { host.to_string() } else { format!("{host}:6379") };
@@ -250,7 +262,7 @@ fn redis_get(url: &str, key: &str) -> Result<Option<String>, String> {
         }
     };
     if let Some(pw) = auth.split_once(':').map(|(_, p)| p).filter(|p| !p.is_empty()) {
-        cmd(&["AUTH", pw])?;
+        cmd(&["AUTH", &percent_decode(pw)])?;
     }
     if !db.is_empty() {
         cmd(&["SELECT", db])?;

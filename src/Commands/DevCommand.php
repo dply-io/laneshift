@@ -4,6 +4,7 @@ namespace Laneshift\Commands;
 
 use Illuminate\Console\Command;
 use Laneshift\Dev\Supervisor;
+use Laneshift\ExportExtras;
 use Laneshift\Maintenance;
 use Laneshift\RouteMap;
 
@@ -43,6 +44,8 @@ class DevCommand extends Command
                 $php['host'], $php['port'] ?? 8000), base_path());
         }
         $used = $map->usedLanes();
+        // lanes read REDIS_URL only; an app usually sets REDIS_HOST and friends. An exported REDIS_URL is inherited as is.
+        $redis = env('REDIS_URL') ? [] : array_filter(['REDIS_URL' => ExportExtras::redisUrl()]);
         foreach ($cfg['dev']['lanes'] ?? [] as $name => $d) {
             if (! in_array($name, $used, true) || ! isset($map->lanes()[$name])) {
                 continue;
@@ -57,7 +60,7 @@ class DevCommand extends Command
                 'LANESHIFT_CONFIG' => $config, 'LANESHIFT_LANE' => $name,
                 // lanes run from their own cwd, so the relative default would miss `artisan down`
                 'LANESHIFT_DOWN_FILE' => Maintenance::file(),
-            ]);
+            ] + $redis);
         }
         if (! $this->option('no-proxy') && ! empty($cfg['dev']['proxy']['command'])) {
             $cmd = strtr($cfg['dev']['proxy']['command'], [

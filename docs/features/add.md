@@ -27,12 +27,14 @@ Running it twice changes nothing the second time. It never replaces a route entr
 | Option | What it does |
 |---|---|
 | `--dry-run` | Print what would change and write nothing. |
-| `--lane=<name>` | The lane project under `lanes/` that gets the route. Default: `lanes/rust`, else `lanes/go`. |
+| `--lane=<name>` | The lane project under `lanes/` that gets the route. Default: the project `laneshift:dev` runs (`dev.lanes.<kind>.cwd` in `config/laneshift.php`), Rust first; `rust` or `go` picks that language's. If `dev.lanes` names none and there are several projects, you are asked for `--lane`. The run prints `Lane: lanes/<name> (rust\|go)`. |
 | `--route=<path>` | The path for the feature's route (or the page for a Livewire pin). Default: a demo path under `/lane-demo/`, so none of your pages moves. |
 | `--force` | Also change an `.env` key that is set to another value, such as `CACHE_STORE=database`, and overwrite a lane file you changed. Route entries you edited are never replaced. |
 | `--no-tidy` | Write the Go `require` line but do not run `go mod tidy` (it needs network). |
 
-A bad feature name, a bad `--lane` (lowercase letters, digits, `-`, `_`, and a project that exists under `lanes/`) or a bad `--route` stops with a message and changes nothing.
+A bad feature name, a bad `--lane` (lowercase letters, digits, `-`, `_`, and a project that exists under `lanes/`) or a bad `--route` stops with a message and changes nothing. So does a feature with lane code that cannot be written, so no route is left without a handler: a `--route` that is neither a path nor a `/prefix/*`, a path the lane's own file already answers, a feature file that answers another path (`--force` rewrites it and moves the route), or `flags-maintenance` on a lane without the flag reader.
+
+Running a feature a second time for the other language writes that lane's code but leaves the route where it is. The command says which line to change to switch, and prints the lane's own URL so you can try it meanwhile.
 
 ### What it does and does not do
 
@@ -40,7 +42,7 @@ It changes `config/laneshift.php` (a `routes` or `pins` entry), `.env` (`CACHE_S
 
 ### Lane code
 
-For these features it writes working starter code into the lane (`--lane=`, default `lanes/rust`, else `lanes/go`), in Rust and in Go:
+For these features it writes working starter code into the lane (`--lane=`, see the default above), in Rust and in Go:
 
 | Feature | The lane answers | Needs the laneshift crate / module |
 |---|---|---|
@@ -56,17 +58,15 @@ For these features it writes working starter code into the lane (`--lane=`, defa
 Per feature and lane it does four things, each a file or a line you can see and delete:
 
 - **A feature file**, `lanes/<lane>/feature_<name>.go` or `lanes/<lane>/src/feature_<name>.rs`, small, commented, using only calls from the [Go](/reference/go) or [Rust](/reference/rust) API. It answers the feature's route (`/lane-demo/<name>/*`, or your `--route`). It is yours to edit. It never overwrites a file that is not byte-for-byte what it would write (you changed it, or it came from another `--route`): it says so and leaves it; `--force` overwrites.
-- **A registration line** at a marker comment that lanes from `laneshift:make:lane` and `laneshift:install` now contain. Go: `handler = featureRateLimit(mux, handler)` above `// laneshift:features` in `main.go`. Rust: `mod feature_rate_limit;` above `// laneshift:features:mods` and `if feature_rate_limit::serve(&mut stream, &req, &path) { return; }` above `// laneshift:features:calls` in `src/main.rs`. A lane made before this change has no marker: the command still writes the file and prints the exact line to add instead of guessing where it goes.
-- **The dependency**, for the features marked "yes", at the installed laneshift version (Composer's release, else the crate version shipped with the package), never a `path` or `replace`. Go: `require github.com/dply-io/laneshift/go v<version>` in `go.mod`, then `go mod tidy` in the lane (needs network; `--no-tidy` skips it). Rust: `laneshift_lib = { package = "laneshift", version = "<version>" }`, `tokio` and `http` under `[dependencies]` (the crate is renamed because the starter has its own `mod laneshift;`). A dependency the lane already has is left alone. An empty `go.mod` or `Cargo.toml` is not edited: the command prints what to run.
+- **A registration line** at a marker comment that lanes from `laneshift:make:lane` and `laneshift:install` now contain. Go: `handler = featureRateLimit(mux, handler)` above `// laneshift:features` in `main.go`. Rust: `mod feature_rate_limit;` above `// laneshift:features:mods` and `if feature_rate_limit::serve(&mut stream, &req, &path) { return; }` above `// laneshift:features:calls` in `src/main.rs`. A lane made before this change has no marker: the command still writes the file and prints the lines to add (in a Go lane also the `var handler http.Handler = mux` line and the change to `ListenAndServe` it needs) instead of guessing where they go.
+- **The dependency**, for the features marked "yes", at the installed laneshift version (Composer's release, else the crate version shipped with the package), never a `path` or `replace`. Go: `require github.com/dply-io/laneshift/go v<version>` in `go.mod`, then `go mod tidy` in the lane (needs network; `--no-tidy` skips it and prints the command to run, because the lane does not build until then). Rust: whichever of `laneshift_lib = { package = "laneshift", version = "<version>" }`, `serde_json`, `tokio` and `http` the generated file uses and the lane lacks, under `[dependencies]` (the crate is renamed because the starter has its own `mod laneshift;`). A dependency the lane already has is left alone. An empty `go.mod` or `Cargo.toml` is not edited: the command prints what to run.
 - **The route** in `config/laneshift.php`, as for any feature.
-
-It skips the lane code, with a note, when the route is a path the lane's own file already answers (a Go mux would crash at start on a second handler for the same pattern), or when the route is a prefix that does not end in `/*`.
 
 `--dry-run` prints every file it would write in full and every edit, and writes nothing. To undo, delete the feature file and the one or two registration lines; the command prints each, plus the dependency lines.
 
-The generated routes answer `503` with the reason, not a crash, until `storage/laneshift/config.json` exists and the lane's environment has `APP_KEY` and (for Redis features) `REDIS_URL`; `php artisan laneshift:dev` provides them. Features that call the Laravel Rust or Go apps or need their own app code are not generated: `sanctum`, `inertia`, `resources`, `laravel-frameworks`, `contracts`, `models`, `storage`. They still print the steps. `sanctum` needs `php artisan install:api` and a users table, `inertia` and `resources` need your own pages and models, `laravel-frameworks` is a whole app, and the rest are generated by their own commands, so a canned starter file would not be correct for your app.
+The generated routes answer with the reason, not a crash, when `storage/laneshift/config.json` is missing or the lane's environment lacks `APP_KEY` or (for Redis features) `REDIS_URL`: `503`, or `500` for some Redis and database errors. `php artisan laneshift:dev` provides them. When `REDIS_URL` is not set, it builds one for the lanes from Laravel's `default` Redis connection (`REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB`; a unix socket is not converted). It does not set `DATABASE_URL`, which a lane needs to read a `database` session. Features that call the Laravel Rust or Go apps or need their own app code are not generated: `sanctum`, `inertia`, `resources`, `laravel-frameworks`, `contracts`, `models`, `storage`. They still print the steps. `sanctum` needs `php artisan install:api` and a users table, `inertia` and `resources` need your own pages and models, `laravel-frameworks` is a whole app, and the rest are generated by their own commands, so a canned starter file would not be correct for your app.
 
-In a `laneshift:install` lane (`lanes/rust`, `lanes/go`) a feature route answers even during `php artisan down` (those starters check the down file only on their catch-all route); lanes from `laneshift:make:lane` honour it.
+`php artisan down` reaches the feature routes too: they answer `503` in lanes from `laneshift:install` and `laneshift:make:lane`. A lane written by an earlier laneshift version may still answer them while the app is down (the `laneshift:install` starters checked the down file only on their catch-all route).
 
 ## Which feature do I want?
 
@@ -123,7 +123,7 @@ Undo:
 
 (Shown for a Rust lane made with `laneshift:make:lane rust reports`, the route already in `config/laneshift.php`; the file's full text is elided, and the route and `.env` lines depend on your project.) Run it again without `--dry-run`, and a third time: the third run prints `Nothing changed.`
 
-The lane files have been built (`cargo check`, `go vet`, `go build`) and run for every feature in the Lane code table; see each feature's page for what the lane answered.
+Every feature in the Lane code table is built (`cargo check`, `go vet`, `go build`) in Go and Rust lanes from both `laneshift:install` and `laneshift:make:lane`, except `flags-maintenance` in `install` lanes, which the command refuses. Each feature's page says what a running lane answered.
 
 After the real run, `php artisan laneshift:routes` lists the route:
 

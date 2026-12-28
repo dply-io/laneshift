@@ -21,7 +21,7 @@ You need the starter lanes (`php artisan laneshift:install`) and a `redis`, `dat
    ['path' => '/lane-demo/sessions/*', 'lane' => 'rust']
    ```
 
-   Use `--route=/account` to send your real page to a lane instead. It also writes `lanes/<lane>/feature_sessions.go` or `lanes/<lane>/src/feature_sessions.rs`, registers it at the lane's `// laneshift:features` marker and adds the `laneshift` module or crate (see [`laneshift:add`](/features/add#lane-code)). The generated route answers who is logged in; it reads `redis`, `file` and `cookie` stores in Go, and `database` too in Rust (a Go lane needs a `*sql.DB` passed instead of `nil` in the file for `database`).
+   Use `--route=/account` to send your real page to a lane instead. It also writes `lanes/<lane>/feature_sessions.go` or `lanes/<lane>/src/feature_sessions.rs`, registers it at the lane's `// laneshift:features` marker and adds the `laneshift` module or crate (see [`laneshift:add`](/features/add#lane-code)). The generated route answers who is logged in; it reads `redis`, `file` and `cookie` stores in Go and Rust. For `database`, Laravel's default, the lane needs its own connection, and the command says so: in Rust set `DATABASE_URL` (`mysql://`, `postgres://` or `sqlite://`) in the lane's environment; in Go open a `*sql.DB` with your driver at `var db *sql.DB` in the file. Until then a Go lane answers `503` and a Rust lane `500` for a logged-in request, each saying what is missing.
 3. Check it: `php artisan laneshift:routes` prints
 
    ```text

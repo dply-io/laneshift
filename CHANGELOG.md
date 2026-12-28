@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### Fixed
+
+- `laneshift:add` on a Rust lane from `laneshift:install`: the lane stopped compiling (`unresolved import serde_json`).
+  The starter now depends on `serde_json`, and `add` adds whatever crate a generated file uses to older lanes.
+- `laneshift:add` without `--lane` after `make:lane`: the code went into `lanes/rust`, which `laneshift:dev` no
+  longer runs, and the URL answered 404. It now picks the lane `dev` runs, asks when it cannot tell, and prints it.
+- `add flags-maintenance` on an `install` lane: a route was added with no code behind it, with a garbled message.
+  It now writes nothing and says which lane to use.
+- Generated Rust cache route: `"remembered_for_a_minute": null` on a cache hit.
+- `laneshift:dev` with no `REDIS_URL` in `.env`: lane routes failed with `redis.url (or REDIS_URL) not set`. `dev`
+  now builds it from Laravel's Redis settings.
+- Sessions with the `database` driver: the Go route answered `session store error` even with `DATABASE_URL`. Both
+  lanes now say what they need, and `add` warns.
+- `add --no-tidy`: the Go build failed with `missing go.sum entry` and nothing said to run `go mod tidy`.
+- Lanes made before the `// laneshift:features` markers: the printed Go lines did not compile.
+- `add <feature> --lane=go` after adding it for Rust: the printed URL still reached the Rust lane, with no word on
+  how to switch.
+- `add` with another `--route` on a feature already set up: a route was added that nothing served, or `--force`
+  left the old one behind. A `--route` such as `/x*` added a route and no code.
+- The warning to point `dev.lanes.<kind>.cwd` at the lane appeared when it already did.
+- `laneshift:install` lanes answered feature routes during `php artisan down`; new ones answer 503.
+
 ### Security
 
 - Test and development dependencies in the two lockfiles: `egulias/email-validator` 4.0.7, `league/commonmark` 2.12.0,

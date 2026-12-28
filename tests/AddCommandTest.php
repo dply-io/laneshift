@@ -167,7 +167,8 @@ it('writes the feature file, registers it at the marker, adds the dependency, an
     } else {
         expect($main)->toContain("mod feature_rate_limit;\n// laneshift:features:mods")
             ->toContain("    if feature_rate_limit::serve(&mut stream, &req, &path) { return; }\n    // laneshift:features:calls")
-            ->and($dep)->toContain('laneshift_lib = { package = "laneshift", version = "'.Laneshift\LaneFeature::version().'" }', 'tokio =', 'http = "1"');
+            ->and($dep)->toContain('laneshift_lib = { package = "laneshift", version = "'.Laneshift\LaneFeature::version().'" }', 'tokio =')
+            ->not->toContain('http = "1"'); // only what the file names
     }
     expect(file_get_contents(config_path('laneshift.php')))->toContain("'/lane-demo/rate-limit/*'");
 
@@ -239,12 +240,15 @@ it('leaves a laneshift dependency the lane already has', function () {
 it('skips a route the lane already answers, and a flag feature in a lane without flag helpers', function () {
     addPublish();
     $this->artisan('laneshift:make:lane go reports --route=/reports/*')->assertSuccessful();
-    $this->artisan('laneshift:add streaming --lane=reports --route=/reports/*')->expectsOutputToContain('already answers /reports/')->assertSuccessful();
+    $this->artisan('laneshift:add streaming --lane=reports --route=/reports/*')->expectsOutputToContain('already answers /reports/')->assertFailed();
     expect(file_exists(base_path('lanes/reports/feature_streaming.go')))->toBeFalse();
 
     $this->artisan('laneshift:install')->assertSuccessful();
-    $this->artisan('laneshift:add flags-maintenance --lane=go')->expectsOutputToContain('laneshift:make:lane')->assertSuccessful();
-    expect(file_exists(base_path('lanes/go/feature_flags_maintenance.go')))->toBeFalse();
+    $cfg = file_get_contents(config_path('laneshift.php'));
+    foreach (['rust', 'go'] as $lane) {
+        $this->artisan("laneshift:add flags-maintenance --lane=$lane")->expectsOutputToContain('laneshift:make:lane')->assertFailed();
+    }
+    expect(file_get_contents(config_path('laneshift.php')))->toBe($cfg)->and(file_exists(base_path('lanes/go/feature_flags_maintenance.go')))->toBeFalse();
     $this->artisan('laneshift:add streaming --lane=go --no-tidy')->assertSuccessful();
     expect(file_get_contents(base_path('lanes/go/main.go')))->toContain('handler = featureStreaming(mux, handler)');
     $this->artisan('laneshift:add streaming --lane=rust --no-tidy')->assertSuccessful();
@@ -269,21 +273,159 @@ it('every feature that writes lane code has a stub for both languages, with real
     }
 });
 
-// The real thing: every feature in one Go lane and one Rust lane, then `go build` / `cargo check`. Needs network for
-// the published crate and module, so it only runs with LANESHIFT_SLOW=1 (as the other build tests do).
-it('builds a lane with every supported feature added', function (string $kind) {
-    if (! getenv('LANESHIFT_SLOW') || ! shell_exec('which '.($kind === 'go' ? 'go' : 'cargo'))) {
-        $this->markTestSkipped('set LANESHIFT_SLOW=1 (and have go / cargo) to build');
-    }
+it('adds to the lane laneshift:dev runs, and asks when that does not say', function () {
     addPublish();
-    $this->artisan("laneshift:make:lane $kind built --route=/built/*")->assertSuccessful();
-    foreach (ADD_CODE as $feature) {
-        $this->artisan("laneshift:add $feature --lane=built --no-tidy")->assertSuccessful();
+    $this->artisan('laneshift:make:lane rust reports')->assertSuccessful();
+    config(['laneshift.dev.lanes.rust.cwd' => base_path('lanes/reports')]); // make:lane wrote this into the file
+    addLane('rust', 'rust');
+    $this->artisan('laneshift:add streaming --no-tidy')->expectsOutputToContain('Lane: lanes/reports (rust)')->assertSuccessful();
+    expect(file_exists(base_path('lanes/reports/src/feature_streaming.rs')))->toBeTrue()->and(file_exists(base_path('lanes/rust/src/feature_streaming.rs')))->toBeFalse();
+
+    config(['laneshift.dev.lanes.rust.cwd' => base_path('elsewhere'), 'laneshift.dev.lanes.go.cwd' => base_path('elsewhere')]);
+    $this->artisan('laneshift:add cache')->expectsOutputToContain('--lane=reports (rust)')->assertFailed();
+    expect(file_exists(base_path('lanes/reports/src/feature_cache.rs')))->toBeFalse();
+});
+
+it('says which lane serves a route the second lane was added for, and how to reach the second one', function () {
+    addPublish();
+    $this->artisan('laneshift:install')->assertSuccessful();
+    $this->artisan('laneshift:add rate-limit --no-tidy')->assertSuccessful();
+    $this->artisan('laneshift:add rate-limit --lane=go --no-tidy')
+        ->expectsOutputToContain("'lane' => 'rust' to 'lane' => 'go'")
+        ->expectsOutputToContain('http://127.0.0.1:7002/lane-demo/rate-limit/x')
+        ->assertSuccessful();
+});
+
+it('refuses a route the lane would not serve, and --force moves the route with the lane file', function (string $kind) {
+    addPublish();
+    $this->artisan("laneshift:make:lane $kind reports --route=/reports/*")->assertSuccessful();
+    $this->artisan('laneshift:add streaming --lane=reports --no-tidy')->assertSuccessful();
+    $cfg = file_get_contents(config_path('laneshift.php'));
+    $tree = addTree('reports');
+    $this->artisan('laneshift:add streaming --lane=reports --route=/other/*')->expectsOutputToContain('Nothing was written')->assertFailed();
+    $this->artisan('laneshift:add cache --lane=reports --route=/x*')->expectsOutputToContain('Nothing was written')->assertFailed();
+    expect(file_get_contents(config_path('laneshift.php')))->toBe($cfg)->and(addTree('reports'))->toBe($tree);
+
+    $this->artisan('laneshift:add streaming --lane=reports --route=/other/* --force --no-tidy')->assertSuccessful();
+    expect(file_get_contents(config_path('laneshift.php')))->toContain("'/other/*'")->not->toContain('/lane-demo/streaming')
+        ->and(file_get_contents(base_path('lanes/reports/'.addFile($kind, 'streaming'))))->toContain('"/other/"');
+})->with('lane kinds');
+
+it('says how to finish a Go lane added with --no-tidy, warns about database sessions, and only then about cwd', function () {
+    addPublish();
+    $this->artisan('laneshift:install')->assertSuccessful();
+    $this->artisan('laneshift:add cache --lane=go --no-tidy')->expectsOutputToContain('cd lanes/go && go mod tidy')->doesntExpectOutputToContain('does not run lanes/go')->assertSuccessful();
+    $this->artisan('laneshift:add sessions --lane=go --no-tidy')->expectsOutputToContain('var db *sql.DB')->assertSuccessful();
+    $this->artisan('laneshift:add sessions --lane=rust')->expectsOutputToContain('DATABASE_URL')->assertSuccessful();
+});
+
+it('gives an old empty Rust manifest the crates the generated file names', function () {
+    addPublish();
+    $this->artisan('laneshift:install')->assertSuccessful();
+    copy(__DIR__.'/Fixtures/old-lanes/rust-install.rs.stub', base_path('lanes/rust/src/main.rs'));
+    file_put_contents(base_path('lanes/rust/Cargo.toml'), "[package]\nname = \"lane-rust\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n");
+    $this->artisan('laneshift:add validation --lane=rust')->expectsOutputToContain('has no `// laneshift:features:calls` line')->assertSuccessful();
+    $toml = file_get_contents(base_path('lanes/rust/Cargo.toml'));
+    expect($toml)->toContain('serde_json = ', 'laneshift_lib = ');
+    $this->artisan('laneshift:add validation --lane=rust')->assertSuccessful();
+    expect(file_get_contents(base_path('lanes/rust/Cargo.toml')))->toBe($toml);
+});
+
+it('builds REDIS_URL from the app Redis settings for the lanes', function (array $connection, ?string $url) {
+    config(['database.redis.default' => $connection]);
+    expect(Laneshift\ExportExtras::redisUrl())->toBe($url);
+})->with([
+    'host and port' => [['host' => '127.0.0.1', 'port' => '6390', 'database' => '0', 'password' => null], 'redis://127.0.0.1:6390/0'],
+    'password and db' => [['host' => 'redis', 'port' => 6379, 'database' => 3, 'password' => 'p@ss:/word'], 'redis://:p%40ss%3A%2Fword@redis:6379/3'],
+    'tls' => [['scheme' => 'tls', 'host' => 'r.example', 'username' => 'u', 'password' => 'p'], 'rediss://u:p@r.example:6379/0'],
+    'url' => [['url' => 'redis://:s@10.0.0.1:6000/2', 'host' => '127.0.0.1', 'database' => '0'], 'redis://:s@10.0.0.1:6000/2'],
+    'unix socket' => [['host' => '/tmp/redis.sock'], null],
+    'no host' => [['database' => 0], null],
+]);
+
+// ---- the real thing: build what was generated ----
+// Needs network for the published crate and module, so these only run with LANESHIFT_SLOW=1.
+
+function addSlow(object $test, string $kind): void
+{
+    if (! getenv('LANESHIFT_SLOW') || ! shell_exec('which '.($kind === 'go' ? 'go' : 'cargo'))) {
+        $test->markTestSkipped('set LANESHIFT_SLOW=1 (and have go / cargo) to build');
     }
-    $d = base_path('lanes/built');
+}
+
+/** A fresh config and one lane of this kind: `laneshift:install`'s, or one from `laneshift:make:lane`. Returns its name. */
+function addFresh(object $test, string $kind, string $how): string
+{
+    addClean();
+    addPublish();
+    config(['laneshift.routes' => []]);
+    if ($how === 'install') {
+        $test->artisan('laneshift:install')->assertSuccessful()->run();
+
+        return $kind;
+    }
+    $test->artisan("laneshift:make:lane $kind built --route=/built/*")->assertSuccessful()->run();
+
+    return 'built';
+}
+
+function addBuild(string $kind, string $lane): void
+{
+    $d = escapeshellarg(base_path("lanes/$lane"));
     $cmd = $kind === 'go'
         ? "cd $d && go mod tidy 2>&1 && go vet ./... 2>&1 && test -z \"\$(gofmt -l .)\" && go build -o /dev/null . 2>&1"
-        : "cd $d && CARGO_TARGET_DIR=".sys_get_temp_dir().'/laneshift-add-target cargo check 2>&1';
+        : "cd $d && CARGO_TARGET_DIR=".escapeshellarg(sys_get_temp_dir().'/laneshift-add-target').' cargo check 2>&1';
+    $o = [];
     exec($cmd, $o, $c);
-    expect($c)->toBe(0, implode("\n", $o));
-})->with('lane kinds');
+    expect($c)->toBe(0, "lanes/$lane\n".implode("\n", $o));
+}
+
+it('builds every supported feature, alone and all together', function (string $kind, string $how) {
+    addSlow($this, $kind);
+    // flags read through helpers only `make:lane` lanes have
+    $features = $how === 'install' ? array_values(array_diff(ADD_CODE, ['flags-maintenance'])) : ADD_CODE;
+    foreach ([...array_map(fn ($f) => [$f], $features), $features] as $set) {
+        $lane = addFresh($this, $kind, $how);
+        foreach ($set as $feature) {
+            $this->artisan("laneshift:add $feature --lane=$lane --no-tidy")->assertSuccessful()->run();
+            expect(file_exists(base_path("lanes/$lane/".addFile($kind, $feature))))->toBeTrue($feature);
+        }
+        addBuild($kind, $lane);
+    }
+})->with('lane kinds')->with(['install', 'make']);
+
+it('prints lines that compile in a lane made before the markers', function (string $kind, string $how) {
+    addSlow($this, $kind);
+    $lane = addFresh($this, $kind, $how);
+    $main = base_path("lanes/$lane/".($kind === 'go' ? 'main.go' : 'src/main.rs'));
+    $old = file_get_contents(__DIR__."/Fixtures/old-lanes/$kind-$how.".($kind === 'go' ? 'go' : 'rs').'.stub');
+    file_put_contents($main, $old);
+    if ($kind === 'rust' && $how === 'install') {
+        file_put_contents(base_path("lanes/$lane/Cargo.toml"), "[package]\nname = \"lane-rust\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n");
+    }
+    $features = array_values(array_diff(ADD_CODE, ['flags-maintenance']));
+    $this->artisan("laneshift:add $features[0] --lane=$lane --no-tidy")->assertSuccessful()->run();
+
+    // paste what the command printed: the same plan, since it left main alone
+    $manual = Laneshift\LaneFeature::plan($features[0], Features::all()[$features[0]]['code'], $lane, $kind, Features::all()[$features[0]]['route']['path'], false)['manual'];
+    expect($manual)->not->toBeEmpty();
+    $src = $old;
+    foreach ($manual as $m) {
+        $anchor = $kind === 'go' ? '/^\s*log\.Printf\(/m' : (str_starts_with($m['insert'], 'mod ') ? '/^fn main\(\)/m' : '/^\s*let path = .*\n/m');
+        expect(preg_match($anchor, $src, $at, PREG_OFFSET_CAPTURE))->toBe(1);
+        // the `let path` line stays above the calls, everything else goes above its anchor
+        $pos = $at[0][1] + ($kind === 'rust' && ! str_starts_with($m['insert'], 'mod ') ? strlen($at[0][0]) : 0);
+        $src = substr_replace($src, $m['insert']."\n", $pos, 0);
+        $m['replace'] && $src = str_replace($m['replace'][0], $m['replace'][1], $src);
+    }
+    file_put_contents($main, $src);
+
+    // with the markers pasted in, the rest register themselves
+    foreach (array_slice($features, 1) as $feature) {
+        $this->artisan("laneshift:add $feature --lane=$lane --no-tidy")->assertSuccessful()->run();
+    }
+    if ($kind === 'go') {
+        exec('gofmt -w '.escapeshellarg($main)); // pasted lines are not indented
+    }
+    addBuild($kind, $lane);
+})->with('lane kinds')->with(['install', 'make']);
