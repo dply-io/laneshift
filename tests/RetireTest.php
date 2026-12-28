@@ -37,6 +37,9 @@ function retireApp(): string
         $one('MixedController'), $one('ItemController'), $one('LoneController'), $one('LoginController'),
         ['app/Http/Controllers/AttributeController.php', '<?php namespace '.RETIRE_NS.";\nclass AttributeController\n{\n    #[\\Laneshift\\Attributes\\Lane('rust')]\n    public function show()\n    {\n        return [];\n    }\n}\n"],
         ['app/Services/Caller.php', '<?php namespace '.RETIRE_NS.";\nclass Caller\n{\n    public function run(CalledController \$c)\n    {\n        return \$c->show();\n    }\n}\n"],
+        ['app/Http/Controllers/BaseListController.php', '<?php namespace '.RETIRE_NS.";\nclass BaseListController\n{\n    public function index()\n    {\n        return [];\n    }\n}\n"],
+        ['app/Http/Controllers/OrderListController.php', '<?php namespace '.RETIRE_NS.";\nclass OrderListController extends BaseListController {}\n"],
+        ['app/Http/Controllers/UserListController.php', '<?php namespace '.RETIRE_NS.";\nclass UserListController extends BaseListController {}\n"],
         ['resources/views/search/results.blade.php', "<ul></ul>\n"],
         ['resources/views/nav.blade.php', "<a href=\"{{ route('named.show') }}\">x</a>\n"],
         ['routes/web.php', '<?php'."\nRoute::get('/search', [SearchController::class, 'index'])->name('search');\n"],
@@ -173,6 +176,32 @@ it('keeps everything PHP can still reach, and says why', function () {
         ->and($out['_']['dead'])->toBe([]);
 });
 
+it('keeps code that another route on PHP runs: inherited methods and one closure behind several URIs', function () {
+    Route::get('/orders', [RETIRE_NS.'\\OrderListController', 'index']);
+    Route::get('/users', [RETIRE_NS.'\\UserListController', 'index']);
+    Route::get('/base', [RETIRE_NS.'\\BaseListController', 'index']);
+    foreach (['/a', '/b'] as $uri) {
+        Route::get($uri, function () {
+            return [];
+        });
+    }
+    app()->setBasePath(dirname(__DIR__)); // the closures live in this file
+    lanes('/orders', '/base', '/a');
+    shadowed('/orders');
+    shadowed('/base');
+    shadowed('/a');
+    $inClosure = retire()['/a'];
+    app()->setBasePath(retireApp());
+    $out = retire();
+    $inherited = $out['/orders'];
+
+    expect($inClosure['verdict'])->toBe('KEEP')
+        ->and($inClosure['reasons'][0])->toBe('the same code also serves GET /b')
+        ->and($inherited['verdict'])->toBe('KEEP')
+        ->and(implode('; ', $inherited['reasons']))->toContain('inherited or from a trait')
+        ->and(implode('; ', $out['/base']['reasons']))->toContain('the same code also serves GET /users');
+});
+
 it('is UNKNOWN for writes and for actions that are not the app\'s code', function () {
     lanes('/export', '/plain');
     $out = retire();
@@ -201,6 +230,18 @@ it('lets the running proxy veto a SAFE, and works without it', function () {
     expect(retire()['/search']['verdict'])->toBe('SAFE');
     Http::assertSentCount(1); // --no-live did not ask
 });
+
+it('matches the proxy stats to a rule by path and methods', function (array $stats, string $verdict) {
+    config(['laneshift.routes' => [['path' => '/search', 'lane' => 'rust', 'methods' => ['HEAD', 'GET']]]]);
+    shadowed('/search');
+    Http::fake(['*' => Http::response(['routes' => $stats])]);
+
+    expect(retire(['--no-live' => false])['/search']['verdict'])->toBe($verdict);
+})->with([
+    'agrees' => [[['route' => '/search', 'methods' => ['GET', 'HEAD'], 'lane' => 'rust', 'shadow_diff_rate' => null]], 'SAFE'],
+    'reports diffs' => [[['route' => '/search', 'methods' => ['GET', 'HEAD'], 'lane' => 'rust', 'shadow_diff_rate' => 0.25]], 'KEEP'],
+    'never loaded the rule' => [[], 'KEEP'],
+]);
 
 it('filters by --only and --lane and rejects bad values', function () {
     lanes('/search', '/export');

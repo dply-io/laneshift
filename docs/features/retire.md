@@ -110,7 +110,9 @@ It walks your Laravel routes and applies the route map (config, `#[Lane]` and co
 - A live `laneshift:fallback` override serves it, or the fallback lane serves it with `fallback_failover: php` (a GET that fails on the lane is retried on PHP).
 - A shadow line for it differs (status, body or error), or the running proxy reports diffs or routes it differently.
 - The method is used elsewhere in `app/`, `routes/`, `database/`, `config/`, `bootstrap/app.php` or a view, or `route('name')` builds its URL there.
-- Its controller also serves a route that stays on PHP, or the same method serves a route that is not SAFE.
+- Its controller also serves a route that stays on PHP, or the same lines of code serve a route that is not SAFE (an inherited method, or one closure behind several URLs).
+- The method is inherited or comes from a trait.
+- The running proxy has not loaded the rule.
 
 It is **UNKNOWN** when nothing says keep it but nothing proves it either:
 

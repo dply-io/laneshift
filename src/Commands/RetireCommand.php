@@ -233,17 +233,29 @@ class RetireCommand extends Command
 
     private function liveVeto(array &$row, array $rule): void
     {
+        if ($this->stats === null) {
+            return;
+        }
+        // the proxy lists every rule it loaded, with the methods as configured (sorted, no implied HEAD)
+        $set = function (array $methods): array {
+            $m = array_unique(array_map('strtoupper', $methods));
+            sort($m);
+
+            return $m;
+        };
+        $found = false;
         foreach ($this->stats['routes'] ?? [] as $s) {
-            $methods = array_map('strtoupper', $rule['methods'] ?? []);
-            if (($s['route'] ?? null) !== $rule['path'] || array_diff($s['methods'] ?? $methods, $methods) !== []) {
+            if (($s['route'] ?? null) !== $rule['path'] || $set($s['methods'] ?? []) !== $set($rule['methods'] ?? [])) {
                 continue;
             }
-            if (($s['lane'] ?? $rule['lane']) !== $rule['lane'] || (! empty($s['canary']) && empty($rule['canary']))) {
-                $row['keep']['stale'] = ["the running proxy routes {$rule['path']} differently from this config", 'Run laneshift:export-config and check the proxy reloaded it.'];
-            }
+            $found = ($s['lane'] ?? null) === $rule['lane'] && (empty($s['canary']) || ! empty($rule['canary']));
             if (($s['shadow_diff_rate'] ?? 0) > 0) {
                 $row['keep']['live-diff'] = ["the proxy reports shadow diffs on {$rule['path']}", 'Read laneshift:shadow:report and fix the lane.'];
             }
+            break; // first match wins in the proxy too
+        }
+        if (! $found) {
+            $row['keep']['stale'] = ["the running proxy routes {$rule['path']} differently from this config, or has not loaded it", 'Run laneshift:export-config and check the proxy reloaded it.'];
         }
     }
 
@@ -325,6 +337,9 @@ class RetireCommand extends Command
     {
         $routesDir = self::real(base_path('routes')).'/';
         if ($row['class']) {
+            if ($row['file'] && $row['file'] !== realpath((new ReflectionClass($row['class']))->getFileName())) {
+                $row['keep']['inherited'] = [class_basename($row['class'])."::{$row['method']} is inherited or from a trait, so other classes may use it", 'Check every class that shares it before you delete it.'];
+            }
             $short = preg_quote(class_basename($row['class']), '/');
             $m = preg_quote($row['method'], '/');
             foreach ($this->sources as $file => $src) {
@@ -368,14 +383,16 @@ class RetireCommand extends Command
             }
         }
         unset($r);
+        // by source location, not Class@method: inherited and trait methods, and one closure behind several URIs, are the same lines
+        $at = fn (array $r) => $r['file'].':'.$r['start'];
         foreach ($rows as $r) {
-            if ($r['class'] && (! $r['candidate'] || $r['keep'] || $r['unknown'])) {
-                $blocked[$r['action']] = implode('|', $r['methods']).' '.$r['uri'];
+            if ($r['file'] && (! $r['candidate'] || $r['keep'] || $r['unknown'])) {
+                $blocked[$at($r)] = implode('|', $r['methods']).' '.$r['uri'];
             }
         }
         foreach ($rows as &$r) {
-            if ($r['class'] && isset($blocked[$r['action']]) && ! $r['keep'] && ! $r['unknown']) {
-                $r['keep']['method'] = ['the same method also serves '.$blocked[$r['action']], 'Clear that route first.'];
+            if ($r['file'] && isset($blocked[$at($r)]) && ! $r['keep'] && ! $r['unknown']) {
+                $r['keep']['method'] = ['the same code also serves '.$blocked[$at($r)], 'Clear that route first.'];
             }
         }
 
