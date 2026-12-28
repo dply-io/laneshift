@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-29
+
 ### Fixed
 
 - `laneshift:add` on a Rust lane from `laneshift:install`: the lane stopped compiling (`unresolved import serde_json`).

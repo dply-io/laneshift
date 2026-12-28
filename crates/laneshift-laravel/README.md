@@ -6,7 +6,7 @@ app behind the same [laneshift](https://github.com/dply-io/laneshift) proxy, wit
 
 ```toml
 [dependencies]
-laneshift-laravel = "0.8"
+laneshift-laravel = "0.9"
 laravel-rust = "0.4"
 ```
 
