@@ -43,7 +43,12 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with: { php-version: '${{ matrix.php }}', extensions: redis, coverage: none }
       - uses: actions/setup-go@v7
-        with: { go-version: '${{ env.GO_VERSION }}', check-latest: true, cache-dependency-path: go/go.sum }
+        with:
+          go-version: '${{ env.GO_VERSION }}'
+          check-latest: true
+          cache-dependency-path: |
+            go/go.sum
+            composer.lock
       # Pest's runner (paratest) does not declare PHP 8.6 yet, so that job ignores PHP upper limits.
       - run: composer update --no-interaction --no-progress --with "orchestra/testbench:${{ matrix.testbench }}" ${{ matrix.php == '8.6' && '--ignore-platform-req=php+' || '' }}
       - run: vendor/bin/pest
