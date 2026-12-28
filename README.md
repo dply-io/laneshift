@@ -122,7 +122,8 @@ return [
 </tr>
 <tr>
 <td valign="top"><img src="art/readme/icons/compose.svg" width="28" alt=""> <a href="docs/features/compose.md"><b>Docker compose</b></a><br>Generate compose and Dockerfiles for the stack.</td>
-<td></td><td></td>
+<td valign="top"><img src="art/readme/icons/shadow.svg" width="28" alt=""> <a href="docs/features/retire.md"><b>Retire PHP code</b></a><br>See which moved routes' PHP is safe to delete. Read-only.</td>
+<td></td>
 </tr>
 </table>
 

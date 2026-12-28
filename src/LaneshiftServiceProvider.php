@@ -56,6 +56,7 @@ class LaneshiftServiceProvider extends ServiceProvider
             DoctorCommand::class, ProxyCommand::class, ShadowReportCommand::class,
             MakeLaneCommand::class, SuggestCommand::class, FlagsCommand::class, ComposeCommand::class,
             CanaryCommand::class, CacheForgetCommand::class, TopCommand::class, RoutesCommand::class, MiddlewareCommand::class, ContractsGenerateCommand::class, ContractsDiffCommand::class, ContractsTestCommand::class, \Laneshift\Commands\FallbackCommand::class,
+            \Laneshift\Commands\RetireCommand::class,
         ]);
     }
 

@@ -193,6 +193,8 @@ The one body difference is `/reports/legacy`, where the scaffolded lane and PHP 
 
 `primary` is the lane that answered the visitor and `shadow` is the PHP replay.
 
+Once a route's comparisons are clean and `shadow` is off its rule, [`laneshift:retire`](/features/retire) lists the PHP code you can delete.
+
 **Canary.** Set it to 100% so the effect is easy to see, then look at which side answers:
 
 ```bash

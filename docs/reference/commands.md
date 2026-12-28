@@ -18,6 +18,7 @@ Verified against `php artisan list laneshift` and each command's `--help`.
 | `laneshift:shadow:report` | Summarize the shadow JSONL report. | [Shadow](/features/shadow#shadow-requests) |
 | `laneshift:doctor` | Run checks; non-zero exit on failure. | [Doctor](/features/doctor) |
 | `laneshift:middleware` | List the middleware of every moved route and mark what covers it on a lane. | [Move a route](/move-a-route#check-middleware) |
+| `laneshift:retire` | List the PHP code moved routes no longer need, and what is not safe to delete (read-only). | [Retire PHP code](/features/retire) |
 | `laneshift:make:lane` | Scaffold a Rust or Go lane project at `lanes/<name>`. | [make:lane](/features/make-lane) |
 | `laneshift:suggest` | Rank routes by how safe and valuable they are to move. | [suggest](/features/make-lane#laneshift-suggest) |
 | `laneshift:compose` | Write `docker-compose.laneshift.yml` and Dockerfiles. | [Compose](/features/compose) |
@@ -44,6 +45,7 @@ Arguments and options:
 | `laneshift:shadow:report` | | `--file=` report file; `--json`; `--fail-on-diff` exit 1 on any diff |
 | `laneshift:doctor` | | none |
 | `laneshift:middleware` | | `--fail-on-uncovered` exit 1 if a moved route has middleware nothing covers |
+| `laneshift:retire` | | `--lane=`; `--only=` `safe`, `keep` or `unknown`; `--no-live` skip proxy stats; `--url=` stats URL; `--min-requests=` clean comparisons needed (default 100); `--accept-failover`; `--json` |
 | `laneshift:make:lane` | `kind` = `rust` or `go`; `name` = project name | `--route=` glob such as `/reports/*` (default `/<name>/*`); `--force`; `--dry-run` prints the files and config wiring without writing |
 | `laneshift:suggest` | | `--limit=` 1 or more (default 15); `--json`; `--file=` shadow report (must exist); `--attributes` print `#[Lane]` lines |
 | `laneshift:compose` | | `--force`; `--stdout` |

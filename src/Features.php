@@ -89,6 +89,8 @@ final class Features
                 'verify' => [$routes, 'php artisan laneshift:canary list  (needs Redis)']],
             'fallback' => ['group' => 'Roll out', 'desc' => 'Choose which lane answers every route you did not list.', 'page' => 'shadow#fallback-lane',
                 'env' => self::REDIS, 'steps' => ['php artisan laneshift:fallback rust  (flips the whole app live: not done for you)'], 'verify' => ['php artisan laneshift:fallback status']],
+            'retire' => ['group' => 'Roll out', 'desc' => 'List the PHP code a moved route no longer needs (read-only).', 'page' => 'retire',
+                'steps' => ['php artisan laneshift:retire  (read-only: it deletes nothing)'], 'verify' => ['php artisan laneshift:retire --only=safe']],
             'flags-maintenance' => ['group' => 'Roll out', 'desc' => 'php artisan down and feature flags apply to the lanes too.', 'page' => 'flags-maintenance',
                 'env' => self::REDIS, 'route' => ['path' => self::demo('flags-maintenance'), 'lane' => '{lane}'], 'code' => ['starter' => true],
                 'steps' => ['php artisan laneshift:flags set example on  (the starter lanes read the flag "example")'], 'verify' => [$routes, 'php artisan laneshift:flags list'],

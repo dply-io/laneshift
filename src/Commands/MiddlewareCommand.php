@@ -6,6 +6,7 @@ use Illuminate\Console\Command;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Contracts\Routing\UrlRoutable;
 use Illuminate\Routing\Route;
+use Illuminate\Routing\Router;
 use Laneshift\Attributes\Routes;
 use Laneshift\AuthPins;
 use Laneshift\Livewire;
@@ -66,8 +67,8 @@ class MiddlewareCommand extends Command
         return count(array_filter(array_merge([], ...array_column($all, 'middleware')), fn ($m) => $m['status'] === 'NOT COVERED'));
     }
 
-    /** @return array{rules:list<array{label:string,routes:list<array>}>,global:list<array>} */
-    public static function report(RouteMap $map): array
+    /** The router with its middleware aliases and groups in place. */
+    public static function router(): Router
     {
         $router = app('router');
         // Aliases and groups reach the router only once the HTTP kernel is built, which artisan does not do by
@@ -81,6 +82,14 @@ class MiddlewareCommand extends Command
                 }
             }
         }
+
+        return $router;
+    }
+
+    /** @return array{rules:list<array{label:string,routes:list<array>}>,global:list<array>} */
+    public static function report(RouteMap $map): array
+    {
+        $router = self::router();
         $kernel = app(HttpKernel::class);
 
         $rules = [];
@@ -131,7 +140,7 @@ class MiddlewareCommand extends Command
     }
 
     /** Auth and Livewire paths stay on PHP whatever the map says, so their middleware still runs. */
-    private static function pinned(string $path, string $method, array $pins): bool
+    public static function pinned(string $path, string $method, array $pins): bool
     {
         if (preg_match('#^(?:'.AuthPins::PATTERN.')$#i', $path)) {
             return true;
