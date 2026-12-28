@@ -1,0 +1,33 @@
+name: Changes
+
+# code=false only for a pull request that touches nothing but docs, the site, art and root markdown. Anything else,
+# and every push, schedule and manual run, is code=true. Callers skip on 'false' only, so a failure here runs everything.
+on:
+  workflow_call:
+    outputs:
+      code:
+        value: ${{ jobs.detect.outputs.code }}
+
+jobs:
+  detect:
+    name: detect
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.detect.outputs.code }}
+    steps:
+      - id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          code=true
+          if [ -n "$PR" ]; then
+            # a rename counts on both sides; the API stops listing at 3000 files
+            files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')
+            other=$(grep -vE '^((docs|site|art)/.*|[^/]+\.md)$' <<<"$files" || true)
+            # package manifests are audited as code; tests/AddCommandTest.php reads docs/features; the demo, which
+            # the Go and proxy tests boot, reads site/public/shared
+            inputs=$(grep -E '(^|/)package(-lock)?\.json$|^docs/features/|^site/public/shared/' <<<"$files" || true)
+            [ -n "$files" ] && [ "$(wc -l <<<"$files")" -lt 3000 ] && [ -z "$other$inputs" ] && code=false
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"

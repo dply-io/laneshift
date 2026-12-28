@@ -4,6 +4,7 @@ name: Laravel Rust and Go
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   schedule:
     - cron: '23 6 * * *'
@@ -13,8 +14,17 @@ permissions:
   contents: read
 
 jobs:
+  # a docs-only pull request skips the end to end run
+  changes:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/changes.yml
+
   e2e:
     name: End to end (${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'newest releases' || 'pinned' }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     env:
       NEWEST: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
@@ -55,6 +65,9 @@ jobs:
           sed -i 's/^\(laravel-rust = { version = \)"0.4"/\1">=0.4"/' Cargo.toml
           cargo update
           cargo tree -p laravel-rust --depth 0
+      # after the step above, so the daily run's updated lock file gets its own key; it restores but does not save
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: crates/laneshift-laravel, cache-bin: false, save-if: "${{ env.NEWEST != 'true' }}" }
       - run: cargo build ${{ env.NEWEST == 'true' && ' ' || '--locked' }} --example lane
         working-directory: crates/laneshift-laravel
       - run: cargo test ${{ env.NEWEST == 'true' && ' ' || '--locked' }}
@@ -66,10 +79,18 @@ jobs:
           LANESHIFT_RUST_LANE: ${{ github.workspace }}/crates/laneshift-laravel/target/debug/examples/lane
         run: |
           go vet ./...
+          # all four at once: each run has its own database server, redis, ports and temp dirs
+          declare -A pids
           for db in sqlite mysql:127.0.0.1:3306 mariadb:127.0.0.1:3307 pgsql:127.0.0.1:5432; do
-            echo "== ${db%%:*}"
-            LANESHIFT_E2E_DB="${db%%:*}" LANESHIFT_E2E_DB_ADDR="${db#*:}" go test -count=1 ./...
+            LANESHIFT_E2E_DB="${db%%:*}" LANESHIFT_E2E_DB_ADDR="${db#*:}" go test -count=1 ./... > "$RUNNER_TEMP/${db%%:*}.log" 2>&1 &
+            pids[${db%%:*}]=$!
           done
+          failed=0
+          for db in sqlite mysql mariadb pgsql; do
+            wait "${pids[$db]}" || failed=1
+            echo "== $db"; cat "$RUNNER_TEMP/$db.log"
+          done
+          exit $failed
       - name: cargo audit
         if: ${{ !cancelled() }}
         run: cargo audit
