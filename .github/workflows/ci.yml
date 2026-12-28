@@ -12,7 +12,7 @@ env:
   GO_VERSION: '1.26.x' # latest patch, so govulncheck judges a patched standard library
 
 jobs:
-  # docs-only pull requests skip the PHP, Go and Rust jobs. Docs and site, and the audit, always run.
+  # docs-only pull requests skip the PHP, Go and Rust jobs. Docs and site, and the audit, always run (see changes.yml).
   changes:
     permissions:
       contents: read
