@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Security
+
+- Test and development dependencies in the two lockfiles: `egulias/email-validator` 4.0.7, `league/commonmark` 2.12.0,
+  `nesbot/carbon` 3.17.0 and `nette/utils` 4.1.7 (six advisories published 2026-12-26 to 2026-12-28). None is a
+  dependency of the package itself; they come in through `laravel/framework`.
+
 ### Added
 
 - `php artisan laneshift:retire`: a read-only report of the PHP code that routes moved to a lane no longer
