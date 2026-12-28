@@ -286,15 +286,19 @@ it('adds to the lane laneshift:dev runs, and asks when that does not say', funct
     expect(file_exists(base_path('lanes/reports/src/feature_cache.rs')))->toBeFalse();
 });
 
-it('says which lane serves a route the second lane was added for, and how to reach the second one', function () {
+it('says which lane serves a route the second lane was added for, and how to reach the second one', function (bool $started) {
     addPublish();
     $this->artisan('laneshift:install')->assertSuccessful();
+    // laneshift:dev starts a lane only when a route points at it
+    config(['laneshift.routes' => $started ? [['path' => '/go/*', 'lane' => 'go']] : []]);
     $this->artisan('laneshift:add rate-limit --no-tidy')->assertSuccessful();
-    $this->artisan('laneshift:add rate-limit --lane=go --no-tidy')
-        ->expectsOutputToContain("'lane' => 'rust' to 'lane' => 'go'")
-        ->expectsOutputToContain('http://127.0.0.1:7002/lane-demo/rate-limit/x')
-        ->assertSuccessful();
-});
+    // one line of output satisfies one expectation only, so each branch asks for one piece of the note
+    $run = $this->artisan('laneshift:add rate-limit --lane=go --no-tidy');
+    $started
+        ? $run->expectsOutputToContain('http://127.0.0.1:7002/lane-demo/rate-limit/x')
+        : $run->expectsOutputToContain("until a route points at it, so first, change 'lane' => 'rust' to 'lane' => 'go'")->doesntExpectOutputToContain('127.0.0.1:7002');
+    $run->assertSuccessful();
+})->with([true, false]);
 
 it('refuses a route the lane would not serve, and --force moves the route with the lane file', function (string $kind) {
     addPublish();

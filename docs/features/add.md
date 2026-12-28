@@ -34,7 +34,7 @@ Running it twice changes nothing the second time. It never replaces a route entr
 
 A bad feature name, a bad `--lane` (lowercase letters, digits, `-`, `_`, and a project that exists under `lanes/`) or a bad `--route` stops with a message and changes nothing. So does a feature with lane code that cannot be written, so no route is left without a handler: a `--route` that is neither a path nor a `/prefix/*`, a path the lane's own file already answers, a feature file that answers another path (`--force` rewrites it and moves the route), or `flags-maintenance` on a lane without the flag reader.
 
-Running a feature a second time for the other language writes that lane's code but leaves the route where it is. The command says which line to change to switch, and prints the lane's own URL so you can try it meanwhile.
+Running a feature a second time for the other language writes that lane's code but leaves the route where it is. The command says which line to change to switch. If another route already points at that language, it also prints the lane's own URL so you can try it meanwhile; if none does, `laneshift:dev` does not start that lane until you switch.
 
 ### What it does and does not do
 
@@ -101,14 +101,16 @@ php artisan laneshift:add rate-limit --dry-run
 # --- lanes/reports/src/feature_rate_limit.rs
 //! Written by `php artisan laneshift:add rate-limit`. Yours to edit.
 ... (the whole file, 61 lines)
+Lane: lanes/reports (rust)
 
 laneshift:add rate-limit  (dry run: nothing written)
 Would change:
   + lanes/reports/src/feature_rate_limit.rs: new file (61 lines)
   + lanes/reports/src/main.rs: add `mod feature_rate_limit;` above the `// laneshift:features:mods` line
   + lanes/reports/src/main.rs: add `if feature_rate_limit::serve(&mut stream, &req, &path) { return; }` above the `// laneshift:features:calls` line
-  + lanes/reports/Cargo.toml: add under [dependencies]: laneshift_lib; tokio; http
-  ! The lane answers 503 until storage/laneshift/config.json exists (php artisan laneshift:export-config) and APP_KEY and REDIS_URL are in its environment; laneshift:dev provides all of them.
+  + lanes/reports/Cargo.toml: add under [dependencies]: laneshift_lib; tokio
+  ! Route /lane-demo/rate-limit/* is already in config/laneshift.php (line 14); left as it is.
+  ! The lane needs storage/laneshift/config.json (php artisan laneshift:export-config) and APP_KEY and REDIS_URL in its environment; laneshift:dev provides all of them. Started by hand, it needs them from you.
   ! .env has CACHE_STORE=database; it needs CACHE_STORE=redis. Left as it is (--force changes it).
 See it working:
   $ php artisan laneshift:dev
@@ -118,7 +120,7 @@ Undo:
   delete lanes/reports/src/feature_rate_limit.rs
   delete the `mod feature_rate_limit;` line from lanes/reports/src/main.rs
   delete the `if feature_rate_limit::serve(&mut stream, &req, &path) { return; }` line from lanes/reports/src/main.rs
-  delete laneshift_lib, tokio, http from [dependencies] in lanes/reports/Cargo.toml (keep any your other files use)
+  delete laneshift_lib, tokio from [dependencies] in lanes/reports/Cargo.toml (keep any your other files use)
 ```
 
 (Shown for a Rust lane made with `laneshift:make:lane rust reports`, the route already in `config/laneshift.php`; the file's full text is elided, and the route and `.env` lines depend on your project.) Run it again without `--dry-run`, and a third time: the third run prints `Nothing changed.`

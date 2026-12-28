@@ -4,7 +4,7 @@ Versions 0.6.0 and 0.7.0 change some behaviour. 0.8.0 needs nothing from you. Do
 
 ## From 0.7.0 to 0.8.0 {#from-0-7}
 
-Nothing is required. `laneshift:add` now also writes the lane code for eight features. A lane made before 0.8.0 has no marker comments, so `laneshift:add` prints the exact line to add instead of editing `main.go` or `main.rs`. New lanes from `laneshift:make:lane` and `laneshift:install` carry the markers.
+Nothing is required. `laneshift:add` now also writes the lane code for eight features. A lane made before 0.8.0 has no marker comments, so `laneshift:add` prints the lines to add instead of editing `main.go` or `main.rs`. New lanes from `laneshift:make:lane` and `laneshift:install` carry the markers.
 
 ## From 0.6.0 to 0.7.0 {#from-0-6}
 

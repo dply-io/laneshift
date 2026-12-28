@@ -109,8 +109,14 @@ class AddCommand extends Command
             } elseif ($line = Features::routeLine($src, $path)) {
                 $goes = preg_match("/'lane' => '(rust|go)'/", explode("\n", $src)[$line - 1], $m) ? $m[1] : null;
                 if ($needsLane && $goes && $goes !== $kind) {
-                    $url = (new RouteMap((array) config('laneshift')))->lanes()[$kind]['url'] ?? null;
-                    $notes[] = "Route $path is already in config/laneshift.php (line $line) and goes to the $goes lane, so the proxy does not reach lanes/$lane. To switch, change 'lane' => '$goes' to 'lane' => '$kind' on that line and run `php artisan laneshift:export-config`.".($url ? " Until then, try lanes/$lane directly at $url." : '');
+                    $map = new RouteMap((array) config('laneshift'));
+                    // laneshift:dev only starts a lane some route points at, so its own address is no use otherwise
+                    $runs = in_array($kind, $map->usedLanes(), true);
+                    $url = $runs ? ($map->lanes()[$kind]['url'] ?? null) : null;
+                    $notes[] = "Route $path is already in config/laneshift.php (line $line) and goes to the $goes lane, so the proxy does not reach lanes/$lane. "
+                        .($runs ? 'To switch' : "laneshift:dev does not start the $kind lane until a route points at it, so first")
+                        .", change 'lane' => '$goes' to 'lane' => '$kind' on that line and run `php artisan laneshift:export-config`."
+                        .($url ? " Until then, try lanes/$lane directly at $url." : '');
                 } else {
                     $notes[] = "Route $path is already in config/laneshift.php (line $line); left as it is.";
                 }
